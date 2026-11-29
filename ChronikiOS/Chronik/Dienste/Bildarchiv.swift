@@ -224,7 +224,9 @@ final class Bildarchiv {
             Tempomesser.sammeln("Bild von Platte",
                                 dauer: Date().timeIntervalSince(entpackanfang))
         }
-        let ort = pfad(reise, datei: datei)
+        // Bis zur Kante der Vorschaudatei kommt das Bild aus DIESER und nicht
+        // aus dem Original (ab 1.0.57, `Dienste/Vorschaudateien.swift`).
+        let ort = Vorschaudateien.quelle(reise: reise, datei: datei, kante: kante)
         guard let quelle = CGImageSourceCreateWithURL(ort as CFURL, nil) else {
             vermerkeFehlgriff(datei)
             return nil

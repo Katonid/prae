@@ -160,6 +160,8 @@ final class Regal: ObservableObject {
         let werk = Reisewerk(reise: reise)
         werk.fehlendeSeitenNachholen()
         offen = werk
+        // Die Vorschaudateien aller Fotos im Hintergrund anlegen (ab 1.0.57).
+        Vorschaudateien.vorbereiten(reise)
         Tempomesser.melde("Buch öffnen", dauer: Date().timeIntervalSince(anfang),
                           zusatz: "\(reise.tage.count) Tage, \(reise.fotos.count) Fotos")
     }
