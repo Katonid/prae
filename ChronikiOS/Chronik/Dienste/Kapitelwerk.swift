@@ -980,7 +980,8 @@ extension Reisewerk {
             for p in reise.tage[t].seiten.indices {
                 for b in reise.tage[t].seiten[p].bloecke.indices {
                     var blk = reise.tage[t].seiten[p].bloecke[b]
-                    guard case .text = blk.inhalt, blk.abweichung.fett != true else { continue }
+                    guard case .text = blk.inhalt, blk.abweichung.fett != true,
+                          !blk.istSchmucktext else { continue }
                     let vorher = blk.abweichung
                     blk.abweichung.familie = nil
                     blk.abweichung.groesse = nil

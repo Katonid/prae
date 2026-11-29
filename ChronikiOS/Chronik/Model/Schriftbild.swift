@@ -286,6 +286,9 @@ struct Schriftbild: Codable, Hashable {
     // Gezeichnet in `Seitensatz.zeichneText`, also auf dem Bildschirm UND
     // im PDF gleich.
     var schatten: Farbwert?
+    // Die Effekte eines SCHMUCKTEXTES (ab 1.0.58, `Model/Zierwerk.swift`).
+    // Wahlweise aus demselben Grund wie `schatten`.
+    var zier: Zierwerk?
 
     var uiFont: UIFont { familie.uiFont(groesse: groesse, fett: fett, kursiv: kursiv) }
 
@@ -344,6 +347,8 @@ struct Schriftabweichung: Codable, Hashable {
     var sperrung: Double?
     var trennung: Bool?
     var schatten: Farbwert?
+    // Gesetzt heißt: Dieser Block ist ein SCHMUCKTEXT (ab 1.0.58).
+    var zier: Zierwerk?
 
     static let keine = Schriftabweichung()
 
@@ -363,6 +368,7 @@ struct Schriftabweichung: Codable, Hashable {
         if let sperrung { bild.sperrung = sperrung }
         if let trennung { bild.trennung = trennung }
         if let schatten { bild.schatten = schatten }
+        if let zier { bild.zier = zier }
         return bild
     }
 }

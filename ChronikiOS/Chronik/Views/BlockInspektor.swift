@@ -65,6 +65,7 @@ struct BlockInspektor: View {
                     artAbschnitt(block)
                     if block.inhalt.istText { ueberlaufAbschnitt(block) }
                     if block.inhalt.istText { schriftAbschnitt(block) }
+                    if block.istSchmucktext { glanzAbschnitt(block) }
                     absatzAbschnitt(block)
                     teilenAbschnitt(block)
                     if let id = block.fotoID { fotoAbschnitt(block, fotoID: id) }
@@ -216,6 +217,11 @@ struct BlockInspektor: View {
                 Section(werk.seitenname(gewaehlt).map { "Auf " + $0 } ?? "Auf die Seite legen") {
                     Button("Textblock", systemImage: "text.alignleft") {
                         werk.blockHinzufuegen(.text("Neuer Text"), tag: tag.id, seite: stelle)
+                    }
+                    if stelle < tag.seiten.count {
+                        Button("Schmucktext (über allem)", systemImage: "sparkles") {
+                            werk.schmucktextHinzufuegen(aufSeite: tag.seiten[stelle].id)
+                        }
                     }
                     Button("Karte", systemImage: "map") {
                         werk.blockHinzufuegen(.karte, tag: tag.id, seite: stelle)
@@ -465,6 +471,122 @@ struct BlockInspektor: View {
         }
     }
 
+    // MARK: - Schmucktext (ab 1.0.58)
+
+    private func zierBinden<W>(_ block: Block, _ pfad: WritableKeyPath<Zierwerk, W>) -> Binding<W> {
+        Binding(
+            get: { (block.abweichung.zier ?? Zierwerk())[keyPath: pfad] },
+            set: { neu in
+                werk.aendere(block.id, merken: false) { b in
+                    var z = b.abweichung.zier ?? Zierwerk()
+                    z[keyPath: pfad] = neu
+                    b.abweichung.zier = z
+                }
+            }
+        )
+    }
+
+    // Ein Effekt an/aus: aus heißt `nil`, an setzt eine sinnvolle Farbe.
+    private func zierSchalter(_ block: Block, _ pfad: WritableKeyPath<Zierwerk, Farbwert?>,
+                              vorgabe: Farbwert) -> Binding<Bool> {
+        Binding(
+            get: { block.abweichung.zier?[keyPath: pfad] != nil },
+            set: { an in
+                werk.aendere(block.id) { b in
+                    var z = b.abweichung.zier ?? Zierwerk()
+                    z[keyPath: pfad] = an ? vorgabe : nil
+                    b.abweichung.zier = z
+                }
+            }
+        )
+    }
+
+    private func zierFarbe(_ block: Block, _ pfad: WritableKeyPath<Zierwerk, Farbwert?>) -> Binding<Color> {
+        Binding(
+            get: { block.abweichung.zier?[keyPath: pfad]?.farbe ?? .black },
+            set: { neu in
+                werk.aendere(block.id, merken: false) { b in
+                    var z = b.abweichung.zier ?? Zierwerk()
+                    let alt = z[keyPath: pfad]?.deckung ?? 1
+                    z[keyPath: pfad] = Farbwert(neu, deckung: alt)
+                    b.abweichung.zier = z
+                }
+            }
+        )
+    }
+
+    private func zierRegler(_ titel: String, _ block: Block, _ pfad: WritableKeyPath<Zierwerk, Double>,
+                            _ bereich: ClosedRange<Double>, prozent: Bool = true) -> some View {
+        let wert = (block.abweichung.zier ?? Zierwerk())[keyPath: pfad]
+        return VStack(alignment: .leading) {
+            LabeledContent(titel, value: String(format: "%.0f %%", wert * 100))
+            Slider(value: zierBinden(block, pfad), in: bereich)
+        }
+    }
+
+    @ViewBuilder
+    private func glanzAbschnitt(_ block: Block) -> some View {
+        let zier = block.abweichung.zier ?? Zierwerk()
+        Section {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Zierwerk.stile) { stil in
+                        Button(stil.name) {
+                            werk.aendere(block.id) { b in
+                                b.abweichung.zier = stil.zier
+                                b.abweichung.farbe = stil.farbe
+                            }
+                        }
+                        .buttonStyle(.bordered)
+                    }
+                }
+            }
+            zierRegler("Deckkraft", block, \.deckkraft, 0.1...1)
+        } header: {
+            Text("Schmucktext: fertige Stile")
+        } footer: {
+            Text("Ein Schmucktext liegt immer über Fotos, Hintergrund und anderen Texten. Schriftart, Größe und Farbe stehen oben unter \u{201E}Schrift an dieser Stelle\u{201C}; die Größe geht bis 400 pt. Alle Effekte wachsen mit der Schrift.")
+        }
+
+        Section("Farbverlauf") {
+            Toggle("Verlauf nach unten", isOn: zierSchalter(block, \.verlauf,
+                                                           vorgabe: Farbwert(rot: 0.72, gruen: 0.5, blau: 0.12)))
+            if zier.verlauf != nil {
+                ColorPicker("Zweite Farbe (unten)", selection: zierFarbe(block, \.verlauf))
+            }
+        }
+        Section("Kontur") {
+            Toggle("Umriss", isOn: zierSchalter(block, \.kontur, vorgabe: Farbwert(rot: 0, gruen: 0, blau: 0)))
+            if zier.kontur != nil {
+                ColorPicker("Farbe des Umrisses", selection: zierFarbe(block, \.kontur))
+                zierRegler("Stärke", block, \.konturbreite, 0.005...0.08)
+            }
+        }
+        Section("Schatten") {
+            Toggle("Schlagschatten", isOn: zierSchalter(block, \.schatten,
+                                                        vorgabe: Farbwert(rot: 0, gruen: 0, blau: 0, deckung: 0.6)))
+            if zier.schatten != nil {
+                ColorPicker("Farbe des Schattens", selection: zierFarbe(block, \.schatten))
+                zierRegler("Nach rechts", block, \.schattenX, -0.2...0.2)
+                zierRegler("Nach unten", block, \.schattenY, -0.2...0.2)
+                zierRegler("Weichheit", block, \.schattenWeich, 0...0.4)
+            }
+        }
+        Section("Leuchten") {
+            Toggle("Leuchten ringsum", isOn: zierSchalter(block, \.leuchten,
+                                                          vorgabe: Farbwert(rot: 1, gruen: 0.85, blau: 0.4)))
+            if zier.leuchten != nil {
+                ColorPicker("Farbe des Lichts", selection: zierFarbe(block, \.leuchten))
+                zierRegler("Weite", block, \.leuchtweite, 0.05...0.6)
+            }
+        }
+        Section {
+            Button("Wieder ein gewöhnlicher Textblock", role: .destructive) {
+                werk.aendere(block.id) { $0.abweichung.zier = nil }
+            }
+        }
+    }
+
     @ViewBuilder
     private func schriftAbschnitt(_ block: Block) -> some View {
         let grund = werk.reise.typografie[block.inhalt.rolle]
@@ -476,7 +598,8 @@ struct BlockInspektor: View {
             } label: {
                 LabeledContent("Schriftart", value: gilt.familie.vollerName)
             }
-            Stepper(value: binden(block, \.groesse, gilt.groesse), in: 4...80, step: 0.5) {
+            Stepper(value: binden(block, \.groesse, gilt.groesse),
+                    in: 4...(block.istSchmucktext ? 400 : 80), step: block.istSchmucktext ? 2 : 0.5) {
                 LabeledContent("Größe", value: String(format: "%.1f pt", gilt.groesse))
             }
             // BEI EINER UNTERSCHRIFT SCHREIBT DIESER PICKER WOANDERS HIN
@@ -516,7 +639,13 @@ struct BlockInspektor: View {
             ))
             if !block.abweichung.istLeer {
                 Button("Wieder wie global", role: .destructive) {
-                    werk.aendere(block.id) { $0.abweichung = .keine }
+                    // Die Effekte eines Schmucktextes bleiben (ab 1.0.58) —
+                    // sonst wäre er danach ein gewöhnlicher Textblock.
+                    werk.aendere(block.id) { b in
+                        let zier = b.abweichung.zier
+                        b.abweichung = .keine
+                        b.abweichung.zier = zier
+                    }
                 }
             }
         }

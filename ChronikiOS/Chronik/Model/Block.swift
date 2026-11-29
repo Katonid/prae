@@ -326,6 +326,12 @@ struct Block: Identifiable, Codable, Hashable {
 
     var istFoto: Bool { inhalt.istFoto }
 
+    /// Ein Textblock mit Effekten (ab 1.0.58). Liegt IMMER obenauf.
+    var istSchmucktext: Bool {
+        if case .text = inhalt { return abweichung.zier != nil }
+        return false
+    }
+
     var fotoID: UUID? {
         if case let .foto(id) = inhalt { return id }
         return nil
@@ -603,6 +609,14 @@ struct Seite: Identifiable, Codable, Hashable {
     var sortiert: [Block] {
         bloecke.enumerated()
             .sorted { links, rechts in
+                // SCHMUCKTEXT LIEGT ÜBER ALLEM (ab 1.0.58, Ansage des
+                // Nutzers: „über den anderen Elementen der Seite …, also
+                // über Fotos, Hintergrund und eventuell anderen Texten").
+                // Hier und nicht über die Ebenenzahl: Ein später eingesetztes
+                // Foto bekommt „höchste Ebene + 1" und läge sonst darüber.
+                if links.element.istSchmucktext != rechts.element.istSchmucktext {
+                    return rechts.element.istSchmucktext
+                }
                 if links.element.ebene != rechts.element.ebene {
                     return links.element.ebene < rechts.element.ebene
                 }

@@ -1781,6 +1781,11 @@ final class Reisewerk: ObservableObject, Identifiable {
         case .datum:
             // Leer heißt: wieder das Format des Buches.
             reise.tage[stelle.tag].datumstext = text.isEmpty ? nil : text
+        case .text where reise.tage[stelle.tag].seiten[stelle.seite].bloecke[stelle.block].istSchmucktext:
+            // Ein Schmucktext gehört keinem Eintrag (ab 1.0.58) — sein Text
+            // steht im Block und nur dort.
+            reise.tage[stelle.tag].seiten[stelle.seite].bloecke[stelle.block].inhalt = .text(text)
+            reise.tage[stelle.tag].seiten[stelle.seite].bloecke[stelle.block].vonHand = true
         case let .text(alt) where reise.tage[stelle.tag].seiten[stelle.seite].bloecke[stelle.block].zuFoto != nil:
             // KAPITELWEISE (ab 1.0.20): Die Erinnerung am Foto ist ein
             // EINTRAG — die Änderung geht dorthin, sonst setzte das nächste
@@ -2654,6 +2659,30 @@ final class Reisewerk: ObservableObject, Identifiable {
         )
         setzeEigenbloecke(flaeche, eigenbloecke(flaeche) + [neu])
         gewaehlterBlock = neu.id
+    }
+
+    // EIN SCHMUCKTEXT (ab 1.0.58): ein Textblock mit Effekten, groß und
+    // mittig, über allem. Er beginnt mit dem ersten fertigen Stil (Gold),
+    // damit man sieht, was er kann; alles Weitere im Inspektor.
+    func schmucktextHinzufuegen(aufSeite seiteID: UUID) {
+        blockHinzufuegen(.text("Dein Titel"), aufSeite: seiteID)
+        guard let id = gewaehlterBlock else { return }
+        let stil = Zierwerk.anfang
+        let flaeche = eigenflaeche(seiteID)
+        let satz = flaeche.map { satzFuer($0) } ?? reise.gestaltung.satzspiegel(reise.format)
+        let breite = Double(satz.width) * 0.86
+        aendere(id, merken: false) { b in
+            b.abweichung.zier = stil.zier
+            b.abweichung.farbe = stil.farbe
+            b.abweichung.groesse = 54
+            b.abweichung.fett = true
+            b.abweichung.ausrichtung = .mitte
+            b.abweichung.zeilenabstand = 1.05
+            b.abweichung.absatzabstand = 0
+            b.rahmen = Rahmen(x: Double(satz.midX) - breite / 2, y: Double(satz.minY) + Double(satz.height) * 0.12,
+                              breite: breite, hoehe: 90)
+        }
+        hoeheAnTextAnpassen(id, merken: false)
     }
 
     // Einsetzen auf einer BESTIMMTEN Seite, nicht auf dem Seitenzeiger.

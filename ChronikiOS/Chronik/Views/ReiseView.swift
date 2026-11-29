@@ -1842,6 +1842,9 @@ struct ReiseView: View {
                     Button("Textfeld", systemImage: "text.alignleft") {
                         werk.blockHinzufuegen(.text("Neuer Text"), aufSeite: seite)
                     }
+                    Button("Schmucktext (über allem)", systemImage: "sparkles") {
+                        werk.schmucktextHinzufuegen(aufSeite: seite)
+                    }
                     // DIE SPUR FÄNGT HIER AN, NICHT ERST IM WÄHLER (ab
                     // 1.0.101). Gemeldet 09/2026: „Jedes Mal stürzt die App
                     // ab, aber es wird nirgendwo etwas eingetragen." Wenn
