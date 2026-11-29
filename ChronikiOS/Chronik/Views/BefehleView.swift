@@ -197,6 +197,10 @@ struct BefehleView: View {
              "checkmark.seal", .blatt(.druckpruefung))
         dazu(d, "Fotobuch der Druckerei, Seitenformat", "Ganzes Buch \u{2192} Fotobuch der Druckerei wählen",
              "druckerei format saal whitewall größe", "printer", .blatt(.seitenformat))
+        dazu(d, "Schmucktext (Titel mit Effekten, über allem)",
+             "Plus \u{2192} Auf die gewählte Seite \u{2192} Schmucktext",
+             "schmucktext titel effekt gold glanz neon schatten kontur leuchten glamour wow verlauf",
+             "sparkles", .hinweis)
         dazu(d, "Bundseite tauschen (Inhalt nach links/rechts rücken)",
              "Ganzes Buch \u{2192} Druck \u{2192} Bundseite tauschen",
              "bund innen außen links rechts seite tauschen spiegeln rand falz druckhaus seitenlage",

@@ -107,6 +107,9 @@ enum Neuverteilung {
             }
             for block in inLeserichtung {
                 guard case let .text(inhalt) = block.inhalt else { continue }
+                // Ein Schmucktext ist Gestaltung, kein Kapiteltext (ab 1.0.58):
+                // Er bliebe sonst als Fließtext am Kapitelende ein zweites Mal.
+                guard !block.istSchmucktext else { continue }
                 let sauber = inhalt.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !sauber.isEmpty, sauber != stuecke.last else { continue }
                 stuecke.append(sauber)

@@ -126,6 +126,13 @@ enum Seitensatz {
         let setzer = Textmass.rahmensetzer(text, bild: bild, breite: Double(rechteck.width))
         let pfad = CGPath(rect: gedreht, transform: nil)
         let rahmen = CTFramesetterCreateFrame(setzer, CFRange(location: 0, length: 0), pfad, nil)
+        // SCHMUCKTEXT (ab 1.0.58): eigene Ebenen, siehe `Model/Zierwerk.swift`.
+        if let zier = bild.zier {
+            zeichneZier(rahmen, zier: zier, bild: bild, flaeche: gedreht, in: zusammenhang)
+            unterstreichen(rahmen, ursprung: gedreht.origin, in: zusammenhang)
+            zusammenhang.restoreGState()
+            return
+        }
         if let schatten = bild.schatten {
             // Ein HOF um jeden Buchstaben, ohne Versatz — er hebt die Schrift
             // vom Grund ab, in welche Richtung das Bild auch hell oder dunkel
