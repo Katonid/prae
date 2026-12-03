@@ -12,7 +12,10 @@ Hintergrundmusik und Geräusche für einen Krimi-Dinner-Abend – für iPhone un
   (groß im Player, klein in der Titelfolge und auf dem Sperrbildschirm)
 - Abspielen/Pause, Stopp (weich ausgeblendet), Titel vor/zurück, Spulen
 - **Titelfolge** auf Wunsch ein- und ausblenden; Antippen startet einen Titel
-- Zufallswiedergabe, Wiederholen der Playliste, Lautstärkeregler
+- **Zufällige Wiedergabe je Playliste** ein/aus; sonst gilt die festgelegte
+  Reihenfolge – schnell zu ordnen über „Reihenfolge“ in der Titelfolge (Titel
+  am Griff ziehen, einmal mischen, nach Titel/Dateiname sortieren, umkehren)
+- Wiederholen der Playliste, Lautstärkeregler
 - Steuerung auch über Sperrbildschirm und Kontrollzentrum
 - **AirPlay-Knopf** im Player und in der Musik-Leiste: HomePod & Co. wählen;
   der Player zeigt, worüber gerade gespielt wird (Hinweis: über AirPlay kommt
@@ -29,6 +32,16 @@ Hintergrundmusik und Geräusche für einen Krimi-Dinner-Abend – für iPhone un
 - **Nach dem Geräusch** je Feld wählbar: bisherige Musik weiterspielen, eine
   andere Playliste von vorn beginnen oder die Musik bleibt aus
 - Unten eine Musik-Leiste: aktueller Titel, zurück · abspielen/pause · weiter
+
+## Alle Geräte mit demselben Stand
+
+- In den Einstellungen einen **gemeinsamen Ordner** verbinden (z. B. in iCloud
+  Drive) – auf jedem Gerät einmal denselben
+- Musik und Geräusche werden direkt aus diesem Ordner gewählt; Playlisten,
+  Felder und Einstellungen legt die App als „Klangkulisse.json“ dort ab
+- Jedes Gerät hält eine Kopie der Dateien bei sich (nicht in iCloud) und
+  frischt sie auf, wenn sich im Ordner etwas ändert – am Abend läuft alles
+  ohne Internet
 
 ## Projekt öffnen und bauen
 

@@ -53,6 +53,17 @@ struct PlaylistEditorForm: View {
             }
 
             Section {
+                Toggle(isOn: Binding(
+                    get: { playlist.shuffle },
+                    set: { value in store.updatePlaylist(playlistID) { $0.shuffle = value } }
+                )) {
+                    Label("Zufällige Wiedergabe", systemImage: "shuffle")
+                }
+            } footer: {
+                Text("Aus: Die Titel laufen in der Reihenfolge unter „Titel“. Zum Ordnen „Bearbeiten“ oben tippen und ziehen – oder in der Titelfolge auf „Reihenfolge“.")
+            }
+
+            Section {
                 MusicImportButtons(playlistID: playlistID)
             } header: {
                 Text("Musik laden")

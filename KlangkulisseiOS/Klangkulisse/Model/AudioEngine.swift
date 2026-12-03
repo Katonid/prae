@@ -153,7 +153,7 @@ final class AudioEngine: NSObject, ObservableObject {
             return
         }
         shuffleHistory.removeAll()
-        let first = (store?.settings.shuffle ?? false) ? playlist.tracks.randomElement()! : playlist.tracks[0]
+        let first = playlist.shuffle ? playlist.tracks.randomElement()! : playlist.tracks[0]
         play(playlistID: playlistID, trackID: first.id, fadeIn: fadeIn)
     }
 
@@ -205,7 +205,7 @@ final class AudioEngine: NSObject, ObservableObject {
         guard let playlist = currentPlaylist, let currentTrackID,
               let index = playlist.tracks.firstIndex(where: { $0.id == currentTrackID }) else { return }
         var target: Track?
-        if store?.settings.shuffle == true, let last = shuffleHistory.popLast() {
+        if playlist.shuffle, let last = shuffleHistory.popLast() {
             target = playlist.tracks.first { $0.id == last }
         } else if index > 0 {
             target = playlist.tracks[index - 1]
@@ -243,7 +243,7 @@ final class AudioEngine: NSObject, ObservableObject {
         let settings = store?.settings ?? PlaybackSettings()
         let index = playlist.tracks.firstIndex(where: { $0.id == currentTrackID }) ?? -1
         var target: Track?
-        if settings.shuffle {
+        if playlist.shuffle {
             let others = playlist.tracks.filter { $0.id != currentTrackID }
             target = others.randomElement() ?? playlist.tracks.first
             if let currentTrackID { shuffleHistory.append(currentTrackID) }
@@ -542,6 +542,16 @@ final class AudioEngine: NSObject, ObservableObject {
         effectPlayers[padID]?.stop()
         effectPlayers[padID] = nil
         effectsChanged()
+        changed()
+    }
+
+    /// Nach einem neuen Stand von einem anderen Gerät: Player stiller
+    /// Felder vergessen, damit geänderte Geräusche frisch geladen werden.
+    func discardIdleEffects() {
+        for (padID, player) in effectPlayers where !player.isPlaying {
+            effectPlayers[padID] = nil
+            if afterPadID == padID { afterPadID = nil }
+        }
         changed()
     }
 

@@ -1,9 +1,11 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Einstellungen: Playlisten und Boards verwalten, Überblenden einstellen.
 struct SettingsView: View {
     @EnvironmentObject var store: LibraryStore
     @EnvironmentObject var engine: AudioEngine
+    @EnvironmentObject var folder: FolderSync
     @Environment(\.dismiss) private var dismiss
 
     @State private var pendingDeleteBoardID: UUID?
@@ -12,6 +14,7 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             List {
+                folderSection
                 crossfadeSection
                 playlistSection
                 boardSection
@@ -57,6 +60,55 @@ struct SettingsView: View {
             }
         }
         .statusToast(store)
+    }
+
+    // MARK: - Gemeinsamer Ordner
+
+    private var folderSection: some View {
+        Section {
+            if let name = folder.folderName {
+                LabeledContent("Verbunden mit", value: name)
+                if let last = folder.lastSync {
+                    LabeledContent("Letzter Abgleich",
+                                   value: last.formatted(date: .omitted, time: .shortened))
+                }
+                if folder.missingCount > 0 {
+                    Label("\(folder.missingCount) Datei(en) im Ordner nicht gefunden",
+                          systemImage: "exclamationmark.triangle.fill")
+                        .foregroundStyle(.orange)
+                }
+                Button {
+                    Task { await folder.syncNow(refreshFiles: true, manual: true) }
+                } label: {
+                    if folder.syncing {
+                        HStack(spacing: 8) {
+                            ProgressView()
+                            Text("Wird abgeglichen …")
+                        }
+                    } else {
+                        Label("Jetzt abgleichen", systemImage: "arrow.triangle.2.circlepath")
+                    }
+                }
+                .disabled(folder.syncing || store.isImporting)
+                folderPickerButton("Anderen Ordner wählen …", symbol: "folder")
+                Button(role: .destructive) {
+                    folder.disconnect()
+                } label: {
+                    Label("Ordner trennen", systemImage: "xmark.circle")
+                }
+            } else {
+                folderPickerButton("Gemeinsamen Ordner verbinden …", symbol: "folder.badge.person.crop")
+            }
+        } header: {
+            Text("Gemeinsamer Ordner (alle Geräte)")
+        } footer: {
+            Text("Wähle den Ordner in iCloud Drive, in dem deine Musik und Geräusche liegen – auf jedem Gerät einmal denselben. Die App legt dort ihre Playlisten, Felder und Einstellungen ab (Datei „Klangkulisse.json“), so haben alle Geräte denselben Stand; bei Unterschieden gewinnt der zuletzt geänderte. Musik und Geräusche bleiben im Ordner, jedes Gerät hält aber eine Kopie bei sich, damit am Abend alles auch ohne Internet läuft. Beim Verbinden wird ein Stand aus dem Ordner übernommen; was es nur auf diesem Gerät gibt, kommt dazu. Aus dem Ordner gelöscht wird nie etwas.")
+        }
+    }
+
+    /// Knopf mit eigenem Ordner-Wähler (ein `fileImporter` je Knopf).
+    private func folderPickerButton(_ title: String, symbol: String) -> some View {
+        FolderConnectButton(title: title, symbol: symbol)
     }
 
     // MARK: - Überblenden
@@ -198,6 +250,27 @@ struct SettingsView: View {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "?"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "?"
         return "\(version) (\(build))"
+    }
+}
+
+/// Öffnet den Ordner-Wähler und verbindet den gewählten Ordner.
+private struct FolderConnectButton: View {
+    let title: String
+    let symbol: String
+    @EnvironmentObject var folder: FolderSync
+    @State private var showPicker = false
+
+    var body: some View {
+        Button {
+            showPicker = true
+        } label: {
+            Label(title, systemImage: symbol)
+        }
+        .fileImporter(isPresented: $showPicker, allowedContentTypes: [.folder]) { result in
+            if case .success(let url) = result {
+                folder.connect(to: url)
+            }
+        }
     }
 }
 

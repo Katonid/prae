@@ -17,11 +17,12 @@
   Stelle wieder ein.**
 - Abstammung: Felder, Gesten, Board-Leiste, Bühnen-Hintergrund, Farbwahl
   und Toast stammen aus `SoundboardiOS/` (Fassung 1.1.1). Bewusst NICHT
-  übernommen: Streamingdienste, Mikrofonaufnahme, Apple Watch, iCloud-Abgleich,
-  Export/PWA-Import, Hintergrundbilder.
+  übernommen: Streamingdienste, Mikrofonaufnahme, Apple Watch, iCloud-Abgleich
+  über einen App-Container, Export/PWA-Import, Hintergrundbilder. Der Abgleich
+  zwischen Geräten läuft stattdessen über den **gemeinsamen Ordner** (1.0.2).
 - **Versionierung:** Patch + Build je +1 bei jeder neuen Fassung
   (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
-  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.1 (2).
+  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.2 (3).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist` (dort auch
   `UIBackgroundModes = audio`). **Keine Entitlements** (kein iCloud-Container):
@@ -64,6 +65,30 @@
   in der Musik-Leiste; das Ausgabegerät beobachtet die Engine
   (`routeChangeNotification` → `outputName`, `outputIsAirPlay`) und der
   Player zeigt „Wiedergabe über: …“.
+- `Model/FolderSync.swift` (1.0.2, Idee des Nutzers) — **gemeinsamer
+  Ordner** statt iCloud-Container: Jedes Gerät wählt denselben Ordner
+  einmal (Lesezeichen in den UserDefaults, gilt nur auf diesem Gerät).
+  Stand (`AppData`) liegt als `Klangkulisse.json` im Ordner, koordiniert
+  gelesen/geschrieben; der jüngere `savedAt` gewinnt, Abfrage beim Start,
+  beim Vordergrund und alle 30 s. **Nur inhaltliche Änderungen setzen
+  `savedAt`** (Auswahl von Playliste/Board nicht — sonst erklärte sich jedes
+  Gerät beim Umschalten zum neuesten Stand; Lehre aus Soundboard). Beim
+  ersten Verbinden hat der Ordner Vorrang, nur lokal vorhandene Playlisten/
+  Boards mit Inhalt kommen dazu. Titel/Felder merken sich `sourcePath` /
+  `soundSourcePath` relativ zum Ordner; `relativePath`/`soundPath` ist der
+  Name der Kopie auf dem Gerät und auf allen Geräten gleich.
+  `refreshLocalCopies()` holt fehlende oder im Ordner neuere Dateien
+  (Änderungsdatum der Kopie = das der Quelle), schreibt fehlende Titelbilder
+  aus der Datei und räumt unbenutzte Kopien weg. **Aus dem Ordner wird nie
+  gelöscht.** Auswahl im Ordner über `FolderBrowserView` (eigener
+  Dateibrowser, damit die Pfade sicher im Ordner liegen); Dateien von
+  außerhalb bleiben „nur auf diesem Gerät“ (Hinweis im Toast).
+- **Zufall je Playliste** (1.0.2, Wunsch des Nutzers): `Playlist.shuffle`;
+  `PlaybackSettings.shuffle` (bis 1.0.1 global) bleibt nur zum Dekodieren
+  stehen und wird nicht mehr gelesen. Reihenfolge schnell festlegen:
+  `TrackOrderSheet` (Knopf „Reihenfolge“ in der Titelfolge) — Liste mit
+  `.environment(\.editMode, .constant(.active))`, damit die Ziehgriffe
+  sofort da sind, plus Mischen/Sortieren/Umkehren als feste Folge.
 - `Views/` — `ContentView` (Umschalter Musik/Geräusche), `MusicView`,
   `NowPlayingCard`, `TrackListView` (+ `MiniPlayerBar`), `SoundboardView`,
   `PadView`, `PadEditorView`, `PlaylistEditorView`, `SettingsView`,

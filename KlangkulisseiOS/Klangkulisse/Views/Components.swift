@@ -76,12 +76,12 @@ struct StatusToast: ViewModifier {
     func body(content: Content) -> some View {
         content.overlay(alignment: .bottom) {
             VStack(spacing: 8) {
-                if let progress = store.importProgress {
+                if let progress = store.progress {
                     HStack(spacing: 10) {
                         ProgressView().tint(.white)
                         Text(progress.total > 0
-                             ? "Musik wird geladen … \(progress.done) / \(progress.total)"
-                             : "Ordner wird gelesen …")
+                             ? "\(progress.title) \(progress.done) / \(progress.total)"
+                             : progress.title)
                             .monospacedDigit()
                     }
                     .padding(.horizontal, 16)
@@ -190,6 +190,10 @@ struct MusicImportButtons: View {
     @State private var showImporter = false
 
     var body: some View {
+        // Ist ein gemeinsamer Ordner verbunden, zuerst der: nur so kennen
+        // die anderen Geräte die Titel.
+        FolderPickButton(mode: .music(playlistID: playlistID))
+
         // Der Importer hängt nur am ersten Knopf: Ein Modifier an einer
         // Group gälte für jedes Kind einzeln – dann wären es wieder zwei.
         Button {
