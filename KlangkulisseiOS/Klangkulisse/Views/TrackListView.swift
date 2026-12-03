@@ -155,6 +155,9 @@ struct MiniPlayerBar: View {
             .accessibilityLabel(engine.musicActive ? "Musik pausieren" : "Musik abspielen")
             miniButton("forward.fill") { engine.next() }
                 .disabled(track == nil)
+            AirPlayButton()
+                .frame(width: 36, height: 44)
+                .accessibilityLabel("AirPlay – Lautsprecher wählen")
         }
         .padding(8)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))

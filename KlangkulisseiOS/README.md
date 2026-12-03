@@ -14,6 +14,9 @@ Hintergrundmusik und Geräusche für einen Krimi-Dinner-Abend – für iPhone un
 - **Titelfolge** auf Wunsch ein- und ausblenden; Antippen startet einen Titel
 - Zufallswiedergabe, Wiederholen der Playliste, Lautstärkeregler
 - Steuerung auch über Sperrbildschirm und Kontrollzentrum
+- **AirPlay-Knopf** im Player und in der Musik-Leiste: HomePod & Co. wählen;
+  der Player zeigt, worüber gerade gespielt wird (Hinweis: über AirPlay kommt
+  der Ton etwas verzögert an)
 
 ## Geräusche (Oberfläche der Soundboard-App)
 
@@ -23,6 +26,8 @@ Hintergrundmusik und Geräusche für einen Krimi-Dinner-Abend – für iPhone un
   Ist es zu Ende oder gestoppt, blendet die Musik an derselben Stelle wieder ein.
   Wahlweise wird die Musik nur leiser statt angehalten. Je Feld abschaltbar
   (z. B. für Regen, der über der Musik liegen soll); Felder können endlos wiederholen.
+- **Nach dem Geräusch** je Feld wählbar: bisherige Musik weiterspielen, eine
+  andere Playliste von vorn beginnen oder die Musik bleibt aus
 - Unten eine Musik-Leiste: aktueller Titel, zurück · abspielen/pause · weiter
 
 ## Projekt öffnen und bauen

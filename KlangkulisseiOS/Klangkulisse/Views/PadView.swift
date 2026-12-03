@@ -5,6 +5,8 @@ struct PadView: View {
     let pad: SoundPad
     let isEditing: Bool
     @ObservedObject var engine: AudioEngine
+    /// Name der Playliste, die nach dem Geräusch beginnt (für das Schild).
+    var afterPlaylistName: String? = nil
     var onEdit: () -> Void
 
     @State private var flash = false
@@ -64,6 +66,12 @@ struct PadView: View {
                     }
                     if !pad.isEmpty && !pad.interruptsMusic {
                         PadBadge(symbol: "music.note", text: "mit Musik")
+                    }
+                    if !pad.isEmpty && pad.interruptsMusic && pad.afterEffect == .nothing {
+                        PadBadge(symbol: "speaker.slash.fill", text: "danach Stille")
+                    }
+                    if !pad.isEmpty && pad.interruptsMusic && pad.afterEffect == .startPlaylist {
+                        PadBadge(symbol: "arrow.right", text: afterPlaylistName ?? "Playliste")
                     }
                     Spacer(minLength: 0)
                     if pad.hidden && isEditing {
