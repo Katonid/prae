@@ -1,0 +1,69 @@
+# Projekt Klangkulisse (Playlisten + Geräusche, native iOS-App)
+
+> Die übergreifenden Regeln (PR-Rhythmus, iOS-Pflichten, Bau in GitHub
+> Actions) stehen in der `CLAUDE.md` im Wurzelverzeichnis und gelten hier
+> genauso.
+
+- App-Code: `KlangkulisseiOS/` (ein Target, iPhone + iPad, iOS 17, SwiftUI,
+  keine Fremdbibliotheken). Bundle-Id `de.familie.klangkulisse` — nach dem
+  ersten Signieren nicht mehr ändern.
+- Zweck (Ansage des Nutzers, 12/2026): Hintergrundmusik für ein
+  **Krimi-Dinner** zu Hause. Playlisten aus Musikdateien eines
+  iCloud-Ordners; starten, pausieren, stoppen, Titel weiter-/zurückspringen;
+  Titelfolge auf Wunsch einblenden; das in MP3s eingebettete Titelbild
+  anzeigen. Dazu die **Oberfläche der Soundboard-App** (16 Felder je Board):
+  Ein Geräusch (Tür knallt, Zug fährt ab) läuft, bis man es stoppt oder es
+  zu Ende ist — **währenddessen blendet die Musik aus, danach an derselben
+  Stelle wieder ein.**
+- Abstammung: Felder, Gesten, Board-Leiste, Bühnen-Hintergrund, Farbwahl
+  und Toast stammen aus `SoundboardiOS/` (Fassung 1.1.1). Bewusst NICHT
+  übernommen: Streamingdienste, Mikrofonaufnahme, Apple Watch, iCloud-Abgleich,
+  Export/PWA-Import, Hintergrundbilder.
+- **Versionierung:** Patch + Build je +1 bei jeder neuen Fassung
+  (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
+  Erste Fassung: 1.0.0 (1).
+- Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
+  als Build-Einstellung, zusätzlich in `Config/Info.plist` (dort auch
+  `UIBackgroundModes = audio`). **Keine Entitlements** (kein iCloud-Container):
+  Dateien aus iCloud Drive kommen über den Dokumentenwähler
+  (`fileImporter`), der keine Berechtigung braucht.
+
+## Aufbau
+
+- `Model/Models.swift` — `Track`, `Playlist`, `SoundPad`, `SoundBoard`,
+  `PlaybackSettings`, `AppData`. Alle mit robustem `init(from:)`
+  (`decodeIfPresent` + Vorgabe), damit neue Felder alte Stände nicht kippen.
+- `Model/LibraryStore.swift` — `Documents/klangkulisse.json` (verzögert
+  gespeichert), Dateien in `Documents/Musik/`, `Documents/Geraeusche/`,
+  `Documents/Titelbilder/`. Import läuft als `Task`, Fortschritt in
+  `importProgress` (Banner oben bzw. in Fenstern über `statusToast`).
+- `Model/MediaImporter.swift` — Ordner durchsuchen (Unterordner
+  eingeschlossen, Sortierung wie die Dateien-App), **koordiniertes Kopieren**
+  (`NSFileCoordinator` lädt nicht heruntergeladene iCloud-Dateien), iCloud-
+  Platzhalter `.Name.mp3.icloud` → `Name.mp3`. Metadaten über `AVURLAsset`:
+  Titel/Interpret/Album, Titelbild aus `commonIdentifierArtwork`, sonst
+  ID3-`APIC` / iTunes-`covr`. Titelbild auf 900 px verkleinert als JPEG.
+- `Model/AudioEngine.swift` — Musik und Geräusche, beide `AVAudioPlayer`.
+  Zusammenspiel in `effectsChanged()`: Läuft ein Feld mit
+  `interruptsMusic`, wird die Musik ausgeblendet (Modus „anhalten“: danach
+  `pause()`, Modus „leiser“: auf `duckLevel`). Sind keine solchen Felder
+  mehr hörbar, nach 350 ms Gnadenfrist (`restoreTask`) wieder einblenden.
+  Felder im Ausblenden (`stoppingPads`) zählen schon als beendet — die
+  Musik kommt also schon während das Geräusch verklingt. Sperrbildschirm/
+  Kontrollzentrum über `MPRemoteCommandCenter` + `MPNowPlayingInfoCenter`.
+- `Views/` — `ContentView` (Umschalter Musik/Geräusche), `MusicView`,
+  `NowPlayingCard`, `TrackListView` (+ `MiniPlayerBar`), `SoundboardView`,
+  `PadView`, `PadEditorView`, `PlaylistEditorView`, `SettingsView`,
+  `Components` (Titelbild, Farbwahl, Emoji-Feld, Musik-Laden-Knöpfe, Toast).
+
+## Fallen
+
+- **`MPMediaItemArtwork` nur in `nonisolated` Funktion bauen**
+  (`AudioEngine.makeArtwork`). Das System ruft den Bild-Block auf einem
+  Hintergrund-Thread; ein im Main-Actor gebauter Block erbt dessen Isolation
+  und stürzt dort ab.
+- **Nur ein `fileImporter` je Ansicht.** `MusicImportButtons` hängt ihn an
+  den ersten Knopf und wechselt den Dateityp (`.folder` / `.audio`); ein
+  Modifier an einer `Group` gälte für jedes Kind einzeln.
+- Audiositzung **ohne** `.mixWithOthers` (anders als Soundboard): Nur so
+  erscheinen Titel und Knöpfe auf dem Sperrbildschirm.

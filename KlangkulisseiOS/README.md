@@ -1,0 +1,33 @@
+# Klangkulisse (native iOS-App)
+
+Hintergrundmusik und Geräusche für einen Krimi-Dinner-Abend – für iPhone und iPad.
+
+## Musik
+
+- Beliebig viele **Playlisten**, umschaltbar über die Leiste oben
+- Musik laden: einen **ganzen Ordner** wählen (z. B. in iCloud Drive) oder
+  einzelne Dateien (MP3, M4A, AAC, WAV, AIFF, FLAC …). Die Titel werden in die
+  App kopiert und spielen danach auch ohne Internet.
+- **Titelbild:** Ist in der MP3/M4A ein Cover gespeichert, wird es angezeigt
+  (groß im Player, klein in der Titelfolge und auf dem Sperrbildschirm)
+- Abspielen/Pause, Stopp (weich ausgeblendet), Titel vor/zurück, Spulen
+- **Titelfolge** auf Wunsch ein- und ausblenden; Antippen startet einen Titel
+- Zufallswiedergabe, Wiederholen der Playliste, Lautstärkeregler
+- Steuerung auch über Sperrbildschirm und Kontrollzentrum
+
+## Geräusche (Oberfläche der Soundboard-App)
+
+- Boards mit je 16 frei belegbaren Feldern, Farben, Emojis, Sortieren per Ziehen
+- Gesten je Feld (Tipp, Doppeltipp, langes Drücken) wie im Soundboard
+- **Musik weicht dem Geräusch:** Startet ein Geräusch, blendet die Musik aus.
+  Ist es zu Ende oder gestoppt, blendet die Musik an derselben Stelle wieder ein.
+  Wahlweise wird die Musik nur leiser statt angehalten. Je Feld abschaltbar
+  (z. B. für Regen, der über der Musik liegen soll); Felder können endlos wiederholen.
+- Unten eine Musik-Leiste: aktueller Titel, zurück · abspielen/pause · weiter
+
+## Projekt öffnen und bauen
+
+1. `KlangkulisseiOS/Klangkulisse.xcodeproj` in Xcode 16 (oder neuer) öffnen
+2. Team ist eingetragen; auf iPhone/iPad (iOS 17+) oder im Simulator starten
+
+Keine Entitlements nötig – iCloud-Drive-Dateien kommen über den Dateiwähler.
