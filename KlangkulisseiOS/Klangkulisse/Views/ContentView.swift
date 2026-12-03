@@ -25,6 +25,7 @@ enum AppMode: String, CaseIterable, Identifiable {
 struct ContentView: View {
     @EnvironmentObject var store: LibraryStore
     @EnvironmentObject var engine: AudioEngine
+    @EnvironmentObject var folder: FolderSync
 
     @AppStorage("ansicht") private var mode: AppMode = .music
     @State private var showSettings = false
@@ -53,6 +54,7 @@ struct ContentView: View {
             SettingsView()
                 .environmentObject(store)
                 .environmentObject(engine)
+                .environmentObject(folder)
         }
     }
 
@@ -104,15 +106,15 @@ struct ContentView: View {
 
     @ViewBuilder
     private var importBanner: some View {
-        if let progress = store.importProgress {
+        if let progress = store.progress {
             HStack(spacing: 10) {
                 ProgressView()
                     .tint(.white)
                 if progress.total > 0 {
-                    Text("Musik wird geladen … \(progress.done) / \(progress.total)")
+                    Text("\(progress.title) \(progress.done) / \(progress.total)")
                         .monospacedDigit()
                 } else {
-                    Text("Ordner wird gelesen …")
+                    Text(progress.title)
                 }
             }
             .font(.system(.footnote, design: .rounded, weight: .semibold))

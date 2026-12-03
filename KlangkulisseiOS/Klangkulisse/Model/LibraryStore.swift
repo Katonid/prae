@@ -2,10 +2,20 @@ import Foundation
 import SwiftUI
 import UIKit
 
+/// Fortschritt einer längeren Dateiarbeit (Laden, Abgleich) für die Anzeige.
+struct BusyProgress: Equatable {
+    var title: String
+    var done: Int
+    var total: Int
+}
+
 /// Verwaltet Playlisten, Geräusch-Boards und Einstellungen. Alles liegt im
-/// Documents-Verzeichnis der App: eine JSON-Datei plus die übernommenen
-/// Musik-, Geräusch- und Bilddateien. Damit läuft am Abend alles offline –
-/// iCloud wird nur beim Laden der Dateien gebraucht.
+/// Documents-Verzeichnis der App: eine JSON-Datei plus Kopien der Musik-,
+/// Geräusch- und Bilddateien. Damit läuft am Abend alles offline.
+///
+/// Ist ein gemeinsamer Ordner verbunden (`FolderSync`), stammen die Dateien
+/// von dort, und derselbe Stand liegt zusätzlich als Datei in diesem Ordner –
+/// so sehen alle Geräte mit Zugriff auf den Ordner dieselben Playlisten.
 @MainActor
 final class LibraryStore: ObservableObject {
 
@@ -14,15 +24,27 @@ final class LibraryStore: ObservableObject {
     @Published var boards: [SoundBoard] = []
     @Published var activeBoardID: UUID?
     @Published var settings = PlaybackSettings() {
-        didSet { if settings != oldValue { scheduleSave() } }
+        didSet { if settings != oldValue && !isAdopting { scheduleSave() } }
     }
     @Published var editMode: Bool = false
     @Published var statusMessage: String?
-    /// Fortschritt eines laufenden Imports (erledigt, gesamt) – nil, wenn keiner läuft.
-    @Published private(set) var importProgress: (done: Int, total: Int)?
+    /// Fortschritt einer laufenden Dateiarbeit – nil, wenn keine läuft.
+    @Published var progress: BusyProgress?
+
+    /// Zeitpunkt der letzten inhaltlichen Änderung (für den Abgleich).
+    private(set) var savedAt: Date?
 
     /// Wird aufgerufen, bevor Titel gelöscht werden (damit der Player sie loslässt).
     var onTracksRemoved: ((Set<UUID>) -> Void)?
+    /// Nach dem Übernehmen eines Stands von einem anderen Gerät.
+    var onAdoptedRemote: (() -> Void)?
+    /// Nach jedem Speichern einer inhaltlichen Änderung (Abgleich anstoßen).
+    var onUserSave: (() -> Void)?
+    /// Liefert zu einer gewählten Datei den Pfad im gemeinsamen Ordner
+    /// (nil, wenn kein Ordner verbunden ist oder die Datei außerhalb liegt).
+    var sourcePathResolver: ((URL) -> String?)?
+    /// Ist gerade ein gemeinsamer Ordner verbunden?
+    var folderConnected: (() -> Bool)?
 
     private var saveTask: Task<Void, Never>?
     private var statusTask: Task<Void, Never>?
@@ -63,7 +85,8 @@ final class LibraryStore: ObservableObject {
 
     func selectPlaylist(_ id: UUID) {
         selectedPlaylistID = id
-        scheduleSave()
+        // Reine Auswahl: kein neuer Stand für die anderen Geräte.
+        scheduleSave(markUserChange: false)
     }
 
     func updatePlaylist(_ id: UUID, _ change: (inout Playlist) -> Void) {
@@ -127,6 +150,15 @@ final class LibraryStore: ObservableObject {
         Self.musicDirURL.appendingPathComponent(track.relativePath)
     }
 
+    func clearArtworkCache() {
+        artworkCache.removeAllObjects()
+    }
+
+    /// Liegt die Datei des Titels auf diesem Gerät?
+    func isAvailable(_ track: Track) -> Bool {
+        FileManager.default.fileExists(atPath: musicFileURL(track).path)
+    }
+
     /// Titelbild eines Titels (einmal geladen, dann aus dem Zwischenspeicher).
     func artwork(for track: Track?) -> UIImage? {
         guard let path = track?.artworkPath else { return nil }
@@ -139,15 +171,16 @@ final class LibraryStore: ObservableObject {
 
     // MARK: - Musik laden
 
-    var isImporting: Bool { importProgress != nil }
+    var isImporting: Bool { progress != nil }
 
     /// Übernimmt Musikdateien und/oder ganze Ordner in eine Playliste.
+    /// Liegen sie im gemeinsamen Ordner, merkt sich der Titel den Pfad dort.
     func importMusic(from urls: [URL], into playlistID: UUID) {
         guard !isImporting else {
             showStatus("Es wird bereits geladen – bitte kurz warten.")
             return
         }
-        importProgress = (0, 0)
+        progress = BusyProgress(title: "Ordner wird gelesen …", done: 0, total: 0)
         let musicDir = Self.musicDirURL
         let artworkDir = Self.artworkDirURL
 
@@ -161,15 +194,18 @@ final class LibraryStore: ObservableObject {
             }.value
 
             guard !files.isEmpty else {
-                importProgress = nil
+                progress = nil
                 showStatus("Keine Audiodateien gefunden (MP3, M4A, WAV, AIFF, FLAC …).")
                 return
             }
 
-            importProgress = (0, files.count)
             var added = 0
             var failed = 0
+            var outside = 0
+            progress = BusyProgress(title: "Musik wird geladen …", done: 0, total: files.count)
             for file in files {
+                let sourcePath = sourcePathResolver?(file)
+                if (folderConnected?() ?? false) && sourcePath == nil { outside += 1 }
                 let result = await Task.detached(priority: .userInitiated) {
                     await MediaImporter.importTrack(from: file, musicDir: musicDir, artworkDir: artworkDir)
                 }.value
@@ -181,18 +217,21 @@ final class LibraryStore: ObservableObject {
                         artist: result.artist,
                         album: result.album,
                         duration: result.duration,
-                        artworkPath: result.artworkPath
+                        artworkPath: result.artworkPath,
+                        sourcePath: sourcePath
                     )
                     updatePlaylist(playlistID) { $0.tracks.append(track) }
                     added += 1
                 } else {
                     failed += 1
                 }
-                importProgress = (added + failed, files.count)
+                progress = BusyProgress(title: "Musik wird geladen …", done: added + failed, total: files.count)
             }
-            importProgress = nil
+            progress = nil
             if failed > 0 {
                 showStatus("\(added) Titel geladen, \(failed) nicht lesbar.")
+            } else if outside > 0 {
+                showStatus("\(added) Titel geladen – \(outside) davon liegen außerhalb des gemeinsamen Ordners und sind nur auf diesem Gerät.")
             } else {
                 showStatus(added == 1 ? "1 Titel geladen." : "\(added) Titel geladen.")
             }
@@ -237,7 +276,7 @@ final class LibraryStore: ObservableObject {
 
     func selectBoard(_ boardID: UUID) {
         activeBoardID = boardID
-        scheduleSave()
+        scheduleSave(markUserChange: false)
     }
 
     func movePad(inBoard boardID: UUID, from source: UUID, to target: UUID) {
@@ -297,10 +336,15 @@ final class LibraryStore: ObservableObject {
                 showStatus("Datei konnte nicht übernommen werden.")
                 return
             }
+            let sourcePath = sourcePathResolver?(url)
+            if (folderConnected?() ?? false) && sourcePath == nil {
+                showStatus("Liegt außerhalb des gemeinsamen Ordners – nur auf diesem Gerät.")
+            }
             if let old = pad(padID) { deleteSoundFile(of: old) }
             updatePad(padID) { pad in
                 pad.soundFileName = result.fileName
                 pad.soundPath = result.relativePath
+                pad.soundSourcePath = sourcePath
                 if pad.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     pad.label = (result.fileName as NSString).deletingPathExtension
                 }
@@ -337,6 +381,7 @@ final class LibraryStore: ObservableObject {
             boards = decoded.boards
             activeBoardID = decoded.activeBoardID
             settings = decoded.settings
+            savedAt = decoded.savedAt
         }
         if playlists.isEmpty {
             playlists = [Defaults.makePlaylist(index: 0)]
@@ -346,31 +391,84 @@ final class LibraryStore: ObservableObject {
         }
         if playlist(selectedPlaylistID) == nil { selectedPlaylistID = playlists.first?.id }
         if activeBoardID == nil { activeBoardID = boards.first?.id }
-        saveNow()
+        saveNow(markUserChange: false)
     }
 
-    func scheduleSave() {
+    func scheduleSave(markUserChange: Bool = true) {
+        // Eine inhaltliche Änderung bleibt eine, auch wenn gleich danach
+        // nur noch die Auswahl wechselt.
+        let mark = markUserChange || pendingUserChange
+        pendingUserChange = mark
         saveTask?.cancel()
         saveTask = Task {
             try? await Task.sleep(for: .milliseconds(400))
-            if !Task.isCancelled { saveNow() }
+            if !Task.isCancelled { saveNow(markUserChange: mark) }
         }
     }
 
-    func saveNow() {
-        let data = AppData(
+    private var pendingUserChange = false
+
+    /// Der Stand, wie er gespeichert und mit den anderen Geräten geteilt wird.
+    var snapshot: AppData {
+        AppData(
             playlists: playlists,
             selectedPlaylistID: selectedPlaylistID,
             boards: boards,
             activeBoardID: activeBoardID,
-            settings: settings
+            settings: settings,
+            savedAt: savedAt
         )
+    }
+
+    func saveNow(markUserChange: Bool = true) {
+        pendingUserChange = false
+        if markUserChange { savedAt = Date() }
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
-            try encoder.encode(data).write(to: Self.dataFileURL, options: .atomic)
+            try encoder.encode(snapshot).write(to: Self.dataFileURL, options: .atomic)
+            if markUserChange { onUserSave?() }
         } catch {
             showStatus("Speichern fehlgeschlagen – Speicher voll?")
+        }
+    }
+
+    /// Übernimmt den Stand eines anderen Geräts aus dem gemeinsamen Ordner.
+    /// Die Auswahl (Playliste, Board) bleibt die dieses Geräts.
+    func adopt(remote: AppData) {
+        let oldTrackIDs = Set(playlists.flatMap { $0.tracks.map(\.id) })
+        let newTrackIDs = Set(remote.playlists.flatMap { $0.tracks.map(\.id) })
+        let removed = oldTrackIDs.subtracting(newTrackIDs)
+        if !removed.isEmpty { onTracksRemoved?(removed) }
+
+        saveTask?.cancel()
+        pendingUserChange = false
+        isAdopting = true
+        playlists = remote.playlists.isEmpty ? [Defaults.makePlaylist(index: 0)] : remote.playlists
+        boards = remote.boards.isEmpty ? [Defaults.makeBoard(index: 0)] : remote.boards
+        settings = remote.settings
+        isAdopting = false
+        savedAt = remote.savedAt
+        if playlist(selectedPlaylistID) == nil { selectedPlaylistID = playlists.first?.id }
+        if !boards.contains(where: { $0.id == activeBoardID }) { activeBoardID = boards.first?.id }
+        artworkCache.removeAllObjects()
+        saveNow(markUserChange: false)
+        onAdoptedRemote?()
+    }
+
+    /// Verhindert, dass das Übernehmen der Einstellungen als eigene Änderung zählt.
+    private var isAdopting = false
+
+    /// Löscht Kopien auf dem Gerät, die kein Titel und kein Feld mehr braucht.
+    func removeUnusedLocalFiles() {
+        let music = Set(playlists.flatMap { $0.tracks.map(\.relativePath) })
+        let art = Set(playlists.flatMap { $0.tracks.compactMap(\.artworkPath) })
+        let sounds = Set(boards.flatMap { $0.pads.compactMap(\.soundPath) })
+        let fm = FileManager.default
+        for (dir, keep) in [(Self.musicDirURL, music), (Self.artworkDirURL, art), (Self.soundDirURL, sounds)] {
+            for name in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? [] where !keep.contains(name) {
+                try? fm.removeItem(at: dir.appendingPathComponent(name))
+            }
         }
     }
 }

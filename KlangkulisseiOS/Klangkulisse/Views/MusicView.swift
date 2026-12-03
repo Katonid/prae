@@ -5,6 +5,7 @@ import SwiftUI
 struct MusicView: View {
     @EnvironmentObject var store: LibraryStore
     @EnvironmentObject var engine: AudioEngine
+    @EnvironmentObject var folder: FolderSync
     let wide: Bool
 
     @AppStorage("titelfolgeZeigen") private var showQueue = true
@@ -55,6 +56,7 @@ struct MusicView: View {
             PlaylistEditorSheet(playlistID: id)
                 .environmentObject(store)
                 .environmentObject(engine)
+                .environmentObject(folder)
         }
     }
 
@@ -144,6 +146,7 @@ private struct EmptyPlaylistView: View {
     let playlist: Playlist
     let onEdit: () -> Void
     @EnvironmentObject var store: LibraryStore
+    @EnvironmentObject var folder: FolderSync
 
     var body: some View {
         ScrollView {
@@ -155,7 +158,9 @@ private struct EmptyPlaylistView: View {
                 Text("„\(playlist.name)“ ist noch leer")
                     .font(.system(.title3, design: .rounded, weight: .bold))
                     .foregroundStyle(.white)
-                Text("Lege die Musik in einen Ordner in iCloud Drive und wähle hier den ganzen Ordner – oder einzelne Dateien. Die Titel werden in die App kopiert und spielen danach auch ohne Internet.")
+                Text(folder.isConnected
+                     ? "Wähle Musik aus dem gemeinsamen Ordner „\(folder.folderName ?? "")“ – einzelne Titel oder ganze Unterordner. Alle Geräte, die mit dem Ordner verbunden sind, sehen die Playliste."
+                     : "Lege die Musik in einen Ordner in iCloud Drive und wähle hier den ganzen Ordner – oder einzelne Dateien. Tipp: In den Einstellungen einen gemeinsamen Ordner verbinden, dann haben alle deine Geräte dieselben Playlisten.")
                     .font(.subheadline)
                     .foregroundStyle(.white.opacity(0.7))
                     .multilineTextAlignment(.center)

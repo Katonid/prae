@@ -94,6 +94,7 @@ struct PadEditorView: View {
                 Label("Kein Geräusch zugewiesen", systemImage: "speaker.slash")
                     .foregroundStyle(.secondary)
             }
+            FolderPickButton(mode: .sound(padID: padID))
             Button {
                 showFileImporter = true
             } label: {
@@ -115,7 +116,11 @@ struct PadEditorView: View {
         } header: {
             Text("Geräusch")
         } footer: {
-            Text("Die Datei kann in iCloud Drive oder „Auf meinem iPhone/iPad“ liegen. Sie wird in die App kopiert und funktioniert danach auch ohne Internet.")
+            if let source = pad.soundSourcePath {
+                Text("Aus dem gemeinsamen Ordner: \(source). Alle Geräte holen sich das Geräusch von dort; auf diesem Gerät liegt eine Kopie für den Abend.")
+            } else {
+                Text("Die Datei kann in iCloud Drive oder „Auf meinem iPhone/iPad“ liegen. Sie wird in die App kopiert und funktioniert danach auch ohne Internet. Liegt sie im gemeinsamen Ordner, bekommen sie auch die anderen Geräte.")
+            }
         }
     }
 

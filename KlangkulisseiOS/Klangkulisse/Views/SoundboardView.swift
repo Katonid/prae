@@ -7,6 +7,7 @@ import UniformTypeIdentifiers
 struct SoundboardView: View {
     @EnvironmentObject var store: LibraryStore
     @EnvironmentObject var engine: AudioEngine
+    @EnvironmentObject var folder: FolderSync
     let wide: Bool
     let onOpenMusic: () -> Void
 
@@ -28,6 +29,7 @@ struct SoundboardView: View {
             PadEditorView(padID: padID)
                 .environmentObject(store)
                 .environmentObject(engine)
+                .environmentObject(folder)
         }
     }
 

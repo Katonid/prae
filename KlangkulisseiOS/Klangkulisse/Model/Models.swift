@@ -15,10 +15,15 @@ struct Track: Codable, Identifiable, Equatable {
     var album: String = ""
     var duration: TimeInterval = 0
     var artworkPath: String? = nil
+    /// Pfad im gemeinsamen Ordner (z. B. „Akt 1/03 Spannung.mp3“). Ist er
+    /// gesetzt, holt sich jedes Gerät die Datei von dort; `relativePath` ist
+    /// dann nur der Name der Kopie auf dem Gerät (auf allen Geräten gleich).
+    /// nil = Titel liegt nur auf diesem Gerät.
+    var sourcePath: String? = nil
 
     init(id: UUID = UUID(), fileName: String, relativePath: String,
          title: String, artist: String, album: String,
-         duration: TimeInterval, artworkPath: String?) {
+         duration: TimeInterval, artworkPath: String?, sourcePath: String? = nil) {
         self.id = id
         self.fileName = fileName
         self.relativePath = relativePath
@@ -27,6 +32,7 @@ struct Track: Codable, Identifiable, Equatable {
         self.album = album
         self.duration = duration
         self.artworkPath = artworkPath
+        self.sourcePath = sourcePath
     }
 
     init(from decoder: Decoder) throws {
@@ -39,6 +45,7 @@ struct Track: Codable, Identifiable, Equatable {
         album = try c.decodeIfPresent(String.self, forKey: .album) ?? ""
         duration = try c.decodeIfPresent(TimeInterval.self, forKey: .duration) ?? 0
         artworkPath = try c.decodeIfPresent(String.self, forKey: .artworkPath)
+        sourcePath = try c.decodeIfPresent(String.self, forKey: .sourcePath)
     }
 
     /// Titel aus den Metadaten, sonst der Dateiname ohne Endung.
@@ -143,6 +150,8 @@ struct SoundPad: Codable, Identifiable, Equatable {
     /// Ursprünglicher Dateiname (nur zur Anzeige).
     var soundFileName: String? = nil
     var soundPath: String? = nil
+    /// Pfad der Geräuschdatei im gemeinsamen Ordner (nil = nur auf diesem Gerät).
+    var soundSourcePath: String? = nil
     /// Lautstärke 0…1.
     var volume: Double = 1.0
     /// Ausblenddauer in Sekunden beim Stoppen (0 = sofort).
@@ -173,6 +182,7 @@ struct SoundPad: Codable, Identifiable, Equatable {
         colorHex = try c.decodeIfPresent(String.self, forKey: .colorHex) ?? "#4361ee"
         soundFileName = try c.decodeIfPresent(String.self, forKey: .soundFileName)
         soundPath = try c.decodeIfPresent(String.self, forKey: .soundPath)
+        soundSourcePath = try c.decodeIfPresent(String.self, forKey: .soundSourcePath)
         volume = try c.decodeIfPresent(Double.self, forKey: .volume) ?? 1
         fadeOutSeconds = try c.decodeIfPresent(Double.self, forKey: .fadeOutSeconds) ?? 0.5
         loops = try c.decodeIfPresent(Bool.self, forKey: .loops) ?? false
@@ -292,14 +302,18 @@ struct AppData: Codable {
     var boards: [SoundBoard] = []
     var activeBoardID: UUID? = nil
     var settings: PlaybackSettings = PlaybackSettings()
+    /// Zeitpunkt der letzten inhaltlichen Änderung – beim Abgleich über den
+    /// gemeinsamen Ordner gewinnt der jüngere Stand. nil = nie geändert.
+    var savedAt: Date? = nil
 
     init(playlists: [Playlist], selectedPlaylistID: UUID?, boards: [SoundBoard],
-         activeBoardID: UUID?, settings: PlaybackSettings) {
+         activeBoardID: UUID?, settings: PlaybackSettings, savedAt: Date?) {
         self.playlists = playlists
         self.selectedPlaylistID = selectedPlaylistID
         self.boards = boards
         self.activeBoardID = activeBoardID
         self.settings = settings
+        self.savedAt = savedAt
     }
 
     init(from decoder: Decoder) throws {
@@ -310,6 +324,7 @@ struct AppData: Codable {
         boards = try c.decodeIfPresent([SoundBoard].self, forKey: .boards) ?? []
         activeBoardID = try c.decodeIfPresent(UUID.self, forKey: .activeBoardID)
         settings = (try? c.decodeIfPresent(PlaybackSettings.self, forKey: .settings)) ?? PlaybackSettings()
+        savedAt = try c.decodeIfPresent(Date.self, forKey: .savedAt)
     }
 }
 

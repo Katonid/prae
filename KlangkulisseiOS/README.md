@@ -30,6 +30,16 @@ Hintergrundmusik und Geräusche für einen Krimi-Dinner-Abend – für iPhone un
   andere Playliste von vorn beginnen oder die Musik bleibt aus
 - Unten eine Musik-Leiste: aktueller Titel, zurück · abspielen/pause · weiter
 
+## Alle Geräte mit demselben Stand
+
+- In den Einstellungen einen **gemeinsamen Ordner** verbinden (z. B. in iCloud
+  Drive) – auf jedem Gerät einmal denselben
+- Musik und Geräusche werden direkt aus diesem Ordner gewählt; Playlisten,
+  Felder und Einstellungen legt die App als „Klangkulisse.json“ dort ab
+- Jedes Gerät hält eine Kopie der Dateien bei sich (nicht in iCloud) und
+  frischt sie auf, wenn sich im Ordner etwas ändert – am Abend läuft alles
+  ohne Internet
+
 ## Projekt öffnen und bauen
 
 1. `KlangkulisseiOS/Klangkulisse.xcodeproj` in Xcode 16 (oder neuer) öffnen

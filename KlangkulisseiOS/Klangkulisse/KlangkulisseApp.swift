@@ -4,16 +4,33 @@ import SwiftUI
 struct KlangkulisseApp: App {
     @StateObject private var store: LibraryStore
     @StateObject private var engine: AudioEngine
+    @StateObject private var folder: FolderSync
+    @Environment(\.scenePhase) private var scenePhase
 
     init() {
         let store = LibraryStore()
         let engine = AudioEngine()
+        let folder = FolderSync()
         engine.store = store
+        folder.store = store
         store.onTracksRemoved = { [weak engine] ids in
             engine?.tracksRemoved(ids)
         }
+        store.onAdoptedRemote = { [weak engine] in
+            engine?.discardIdleEffects()
+        }
+        store.onUserSave = { [weak folder] in
+            folder?.pushSoon()
+        }
+        store.sourcePathResolver = { [weak folder] url in
+            folder?.relativePath(of: url)
+        }
+        store.folderConnected = { [weak folder] in
+            folder?.isConnected ?? false
+        }
         _store = StateObject(wrappedValue: store)
         _engine = StateObject(wrappedValue: engine)
+        _folder = StateObject(wrappedValue: folder)
     }
 
     var body: some Scene {
@@ -21,9 +38,18 @@ struct KlangkulisseApp: App {
             ContentView()
                 .environmentObject(store)
                 .environmentObject(engine)
+                .environmentObject(folder)
                 .onAppear {
                     // Bildschirm während des Abends wach halten.
                     UIApplication.shared.isIdleTimerDisabled = true
+                    folder.start()
+                }
+                .onChange(of: scenePhase) {
+                    switch scenePhase {
+                    case .active:     folder.appBecameActive()
+                    case .background: folder.appWentToBackground()
+                    default:          break
+                    }
                 }
         }
     }

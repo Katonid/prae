@@ -545,6 +545,16 @@ final class AudioEngine: NSObject, ObservableObject {
         changed()
     }
 
+    /// Nach einem neuen Stand von einem anderen Gerät: Player stiller
+    /// Felder vergessen, damit geänderte Geräusche frisch geladen werden.
+    func discardIdleEffects() {
+        for (padID, player) in effectPlayers where !player.isPlaying {
+            effectPlayers[padID] = nil
+            if afterPadID == padID { afterPadID = nil }
+        }
+        changed()
+    }
+
     /// Lautstärke/Schleife eines geladenen Players live anpassen.
     func applyPadSettings(_ pad: SoundPad) {
         guard let player = effectPlayers[pad.id] else { return }

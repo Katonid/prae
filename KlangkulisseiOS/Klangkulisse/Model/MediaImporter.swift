@@ -43,6 +43,17 @@ enum MediaImporter {
     }
 
     private static func audioFiles(inDirectory directory: URL) -> [URL] {
+        let listing = listDirectory(directory)
+        var files = listing.files.map { directory.appendingPathComponent($0) }
+        for sub in listing.folders {
+            files.append(contentsOf: audioFiles(inDirectory: directory.appendingPathComponent(sub)))
+        }
+        return files
+    }
+
+    /// Inhalt eines Ordners eine Ebene tief: Unterordner und Audiodateien,
+    /// beide nach Namen sortiert wie in der Dateien-App.
+    static func listDirectory(_ directory: URL) -> (folders: [String], files: [String]) {
         // Ordner koordiniert lesen, damit iCloud den Inhalt bereitstellt.
         var names: [String] = []
         var coordError: NSError?
@@ -53,8 +64,8 @@ enum MediaImporter {
             names = (try? FileManager.default.contentsOfDirectory(atPath: directory.path)) ?? []
         }
 
-        var files: [URL] = []
-        var subdirectories: [URL] = []
+        var files: [String] = []
+        var folders: [String] = []
         var seen = Set<String>()
         for rawName in names {
             var name = rawName
@@ -67,17 +78,13 @@ enum MediaImporter {
             seen.insert(name)
             let url = directory.appendingPathComponent(name)
             if isAudio(url) {
-                files.append(url)
+                files.append(name)
             } else if rawName == name, isDirectory(url) {
-                subdirectories.append(url)
+                folders.append(name)
             }
         }
-        files.sort { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-        subdirectories.sort { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
-        for sub in subdirectories {
-            files.append(contentsOf: audioFiles(inDirectory: sub))
-        }
-        return files
+        let order: (String, String) -> Bool = { $0.localizedStandardCompare($1) == .orderedAscending }
+        return (folders.sorted(by: order), files.sorted(by: order))
     }
 
     static func isAudio(_ url: URL) -> Bool {
@@ -112,6 +119,43 @@ enum MediaImporter {
         }
         if let coordError { throw coordError }
         if let copyError { throw copyError }
+    }
+
+    /// Liest eine (kleine) Datei koordiniert – lädt sie aus iCloud, falls nötig.
+    static func readCoordinated(_ url: URL) -> Data? {
+        try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+        var data: Data?
+        var coordError: NSError?
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordError) { readURL in
+            data = try? Data(contentsOf: readURL)
+        }
+        return data
+    }
+
+    /// Schreibt eine Datei koordiniert (ersetzt den alten Inhalt).
+    @discardableResult
+    static func writeCoordinated(_ data: Data, to url: URL) -> Bool {
+        var ok = false
+        var coordError: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: url, options: .forReplacing, error: &coordError) { writeURL in
+            ok = (try? data.write(to: writeURL, options: .atomic)) != nil
+        }
+        return ok && coordError == nil
+    }
+
+    /// Änderungsdatum einer Datei (nil, wenn unbekannt oder nicht vorhanden).
+    static func modificationDate(_ url: URL) -> Date? {
+        (try? url.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate
+    }
+
+    /// Schreibt das eingebettete Titelbild einer (lokalen) Musikdatei unter
+    /// dem vorgegebenen Namen – für Geräte, die den Titel über den
+    /// gemeinsamen Ordner bekommen haben.
+    static func writeArtwork(of musicFile: URL, to target: URL) async {
+        let meta = await readMetadata(of: musicFile)
+        if let data = meta.artwork, let jpeg = downscaledJPEG(from: data, maxDimension: 900) {
+            try? jpeg.write(to: target, options: .atomic)
+        }
     }
 
     /// Übernimmt eine Musikdatei: kopieren, Metadaten und Titelbild lesen.

@@ -86,6 +86,14 @@ struct TrackListView: View {
                     }
                 }
                 Spacer(minLength: 4)
+                if !store.isAvailable(track) {
+                    // Datei (noch) nicht auf dem Gerät – z. B. Abgleich läuft
+                    // oder im gemeinsamen Ordner nicht mehr vorhanden.
+                    Image(systemName: "icloud.and.arrow.down")
+                        .font(.caption)
+                        .foregroundStyle(Color(hex: "#f7b32b"))
+                        .accessibilityLabel("Datei fehlt auf diesem Gerät")
+                }
                 Text(formatTime(track.duration))
                     .font(.caption.weight(.medium))
                     .monospacedDigit()

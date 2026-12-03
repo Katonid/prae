@@ -1,0 +1,338 @@
+import Foundation
+import UIKit
+
+/// Abgleich über einen **gemeinsamen Ordner** (z. B. in iCloud Drive).
+///
+/// - Jedes Gerät wählt den Ordner einmal selbst. Die Erlaubnis dafür
+///   (Lesezeichen) gilt nur auf diesem Gerät und liegt in den UserDefaults –
+///   Apple lässt sie nicht von Gerät zu Gerät wandern.
+/// - Playlisten, Boards und Einstellungen liegen als `Klangkulisse.json` im
+///   Ordner. Bei Unterschieden gewinnt der jüngere Stand (`savedAt`).
+/// - Musik und Geräusche bleiben, wo sie sind; die Titel merken sich nur den
+///   Pfad im Ordner. Für den Abend hält jedes Gerät eine Kopie bei sich
+///   (`Documents/Musik`, nicht in iCloud) und frischt sie auf, wenn sich
+///   die Datei im Ordner ändert. So läuft alles auch ohne Internet.
+@MainActor
+final class FolderSync: ObservableObject {
+
+    weak var store: LibraryStore?
+
+    @Published private(set) var folderName: String?
+    @Published private(set) var lastSync: Date?
+    @Published private(set) var syncing = false
+    /// Titel/Geräusche aus dem Ordner, deren Datei dort gerade nicht zu finden ist.
+    @Published private(set) var missingCount = 0
+
+    private(set) var rootURL: URL?
+    private var pushTask: Task<Void, Never>?
+    private var pollTask: Task<Void, Never>?
+
+    static let stateFileName = "Klangkulisse.json"
+    private static let bookmarkKey = "gemeinsamerOrdnerLesezeichen"
+
+    var isConnected: Bool { rootURL != nil }
+
+    init() {
+        restoreBookmark()
+    }
+
+    // MARK: - Ordner verbinden
+
+    /// Verbindet den gewählten Ordner. Liegt dort schon ein Stand (von einem
+    /// anderen Gerät), wird er übernommen; Playlisten und Boards, die es nur
+    /// auf diesem Gerät gibt, kommen dazu.
+    func connect(to url: URL) {
+        disconnect(silently: true)
+        guard url.startAccessingSecurityScopedResource() else {
+            store?.showStatus("Kein Zugriff auf diesen Ordner.")
+            return
+        }
+        do {
+            let bookmark = try url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil)
+            UserDefaults.standard.set(bookmark, forKey: Self.bookmarkKey)
+        } catch {
+            url.stopAccessingSecurityScopedResource()
+            store?.showStatus("Der Ordner ließ sich nicht dauerhaft merken.")
+            return
+        }
+        rootURL = url
+        folderName = url.lastPathComponent
+        Task { await firstSync() }
+        startPolling()
+    }
+
+    /// Trennt den Ordner. Playlisten und Kopien auf dem Gerät bleiben.
+    func disconnect(silently: Bool = false) {
+        pollTask?.cancel()
+        pollTask = nil
+        pushTask?.cancel()
+        rootURL?.stopAccessingSecurityScopedResource()
+        rootURL = nil
+        folderName = nil
+        missingCount = 0
+        if !silently {
+            UserDefaults.standard.removeObject(forKey: Self.bookmarkKey)
+            store?.showStatus("Ordner getrennt – alles bleibt auf diesem Gerät erhalten.")
+        }
+    }
+
+    private func restoreBookmark() {
+        guard let data = UserDefaults.standard.data(forKey: Self.bookmarkKey) else { return }
+        var stale = false
+        guard let url = try? URL(resolvingBookmarkData: data, options: [], relativeTo: nil,
+                                 bookmarkDataIsStale: &stale),
+              url.startAccessingSecurityScopedResource() else { return }
+        if stale, let fresh = try? url.bookmarkData(options: [], includingResourceValuesForKeys: nil, relativeTo: nil) {
+            UserDefaults.standard.set(fresh, forKey: Self.bookmarkKey)
+        }
+        rootURL = url
+        folderName = url.lastPathComponent
+    }
+
+    /// Nach dem Start bzw. beim Zurückkehren in den Vordergrund.
+    func start() {
+        guard isConnected else { return }
+        Task { await syncNow(refreshFiles: true) }
+        startPolling()
+    }
+
+    func appBecameActive() {
+        guard isConnected else { return }
+        Task { await syncNow(refreshFiles: true) }
+        startPolling()
+    }
+
+    func appWentToBackground() {
+        pollTask?.cancel()
+        pollTask = nil
+    }
+
+    /// Solange die App offen ist, alle 30 Sekunden nach Änderungen anderer Geräte schauen.
+    private func startPolling() {
+        guard pollTask == nil else { return }
+        pollTask = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                guard !Task.isCancelled, let self else { return }
+                await self.syncNow(refreshFiles: false)
+            }
+        }
+    }
+
+    // MARK: - Pfade im Ordner
+
+    /// Pfad einer Datei relativ zum gemeinsamen Ordner – nil, wenn sie außerhalb liegt.
+    func relativePath(of url: URL) -> String? {
+        guard let rootURL else { return nil }
+        let root = Self.normalized(rootURL)
+        let file = Self.normalized(url)
+        guard file.hasPrefix(root + "/") else { return nil }
+        return String(file.dropFirst(root.count + 1))
+    }
+
+    func url(forRelativePath path: String) -> URL? {
+        guard let rootURL else { return nil }
+        return path.isEmpty ? rootURL : rootURL.appendingPathComponent(path)
+    }
+
+    /// Vergleichbare Pfadform: Symlinks aufgelöst, „/private“ vorn entfernt.
+    private static func normalized(_ url: URL) -> String {
+        var path = url.standardizedFileURL.resolvingSymlinksInPath().path
+        if path.hasPrefix("/private/") { path = String(path.dropFirst("/private".count)) }
+        while path.hasSuffix("/") { path.removeLast() }
+        return path
+    }
+
+    // MARK: - Stand abgleichen
+
+    private var stateFileURL: URL? {
+        rootURL?.appendingPathComponent(Self.stateFileName)
+    }
+
+    /// Nach einer eigenen Änderung den Stand bald in den Ordner schreiben.
+    func pushSoon() {
+        guard isConnected else { return }
+        pushTask?.cancel()
+        pushTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled, let self else { return }
+            await self.pushNow()
+        }
+    }
+
+    private func pushNow() async {
+        guard let store, let url = stateFileURL else { return }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
+        guard let data = try? encoder.encode(store.snapshot) else { return }
+        let ok = await Task.detached(priority: .utility) {
+            MediaImporter.writeCoordinated(data, to: url)
+        }.value
+        if ok { lastSync = Date() }
+    }
+
+    private func readRemote() async -> AppData? {
+        guard let url = stateFileURL else { return nil }
+        let data = await Task.detached(priority: .utility) {
+            MediaImporter.readCoordinated(url)
+        }.value
+        guard let data else { return nil }
+        return try? JSONDecoder().decode(AppData.self, from: data)
+    }
+
+    /// Erster Abgleich nach dem Verbinden: Stand im Ordner hat Vorrang,
+    /// nur hier vorhandene Playlisten/Boards mit Inhalt kommen hinzu.
+    private func firstSync() async {
+        guard let store else { return }
+        syncing = true
+        defer { syncing = false }
+        if var remote = await readRemote() {
+            let remotePlaylistIDs = Set(remote.playlists.map(\.id))
+            let localOnly = store.playlists.filter { !$0.tracks.isEmpty && !remotePlaylistIDs.contains($0.id) }
+            let remoteBoardIDs = Set(remote.boards.map(\.id))
+            let localBoards = store.boards.filter { board in
+                !remoteBoardIDs.contains(board.id) && board.pads.contains { !$0.isEmpty }
+            }
+            let merged = !localOnly.isEmpty || !localBoards.isEmpty
+            remote.playlists.append(contentsOf: localOnly)
+            remote.boards.append(contentsOf: localBoards)
+            store.adopt(remote: remote)
+            if merged {
+                // Den zusammengeführten Stand gleich für die anderen Geräte ablegen.
+                store.saveNow(markUserChange: true)
+            }
+            store.showStatus("Mit „\(folderName ?? "Ordner")“ verbunden – Stand übernommen.")
+        } else {
+            await pushNow()
+            store.showStatus("Mit „\(folderName ?? "Ordner")“ verbunden.")
+        }
+        lastSync = Date()
+        await refreshLocalCopies()
+    }
+
+    /// Vergleicht den eigenen Stand mit dem im Ordner. Der jüngere gewinnt.
+    func syncNow(refreshFiles: Bool, manual: Bool = false) async {
+        guard let store, isConnected, !syncing else { return }
+        syncing = true
+        defer { syncing = false }
+
+        let remote = await readRemote()
+        var adopted = false
+        if let remote {
+            let remoteDate = remote.savedAt ?? .distantPast
+            let localDate = store.savedAt ?? .distantPast
+            if remoteDate > localDate {
+                store.adopt(remote: remote)
+                adopted = true
+                if manual { store.showStatus("Neuerer Stand aus dem Ordner übernommen.") }
+            } else if localDate > remoteDate {
+                await pushNow()
+            }
+        } else {
+            await pushNow()
+        }
+        lastSync = Date()
+        if refreshFiles || adopted {
+            await refreshLocalCopies()
+        }
+        if manual && !adopted {
+            store.showStatus(missingCount > 0
+                             ? "Abgeglichen – \(missingCount) Datei(en) im Ordner nicht gefunden."
+                             : "Abgeglichen – alles auf diesem Gerät.")
+        }
+    }
+
+    // MARK: - Kopien für den Abend
+
+    /// Holt fehlende oder geänderte Dateien aus dem Ordner auf das Gerät.
+    func refreshLocalCopies() async {
+        guard let store, let rootURL else { return }
+
+        struct Job: Sendable {
+            var source: URL
+            var target: URL
+            var artworkTarget: URL?
+        }
+        var jobs: [Job] = []
+        var missing = 0
+        let fm = FileManager.default
+
+        func plan(sourcePath: String, target: URL, artworkTarget: URL?) {
+            let source = rootURL.appendingPathComponent(sourcePath)
+            let placeholder = source.deletingLastPathComponent()
+                .appendingPathComponent("." + source.lastPathComponent + ".icloud")
+            let sourceExists = fm.fileExists(atPath: source.path) || fm.fileExists(atPath: placeholder.path)
+            let localExists = fm.fileExists(atPath: target.path)
+            if !sourceExists {
+                if !localExists { missing += 1 }
+                return
+            }
+            if !localExists {
+                jobs.append(Job(source: source, target: target, artworkTarget: artworkTarget))
+            } else if let sourceDate = MediaImporter.modificationDate(source),
+                      let localDate = MediaImporter.modificationDate(target),
+                      sourceDate > localDate {
+                // Datei im Ordner wurde ersetzt – Kopie auffrischen.
+                jobs.append(Job(source: source, target: target, artworkTarget: artworkTarget))
+            } else if let artworkTarget, !fm.fileExists(atPath: artworkTarget.path) {
+                jobs.append(Job(source: target, target: target, artworkTarget: artworkTarget))
+            }
+        }
+
+        for playlist in store.playlists {
+            for track in playlist.tracks {
+                guard let sourcePath = track.sourcePath else { continue }
+                plan(sourcePath: sourcePath,
+                     target: store.musicFileURL(track),
+                     artworkTarget: track.artworkPath.map { LibraryStore.artworkDirURL.appendingPathComponent($0) })
+            }
+        }
+        for board in store.boards {
+            for pad in board.pads {
+                guard let sourcePath = pad.soundSourcePath, let target = store.soundFileURL(pad) else { continue }
+                plan(sourcePath: sourcePath, target: target, artworkTarget: nil)
+            }
+        }
+
+        if !jobs.isEmpty {
+            store.progress = BusyProgress(title: "Dateien für den Abend werden geladen …", done: 0, total: jobs.count)
+            var done = 0
+            for job in jobs {
+                await Task.detached(priority: .utility) {
+                    if job.source != job.target {
+                        try? MediaImporter.copyCoordinated(from: job.source, to: job.target)
+                        // Kopie bekommt das Datum der Quelle – sonst gälte sie
+                        // beim nächsten Vergleich fälschlich als veraltet oder neu.
+                        if let date = MediaImporter.modificationDate(job.source) {
+                            try? FileManager.default.setAttributes([.modificationDate: date],
+                                                                   ofItemAtPath: job.target.path)
+                        }
+                    }
+                    if let artworkTarget = job.artworkTarget,
+                       !FileManager.default.fileExists(atPath: artworkTarget.path)
+                        || job.source != job.target {
+                        await MediaImporter.writeArtwork(of: job.target, to: artworkTarget)
+                    }
+                }.value
+                done += 1
+                store.progress = BusyProgress(title: "Dateien für den Abend werden geladen …",
+                                              done: done, total: jobs.count)
+            }
+            store.progress = nil
+            store.clearArtworkCache()
+        }
+        missingCount = missing
+        store.removeUnusedLocalFiles()
+        store.objectWillChange.send()
+    }
+
+    // MARK: - Ordner durchblättern
+
+    /// Unterordner und Audiodateien eines Ordners im gemeinsamen Ordner.
+    func list(_ relativePath: String) async -> (folders: [String], files: [String]) {
+        guard let url = url(forRelativePath: relativePath) else { return ([], []) }
+        return await Task.detached(priority: .userInitiated) {
+            MediaImporter.listDirectory(url)
+        }.value
+    }
+}
