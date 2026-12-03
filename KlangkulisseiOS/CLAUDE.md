@@ -83,6 +83,12 @@
   gelöscht.** Auswahl im Ordner über `FolderBrowserView` (eigener
   Dateibrowser, damit die Pfade sicher im Ordner liegen); Dateien von
   außerhalb bleiben „nur auf diesem Gerät“ (Hinweis im Toast).
+- **Zufall je Playliste** (1.0.2, Wunsch des Nutzers): `Playlist.shuffle`;
+  `PlaybackSettings.shuffle` (bis 1.0.1 global) bleibt nur zum Dekodieren
+  stehen und wird nicht mehr gelesen. Reihenfolge schnell festlegen:
+  `TrackOrderSheet` (Knopf „Reihenfolge“ in der Titelfolge) — Liste mit
+  `.environment(\.editMode, .constant(.active))`, damit die Ziehgriffe
+  sofort da sind, plus Mischen/Sortieren/Umkehren als feste Folge.
 - `Views/` — `ContentView` (Umschalter Musik/Geräusche), `MusicView`,
   `NowPlayingCard`, `TrackListView` (+ `MiniPlayerBar`), `SoundboardView`,
   `PadView`, `PadEditorView`, `PlaylistEditorView`, `SettingsView`,

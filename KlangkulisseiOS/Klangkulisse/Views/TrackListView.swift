@@ -7,8 +7,22 @@ struct TrackListView: View {
     let scrolls: Bool
     @EnvironmentObject var store: LibraryStore
     @EnvironmentObject var engine: AudioEngine
+    @EnvironmentObject var folder: FolderSync
+
+    @State private var showOrder = false
 
     var body: some View {
+        list
+            .sheet(isPresented: $showOrder) {
+                TrackOrderSheet(playlistID: playlist.id)
+                    .environmentObject(store)
+                    .environmentObject(engine)
+                    .environmentObject(folder)
+            }
+    }
+
+    @ViewBuilder
+    private var list: some View {
         if scrolls {
             ScrollViewReader { proxy in
                 ScrollView {
@@ -31,10 +45,27 @@ struct TrackListView: View {
                 Text("Titelfolge")
                     .font(.system(.headline, design: .rounded, weight: .bold))
                     .foregroundStyle(.white)
+                if playlist.shuffle {
+                    Image(systemName: "shuffle")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Color(hex: playlist.colorHex))
+                        .accessibilityLabel("Zufällige Wiedergabe")
+                }
                 Spacer()
                 Text("\(playlist.tracks.count) Titel · \(formatLongTime(playlist.totalDuration))")
                     .font(.caption)
                     .foregroundStyle(.white.opacity(0.6))
+                Button {
+                    showOrder = true
+                } label: {
+                    Label("Reihenfolge", systemImage: "arrow.up.arrow.down")
+                        .font(.system(.caption, design: .rounded, weight: .semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 5)
+                        .background(.white.opacity(0.1), in: Capsule())
+                        .foregroundStyle(.white)
+                }
+                .buttonStyle(.plain)
             }
             .padding(.horizontal, 4)
             .padding(.bottom, 4)

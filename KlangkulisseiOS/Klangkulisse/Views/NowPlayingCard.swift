@@ -191,8 +191,12 @@ struct NowPlayingCard: View {
 
     private var optionsRow: some View {
         HStack(spacing: 14) {
-            toggleChip("shuffle", active: store.settings.shuffle, label: "Zufall") {
-                store.settings.shuffle.toggle()
+            // Zufall gilt je Playliste – hier für die angezeigte.
+            toggleChip("shuffle", active: playlist.shuffle, label: "Zufällige Wiedergabe") {
+                store.updatePlaylist(playlist.id) { $0.shuffle.toggle() }
+                store.showStatus(store.playlist(playlist.id)?.shuffle == true
+                                 ? "Zufällige Wiedergabe für „\(playlist.name)“ an."
+                                 : "„\(playlist.name)“ spielt in der festgelegten Reihenfolge.")
             }
             toggleChip("repeat", active: store.settings.repeatPlaylist, label: "Wiederholen") {
                 store.settings.repeatPlaylist.toggle()

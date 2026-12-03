@@ -12,7 +12,10 @@ Hintergrundmusik und Geräusche für einen Krimi-Dinner-Abend – für iPhone un
   (groß im Player, klein in der Titelfolge und auf dem Sperrbildschirm)
 - Abspielen/Pause, Stopp (weich ausgeblendet), Titel vor/zurück, Spulen
 - **Titelfolge** auf Wunsch ein- und ausblenden; Antippen startet einen Titel
-- Zufallswiedergabe, Wiederholen der Playliste, Lautstärkeregler
+- **Zufällige Wiedergabe je Playliste** ein/aus; sonst gilt die festgelegte
+  Reihenfolge – schnell zu ordnen über „Reihenfolge“ in der Titelfolge (Titel
+  am Griff ziehen, einmal mischen, nach Titel/Dateiname sortieren, umkehren)
+- Wiederholen der Playliste, Lautstärkeregler
 - Steuerung auch über Sperrbildschirm und Kontrollzentrum
 - **AirPlay-Knopf** im Player und in der Musik-Leiste: HomePod & Co. wählen;
   der Player zeigt, worüber gerade gespielt wird (Hinweis: über AirPlay kommt

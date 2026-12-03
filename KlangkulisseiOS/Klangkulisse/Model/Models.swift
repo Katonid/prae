@@ -64,6 +64,8 @@ struct Playlist: Codable, Identifiable, Equatable {
     /// Eigenes Emoji (nil = Standardsymbol 🎵).
     var icon: String? = nil
     var tracks: [Track] = []
+    /// Zufällige Wiedergabe – je Playliste (1.0.2). Aus = die festgelegte Reihenfolge.
+    var shuffle: Bool = false
 
     init(id: UUID = UUID(), name: String, colorHex: String, icon: String? = nil, tracks: [Track] = []) {
         self.id = id
@@ -80,6 +82,7 @@ struct Playlist: Codable, Identifiable, Equatable {
         colorHex = try c.decodeIfPresent(String.self, forKey: .colorHex) ?? "#7209b7"
         icon = try c.decodeIfPresent(String.self, forKey: .icon)
         tracks = try c.decodeIfPresent([Track].self, forKey: .tracks) ?? []
+        shuffle = try c.decodeIfPresent(Bool.self, forKey: .shuffle) ?? false
     }
 
     var displayIcon: String {
@@ -270,7 +273,7 @@ struct PlaybackSettings: Codable, Equatable {
     var musicVolume: Double = 0.8
     /// Am Ende der Playliste wieder von vorn beginnen.
     var repeatPlaylist: Bool = true
-    /// Zufällige Reihenfolge.
+    /// Nicht mehr benutzt (bis 1.0.1 global) – Zufall steht jetzt je Playliste.
     var shuffle: Bool = false
     /// Weiches Überblenden beim Stoppen der Musik (Sekunden).
     var stopFade: Double = 1.5
