@@ -1,0 +1,135 @@
+import SwiftUI
+
+/// Playliste bearbeiten als eigenes Fenster (aus der Musik-Ansicht).
+struct PlaylistEditorSheet: View {
+    let playlistID: UUID
+    @EnvironmentObject var store: LibraryStore
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            PlaylistEditorForm(playlistID: playlistID)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Fertig") { dismiss() }
+                    }
+                }
+        }
+        .statusToast(store)
+    }
+}
+
+/// Name, Symbol, Farbe, Musik laden und die Titel sortieren/löschen.
+struct PlaylistEditorForm: View {
+    let playlistID: UUID
+    @EnvironmentObject var store: LibraryStore
+    /// Schließt nach dem Löschen das Fenster bzw. geht eine Seite zurück.
+    @Environment(\.dismiss) private var dismiss
+
+    @State private var confirmDelete = false
+
+    private var playlist: Playlist {
+        store.playlist(playlistID) ?? Playlist(name: "", colorHex: "#9b5de5")
+    }
+
+    var body: some View {
+        Form {
+            Section("Name") {
+                TextField("Name der Playliste", text: Binding(
+                    get: { playlist.name },
+                    set: { value in store.updatePlaylist(playlistID) { $0.name = value } }
+                ))
+            }
+
+            Section {
+                EmojiField(placeholder: "🎵", value: playlist.icon) { icon in
+                    store.updatePlaylist(playlistID) { $0.icon = icon }
+                }
+                ColorSwatchPicker(selectedHex: playlist.colorHex, customTitle: "Eigene Farbe mischen") { hex in
+                    store.updatePlaylist(playlistID) { $0.colorHex = hex }
+                }
+            } header: {
+                Text("Symbol & Farbe")
+            }
+
+            Section {
+                MusicImportButtons(playlistID: playlistID)
+            } header: {
+                Text("Musik laden")
+            } footer: {
+                Text("Am einfachsten: In der Dateien-App einen Ordner in iCloud Drive anlegen (z. B. „Krimi-Dinner“), die MP3-Dateien hineinlegen und hier den Ordner wählen. Die Titel werden nach Dateinamen sortiert angehängt und in die App kopiert. Titelbilder, die in den Dateien gespeichert sind, werden automatisch übernommen.")
+            }
+
+            Section {
+                if playlist.tracks.isEmpty {
+                    Text("Noch keine Titel.")
+                        .foregroundStyle(.secondary)
+                }
+                ForEach(playlist.tracks) { track in
+                    HStack(spacing: 12) {
+                        ArtworkView(image: store.artwork(for: track),
+                                    color: Color(hex: playlist.colorHex), cornerRadius: 6)
+                            .frame(width: 40, height: 40)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(track.displayTitle)
+                                .lineLimit(1)
+                            Text(track.artist.isEmpty ? track.fileName : track.artist)
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                        }
+                        Spacer()
+                        Text(formatTime(track.duration))
+                            .font(.caption)
+                            .monospacedDigit()
+                            .foregroundStyle(.secondary)
+                    }
+                }
+                .onMove { store.moveTracks(in: playlistID, fromOffsets: $0, toOffset: $1) }
+                .onDelete { store.deleteTracks(in: playlistID, at: $0) }
+
+                if playlist.tracks.count > 1 {
+                    Button {
+                        store.sortTracksByName(in: playlistID)
+                    } label: {
+                        Label("Nach Dateinamen sortieren", systemImage: "arrow.up.arrow.down")
+                    }
+                }
+            } header: {
+                Text("Titel (\(playlist.tracks.count))")
+            } footer: {
+                Text("Mit „Bearbeiten“ oben die Reihenfolge ziehen; zum Entfernen nach links wischen.")
+            }
+
+            Section {
+                Button(role: .destructive) {
+                    confirmDelete = true
+                } label: {
+                    Label("Playliste löschen", systemImage: "trash")
+                }
+                .disabled(store.playlists.count <= 1)
+            } footer: {
+                if store.playlists.count <= 1 {
+                    Text("Die letzte Playliste kann nicht gelöscht werden.")
+                }
+            }
+        }
+        .navigationTitle(playlist.name.isEmpty ? "Playliste" : playlist.name)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar {
+            // Zum Ziehen der Titel – im Fenster wie in den Einstellungen.
+            ToolbarItem(placement: .primaryAction) {
+                EditButton()
+            }
+        }
+        .alert("Playliste löschen?", isPresented: $confirmDelete) {
+            Button("Löschen", role: .destructive) {
+                store.deletePlaylist(playlistID)
+                dismiss()
+            }
+            Button("Abbrechen", role: .cancel) {}
+        } message: {
+            Text("Die Playliste und alle ihre Titel werden aus der App entfernt. Die Originale in iCloud Drive bleiben erhalten.")
+        }
+    }
+}

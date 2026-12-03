@@ -1,0 +1,646 @@
+import AVFoundation
+import Foundation
+import MediaPlayer
+import UIKit
+
+/// Spielt die Musik der Playlisten und die Geräusche der Felder ab.
+///
+/// Das Herzstück ist das Zusammenspiel: Startet ein Geräusch, das die Musik
+/// unterbrechen soll, wird die Musik ausgeblendet (und angehalten oder nur
+/// leiser gestellt). Ist kein solches Geräusch mehr zu hören – weil es von
+/// selbst zu Ende ist oder gestoppt wurde –, blendet die Musik an derselben
+/// Stelle wieder ein.
+@MainActor
+final class AudioEngine: NSObject, ObservableObject {
+
+    weak var store: LibraryStore?
+
+    // MARK: Musik
+
+    private var musicPlayer: AVAudioPlayer?
+    private var musicFadeTask: Task<Void, Never>?
+    /// Playliste und Titel, die gerade im Player liegen.
+    @Published private(set) var currentPlaylistID: UUID?
+    @Published private(set) var currentTrackID: UUID?
+    /// Die Musik ist wegen eines Geräuschs ausgeblendet/leiser und kommt danach wieder.
+    @Published private(set) var musicHeldForEffect = false
+    /// Bereits gespielte Titel im Zufallsmodus (damit „zurück“ sinnvoll ist).
+    private var shuffleHistory: [UUID] = []
+    private var restoreTask: Task<Void, Never>?
+
+    // MARK: Geräusche
+
+    private var effectPlayers: [UUID: AVAudioPlayer] = [:]
+    private var effectFadeTasks: [UUID: Task<Void, Never>] = [:]
+    /// Felder, die gerade ausblenden (zählen für die Musik schon als beendet).
+    private var stoppingPads: Set<UUID> = []
+
+    /// Taktgeber für Fortschrittsanzeigen.
+    @Published private(set) var tick: Int = 0
+    private var ticker: Timer?
+    private var observers: [NSObjectProtocol] = []
+
+    override init() {
+        super.init()
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default, options: [])
+        try? session.setActive(true)
+
+        ticker = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.anyActivity else { return }
+                self.tick &+= 1
+            }
+        }
+
+        observers.append(NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: session,
+            queue: .main
+        ) { [weak self] note in
+            let typeValue = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+            let optionsValue = note.userInfo?[AVAudioSessionInterruptionOptionKey] as? UInt
+            Task { @MainActor [weak self] in
+                self?.handleInterruption(typeValue: typeValue, optionsValue: optionsValue)
+            }
+        })
+
+        setupRemoteCommands()
+    }
+
+    private var anyActivity: Bool {
+        if musicPlayer?.isPlaying == true { return true }
+        return effectPlayers.values.contains { $0.isPlaying }
+    }
+
+    // MARK: - Zustand Musik
+
+    var currentTrack: Track? {
+        guard let currentTrackID else { return nil }
+        return store?.track(currentTrackID, in: currentPlaylistID)
+    }
+
+    var currentPlaylist: Playlist? { store?.playlist(currentPlaylistID) }
+
+    var isMusicPlaying: Bool { musicPlayer?.isPlaying ?? false }
+
+    /// Die Musik soll laufen (spielt gerade oder ist nur fürs Geräusch angehalten).
+    var musicActive: Bool { isMusicPlaying || musicHeldForEffect }
+
+    var musicPosition: TimeInterval { musicPlayer?.currentTime ?? 0 }
+
+    var musicDuration: TimeInterval {
+        if let player = musicPlayer, player.duration > 0 { return player.duration }
+        return currentTrack?.duration ?? 0
+    }
+
+    private var targetMusicVolume: Float {
+        Float(store?.settings.musicVolume ?? 0.8)
+    }
+
+    private var duckedMusicVolume: Float {
+        targetMusicVolume * Float(store?.settings.duckLevel ?? 0.2)
+    }
+
+    // MARK: - Musik steuern
+
+    /// Startet einen Titel einer Playliste.
+    func play(playlistID: UUID, trackID: UUID) {
+        guard let track = store?.track(trackID, in: playlistID) else { return }
+        if currentPlaylistID != playlistID { shuffleHistory.removeAll() }
+        load(track: track, playlistID: playlistID)
+        startMusic(fadeIn: 0)
+    }
+
+    /// Abspielen/Pause. Ist noch nichts geladen, startet die gewählte Playliste.
+    func togglePlayPause() {
+        if musicActive {
+            pauseMusic()
+        } else if musicPlayer != nil {
+            startMusic(fadeIn: 0.4)
+        } else if let playlist = store?.selectedPlaylist {
+            startPlaylist(playlist.id)
+        }
+    }
+
+    /// Startet eine Playliste von vorn (bzw. mit zufälligem Titel).
+    func startPlaylist(_ playlistID: UUID) {
+        guard let playlist = store?.playlist(playlistID), !playlist.tracks.isEmpty else {
+            store?.showStatus("Diese Playliste ist noch leer – über „Bearbeiten“ Musik laden.")
+            return
+        }
+        shuffleHistory.removeAll()
+        let first = (store?.settings.shuffle ?? false) ? playlist.tracks.randomElement()! : playlist.tracks[0]
+        play(playlistID: playlistID, trackID: first.id)
+    }
+
+    func pauseMusic() {
+        cancelMusicFade()
+        restoreTask?.cancel()
+        musicHeldForEffect = false
+        musicPlayer?.pause()
+        musicPlayer?.volume = targetMusicVolume
+        changed()
+    }
+
+    /// Stoppt die Musik (weich ausgeblendet) und setzt den Titel auf Anfang.
+    func stopMusic() {
+        restoreTask?.cancel()
+        let wasHeld = musicHeldForEffect
+        musicHeldForEffect = false
+        guard let player = musicPlayer else { return }
+        let fade = store?.settings.stopFade ?? 1.5
+        if player.isPlaying && !wasHeld {
+            fadeMusic(to: 0, duration: fade) { [weak self] in
+                guard let self else { return }
+                player.pause()
+                player.currentTime = 0
+                player.volume = self.targetMusicVolume
+                self.changed()
+            }
+        } else {
+            cancelMusicFade()
+            player.pause()
+            player.currentTime = 0
+            player.volume = targetMusicVolume
+            changed()
+        }
+    }
+
+    func next() {
+        advance(automatic: false)
+    }
+
+    /// Zurück: innerhalb der ersten 3 Sekunden zum vorigen Titel, sonst an den Anfang.
+    func previous() {
+        guard let player = musicPlayer else { return }
+        if player.currentTime > 3 {
+            player.currentTime = 0
+            changed()
+            return
+        }
+        guard let playlist = currentPlaylist, let currentTrackID,
+              let index = playlist.tracks.firstIndex(where: { $0.id == currentTrackID }) else { return }
+        var target: Track?
+        if store?.settings.shuffle == true, let last = shuffleHistory.popLast() {
+            target = playlist.tracks.first { $0.id == last }
+        } else if index > 0 {
+            target = playlist.tracks[index - 1]
+        } else if store?.settings.repeatPlaylist == true {
+            target = playlist.tracks.last
+        }
+        guard let target else {
+            player.currentTime = 0
+            changed()
+            return
+        }
+        let keepPlaying = musicActive
+        load(track: target, playlistID: playlist.id)
+        if keepPlaying { startMusic(fadeIn: 0) } else { changed() }
+    }
+
+    func seek(to time: TimeInterval) {
+        guard let player = musicPlayer else { return }
+        player.currentTime = max(0, min(time, player.duration))
+        changed()
+    }
+
+    /// Lautstärke live anpassen (Regler im Player).
+    func applyMusicVolume() {
+        guard let player = musicPlayer, musicFadeTask == nil else { return }
+        player.volume = musicHeldForEffect ? duckedMusicVolume : targetMusicVolume
+    }
+
+    /// Zum nächsten Titel – automatisch am Titelende oder per Knopf.
+    private func advance(automatic: Bool) {
+        guard let playlist = currentPlaylist, !playlist.tracks.isEmpty else {
+            if automatic { stopAfterEnd() }
+            return
+        }
+        let settings = store?.settings ?? PlaybackSettings()
+        let index = playlist.tracks.firstIndex(where: { $0.id == currentTrackID }) ?? -1
+        var target: Track?
+        if settings.shuffle {
+            let others = playlist.tracks.filter { $0.id != currentTrackID }
+            target = others.randomElement() ?? playlist.tracks.first
+            if let currentTrackID { shuffleHistory.append(currentTrackID) }
+        } else if index + 1 < playlist.tracks.count {
+            target = playlist.tracks[index + 1]
+        } else if settings.repeatPlaylist || !automatic {
+            target = playlist.tracks.first
+        }
+        guard let target else {
+            stopAfterEnd()
+            return
+        }
+        let keepPlaying = automatic || musicActive
+        load(track: target, playlistID: playlist.id)
+        if keepPlaying {
+            // Im Modus „leiser“ läuft die Musik während eines Geräuschs weiter
+            // und wechselt auch den Titel – dann leise weitermachen.
+            if musicHeldForEffect && settings.duckMode == .duck {
+                musicPlayer?.volume = duckedMusicVolume
+                musicPlayer?.play()
+                changed()
+            } else if musicHeldForEffect {
+                changed()
+            } else {
+                startMusic(fadeIn: 0)
+            }
+        } else {
+            changed()
+        }
+    }
+
+    private func stopAfterEnd() {
+        musicHeldForEffect = false
+        musicPlayer?.currentTime = 0
+        changed()
+    }
+
+    private func load(track: Track, playlistID: UUID) {
+        cancelMusicFade()
+        musicPlayer?.stop()
+        musicPlayer = nil
+        currentPlaylistID = playlistID
+        currentTrackID = track.id
+        guard let url = store?.musicFileURL(track) else { return }
+        do {
+            let player = try AVAudioPlayer(contentsOf: url)
+            player.delegate = self
+            player.prepareToPlay()
+            player.volume = targetMusicVolume
+            musicPlayer = player
+        } catch {
+            store?.showStatus("Titel konnte nicht geladen werden: \(track.displayTitle)")
+        }
+        updateNowPlaying()
+    }
+
+    private func startMusic(fadeIn: Double) {
+        guard let player = musicPlayer else { return }
+        try? AVAudioSession.sharedInstance().setActive(true)
+        restoreTask?.cancel()
+        musicHeldForEffect = false
+        // Läuft gerade ein Geräusch, das die Musik unterbricht, nicht dagegen anspielen.
+        if hasInterruptingEffect {
+            musicHeldForEffect = true
+            if store?.settings.duckMode == .duck {
+                player.volume = duckedMusicVolume
+                player.play()
+            }
+            changed()
+            return
+        }
+        if fadeIn > 0.05 {
+            player.volume = 0
+            player.play()
+            fadeMusic(to: targetMusicVolume, duration: fadeIn, completion: nil)
+        } else {
+            musicFadeTask?.cancel()
+            musicFadeTask = nil
+            player.volume = targetMusicVolume
+            player.play()
+        }
+        changed()
+    }
+
+    private func cancelMusicFade() {
+        musicFadeTask?.cancel()
+        musicFadeTask = nil
+    }
+
+    /// Blendet die Musiklautstärke gleichmäßig auf `target`.
+    private func fadeMusic(to target: Float, duration: Double, completion: (() -> Void)?) {
+        musicFadeTask?.cancel()
+        guard let player = musicPlayer else { return }
+        guard duration > 0.05 else {
+            player.volume = target
+            musicFadeTask = nil
+            completion?()
+            return
+        }
+        let start = player.volume
+        musicFadeTask = Task { [weak self] in
+            let steps = max(1, Int(duration * 30))
+            for step in 1...steps {
+                if Task.isCancelled { return }
+                player.volume = start + (target - start) * Float(step) / Float(steps)
+                try? await Task.sleep(for: .seconds(duration / Double(steps)))
+            }
+            guard !Task.isCancelled else { return }
+            self?.musicFadeTask = nil
+            completion?()
+        }
+    }
+
+    /// Vergisst den Player, wenn sein Titel gelöscht wurde.
+    func tracksRemoved(_ ids: Set<UUID>) {
+        guard let currentTrackID, ids.contains(currentTrackID) else { return }
+        cancelMusicFade()
+        musicPlayer?.stop()
+        musicPlayer = nil
+        self.currentTrackID = nil
+        musicHeldForEffect = false
+        changed()
+    }
+
+    // MARK: - Zusammenspiel Geräusch ↔ Musik
+
+    /// Läuft ein Geräusch, das die Musik unterbrechen soll?
+    private var hasInterruptingEffect: Bool {
+        effectPlayers.contains { padID, player in
+            player.isPlaying
+                && !stoppingPads.contains(padID)
+                && (store?.pad(padID)?.interruptsMusic ?? true)
+        }
+    }
+
+    /// Nach jeder Änderung an den Geräuschen: Musik aus- oder wieder einblenden.
+    private func effectsChanged() {
+        let settings = store?.settings ?? PlaybackSettings()
+        if hasInterruptingEffect {
+            restoreTask?.cancel()
+            restoreTask = nil
+            guard !musicHeldForEffect, let player = musicPlayer, player.isPlaying else { return }
+            musicHeldForEffect = true
+            if settings.duckMode == .pause {
+                fadeMusic(to: 0, duration: settings.musicFadeOut) { [weak self] in
+                    guard let self, self.musicHeldForEffect else { return }
+                    player.pause()
+                    self.changed()
+                }
+            } else {
+                fadeMusic(to: duckedMusicVolume, duration: settings.musicFadeOut, completion: nil)
+            }
+            changed()
+        } else if musicHeldForEffect, restoreTask == nil {
+            // Kurz warten: Wer gleich das nächste Geräusch antippt, soll nicht
+            // erst die Musik aufblitzen hören.
+            restoreTask = Task { [weak self] in
+                try? await Task.sleep(for: .milliseconds(350))
+                guard let self, !Task.isCancelled else { return }
+                self.restoreTask = nil
+                guard !self.hasInterruptingEffect, self.musicHeldForEffect else { return }
+                self.restoreMusic()
+            }
+        }
+    }
+
+    private func restoreMusic() {
+        musicHeldForEffect = false
+        guard let player = musicPlayer else { changed(); return }
+        let fadeIn = store?.settings.musicFadeIn ?? 2.5
+        if !player.isPlaying {
+            player.volume = 0
+            try? AVAudioSession.sharedInstance().setActive(true)
+            player.play()
+        }
+        fadeMusic(to: targetMusicVolume, duration: fadeIn, completion: nil)
+        changed()
+    }
+
+    // MARK: - Geräusche
+
+    func isPlaying(_ pad: SoundPad) -> Bool {
+        guard let player = effectPlayers[pad.id] else { return false }
+        return player.isPlaying && !stoppingPads.contains(pad.id)
+    }
+
+    func progress(_ pad: SoundPad) -> (current: TimeInterval, duration: TimeInterval)? {
+        guard let player = effectPlayers[pad.id] else { return nil }
+        return (player.currentTime, player.duration)
+    }
+
+    func perform(_ action: GestureAction, pad: SoundPad) {
+        guard action != .none else { return }
+        guard !pad.isEmpty else {
+            store?.showStatus("Dieses Feld ist leer – über „Bearbeiten“ ein Geräusch zuweisen.")
+            return
+        }
+        let playing = isPlaying(pad)
+        let position = effectPlayers[pad.id]?.currentTime ?? 0
+
+        switch action {
+        case .restartOrResume:
+            if playing {
+                effectPlayers[pad.id]?.currentTime = 0
+            } else {
+                playEffect(pad, fromStart: position < 0.05)
+            }
+        case .restart:
+            playEffect(pad, fromStart: true)
+        case .startOrReset:
+            if playing { stopEffect(pad, fade: true) } else { playEffect(pad, fromStart: true) }
+        case .resume:
+            if !playing { playEffect(pad, fromStart: false) }
+        case .pause:
+            cancelEffectFade(pad.id)
+            effectPlayers[pad.id]?.pause()
+        case .stopReset:
+            stopEffect(pad, fade: true)
+        case .toggle:
+            if playing {
+                cancelEffectFade(pad.id)
+                effectPlayers[pad.id]?.pause()
+            } else {
+                playEffect(pad, fromStart: false)
+            }
+        case .none:
+            break
+        }
+        effectsChanged()
+        changed()
+    }
+
+    /// Stoppt alle Geräusche sofort (die Musik blendet danach wieder ein).
+    func stopAllEffects() {
+        for task in effectFadeTasks.values { task.cancel() }
+        effectFadeTasks.removeAll()
+        stoppingPads.removeAll()
+        for (padID, player) in effectPlayers {
+            player.pause()
+            player.currentTime = 0
+            player.volume = Float(store?.pad(padID)?.volume ?? 1)
+        }
+        effectsChanged()
+        changed()
+    }
+
+    /// Vergisst den Player eines Feldes (z. B. wenn das Geräusch ersetzt wurde).
+    func discardEffect(padID: UUID) {
+        cancelEffectFade(padID)
+        effectPlayers[padID]?.stop()
+        effectPlayers[padID] = nil
+        effectsChanged()
+        changed()
+    }
+
+    /// Lautstärke/Schleife eines geladenen Players live anpassen.
+    func applyPadSettings(_ pad: SoundPad) {
+        guard let player = effectPlayers[pad.id] else { return }
+        if effectFadeTasks[pad.id] == nil { player.volume = Float(pad.volume) }
+        player.numberOfLoops = pad.loops ? -1 : 0
+        effectsChanged()
+    }
+
+    private func playEffect(_ pad: SoundPad, fromStart: Bool) {
+        cancelEffectFade(pad.id)
+        try? AVAudioSession.sharedInstance().setActive(true)
+        guard let player = effectPlayer(for: pad) else { return }
+        player.volume = Float(pad.volume)
+        player.numberOfLoops = pad.loops ? -1 : 0
+        if fromStart { player.currentTime = 0 }
+        if !player.play() {
+            store?.showStatus("Abspielen fehlgeschlagen: \(pad.displayLabel)")
+        }
+    }
+
+    private func stopEffect(_ pad: SoundPad, fade: Bool) {
+        cancelEffectFade(pad.id)
+        guard let player = effectPlayers[pad.id] else { return }
+        let seconds = fade ? pad.fadeOutSeconds : 0
+        let volume = Float(pad.volume)
+        guard seconds > 0.05, player.isPlaying else {
+            player.pause()
+            player.currentTime = 0
+            player.volume = volume
+            return
+        }
+        let padID = pad.id
+        stoppingPads.insert(padID)
+        effectFadeTasks[padID] = Task { [weak self] in
+            let steps = max(1, Int(seconds * 30))
+            for step in 0..<steps {
+                if Task.isCancelled { return }
+                player.volume = volume * (1 - Float(step + 1) / Float(steps))
+                try? await Task.sleep(for: .seconds(seconds / Double(steps)))
+            }
+            guard !Task.isCancelled else { return }
+            player.pause()
+            player.currentTime = 0
+            player.volume = volume
+            guard let self else { return }
+            self.effectFadeTasks[padID] = nil
+            self.stoppingPads.remove(padID)
+            self.effectsChanged()
+            self.changed()
+        }
+    }
+
+    private func cancelEffectFade(_ padID: UUID) {
+        effectFadeTasks[padID]?.cancel()
+        effectFadeTasks[padID] = nil
+        stoppingPads.remove(padID)
+    }
+
+    private func effectPlayer(for pad: SoundPad) -> AVAudioPlayer? {
+        if let existing = effectPlayers[pad.id] { return existing }
+        guard let url = store?.soundFileURL(pad) else { return nil }
+        do {
+            let player = try AVAudioPlayer(contentsOf: url)
+            player.delegate = self
+            player.prepareToPlay()
+            effectPlayers[pad.id] = player
+            return player
+        } catch {
+            store?.showStatus("Geräusch konnte nicht geladen werden: \(pad.displayLabel)")
+            return nil
+        }
+    }
+
+    // MARK: - Unterbrechungen (Anruf, Wecker …)
+
+    private func handleInterruption(typeValue: UInt?, optionsValue: UInt?) {
+        guard let typeValue, let type = AVAudioSession.InterruptionType(rawValue: typeValue) else { return }
+        if type == .ended {
+            let options = AVAudioSession.InterruptionOptions(rawValue: optionsValue ?? 0)
+            if options.contains(.shouldResume), musicPlayer != nil, !musicHeldForEffect {
+                try? AVAudioSession.sharedInstance().setActive(true)
+                musicPlayer?.play()
+            }
+        }
+        changed()
+    }
+
+    // MARK: - Sperrbildschirm & Kontrollzentrum
+
+    private func setupRemoteCommands() {
+        let center = MPRemoteCommandCenter.shared()
+        center.playCommand.addTarget { [weak self] _ in
+            guard let self else { return .commandFailed }
+            if !self.musicActive { self.togglePlayPause() }
+            return .success
+        }
+        center.pauseCommand.addTarget { [weak self] _ in
+            guard let self else { return .commandFailed }
+            if self.musicActive { self.pauseMusic() }
+            return .success
+        }
+        center.togglePlayPauseCommand.addTarget { [weak self] _ in
+            self?.togglePlayPause()
+            return .success
+        }
+        center.nextTrackCommand.addTarget { [weak self] _ in
+            self?.next()
+            return .success
+        }
+        center.previousTrackCommand.addTarget { [weak self] _ in
+            self?.previous()
+            return .success
+        }
+        center.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            self?.seek(to: event.positionTime)
+            return .success
+        }
+    }
+
+    private func updateNowPlaying() {
+        guard let track = currentTrack else {
+            MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
+            return
+        }
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: track.displayTitle,
+            MPMediaItemPropertyPlaybackDuration: musicDuration,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: musicPosition,
+            MPNowPlayingInfoPropertyPlaybackRate: isMusicPlaying ? 1.0 : 0.0
+        ]
+        if !track.artist.isEmpty { info[MPMediaItemPropertyArtist] = track.artist }
+        if !track.album.isEmpty { info[MPMediaItemPropertyAlbumTitle] = track.album }
+        if let image = store?.artwork(for: track) {
+            info[MPMediaItemPropertyArtwork] = Self.makeArtwork(image)
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    /// Außerhalb des Main-Actors gebaut: Das System fragt das Bild auf einem
+    /// Hintergrund-Thread ab, ein dem Main-Actor zugeordneter Block stürzte dort ab.
+    nonisolated private static func makeArtwork(_ image: UIImage) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+    }
+
+    /// Anzeige auffrischen und den Sperrbildschirm nachziehen.
+    private func changed() {
+        tick &+= 1
+        updateNowPlaying()
+    }
+}
+
+// MARK: - AVAudioPlayerDelegate
+
+extension AudioEngine: AVAudioPlayerDelegate {
+    nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if player === self.musicPlayer {
+                self.advance(automatic: true)
+            } else {
+                player.currentTime = 0
+                self.effectsChanged()
+                self.changed()
+            }
+        }
+    }
+}

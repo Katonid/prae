@@ -1,0 +1,334 @@
+import Foundation
+
+// MARK: - Musik
+
+/// Ein Musiktitel einer Playliste. Die Datei liegt in der App unter
+/// Documents/Musik/<relativePath>, das Titelbild (falls die Datei eins
+/// enthält) unter Documents/Titelbilder/<artworkPath>.
+struct Track: Codable, Identifiable, Equatable {
+    var id: UUID = UUID()
+    /// Ursprünglicher Dateiname (z. B. „03 Spannung.mp3“).
+    var fileName: String = ""
+    var relativePath: String = ""
+    var title: String = ""
+    var artist: String = ""
+    var album: String = ""
+    var duration: TimeInterval = 0
+    var artworkPath: String? = nil
+
+    init(id: UUID = UUID(), fileName: String, relativePath: String,
+         title: String, artist: String, album: String,
+         duration: TimeInterval, artworkPath: String?) {
+        self.id = id
+        self.fileName = fileName
+        self.relativePath = relativePath
+        self.title = title
+        self.artist = artist
+        self.album = album
+        self.duration = duration
+        self.artworkPath = artworkPath
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        fileName = try c.decodeIfPresent(String.self, forKey: .fileName) ?? ""
+        relativePath = try c.decodeIfPresent(String.self, forKey: .relativePath) ?? ""
+        title = try c.decodeIfPresent(String.self, forKey: .title) ?? ""
+        artist = try c.decodeIfPresent(String.self, forKey: .artist) ?? ""
+        album = try c.decodeIfPresent(String.self, forKey: .album) ?? ""
+        duration = try c.decodeIfPresent(TimeInterval.self, forKey: .duration) ?? 0
+        artworkPath = try c.decodeIfPresent(String.self, forKey: .artworkPath)
+    }
+
+    /// Titel aus den Metadaten, sonst der Dateiname ohne Endung.
+    var displayTitle: String {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        return (fileName as NSString).deletingPathExtension
+    }
+}
+
+/// Eine Playliste mit beliebig vielen Titeln.
+struct Playlist: Codable, Identifiable, Equatable {
+    var id: UUID = UUID()
+    var name: String = "Playliste"
+    var colorHex: String = "#7209b7"
+    /// Eigenes Emoji (nil = Standardsymbol 🎵).
+    var icon: String? = nil
+    var tracks: [Track] = []
+
+    init(id: UUID = UUID(), name: String, colorHex: String, icon: String? = nil, tracks: [Track] = []) {
+        self.id = id
+        self.name = name
+        self.colorHex = colorHex
+        self.icon = icon
+        self.tracks = tracks
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Playliste"
+        colorHex = try c.decodeIfPresent(String.self, forKey: .colorHex) ?? "#7209b7"
+        icon = try c.decodeIfPresent(String.self, forKey: .icon)
+        tracks = try c.decodeIfPresent([Track].self, forKey: .tracks) ?? []
+    }
+
+    var displayIcon: String {
+        if let icon, !icon.isEmpty { return icon }
+        return "🎵"
+    }
+
+    var totalDuration: TimeInterval {
+        tracks.reduce(0) { $0 + $1.duration }
+    }
+}
+
+// MARK: - Geräusche (Soundboard)
+
+/// Aktion, die eine Geste (Tipp, Doppeltipp, langes Drücken) auf einem Feld auslöst.
+/// Gleiche Namen wie in der Soundboard-App.
+enum GestureAction: String, Codable, CaseIterable, Identifiable {
+    case restartOrResume
+    case restart
+    case startOrReset
+    case resume
+    case pause
+    case stopReset
+    case toggle
+    case none
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .restartOrResume: return "Starten / fortsetzen"
+        case .restart:         return "Immer von vorn starten"
+        case .startOrReset:    return "Starten / stoppen"
+        case .resume:          return "Nur fortsetzen"
+        case .pause:           return "Pause"
+        case .stopReset:       return "Stoppen und auf Anfang"
+        case .toggle:          return "Abspielen / Pause"
+        case .none:            return "Keine Aktion"
+        }
+    }
+}
+
+/// Ein Geräusch-Feld. Die Tondatei liegt unter Documents/Geraeusche/<soundPath>.
+struct SoundPad: Codable, Identifiable, Equatable {
+    var id: UUID = UUID()
+    var label: String = ""
+    var colorHex: String = "#4361ee"
+    /// Ursprünglicher Dateiname (nur zur Anzeige).
+    var soundFileName: String? = nil
+    var soundPath: String? = nil
+    /// Lautstärke 0…1.
+    var volume: Double = 1.0
+    /// Ausblenddauer in Sekunden beim Stoppen (0 = sofort).
+    var fadeOutSeconds: Double = 0.5
+    /// Endlos wiederholen, bis man es stoppt (z. B. Regen, Gewitter).
+    var loops: Bool = false
+    /// Während das Geräusch läuft, wird die Musik ausgeblendet (oder leiser)
+    /// und danach wieder eingeblendet.
+    var interruptsMusic: Bool = true
+    /// Im Wiedergabemodus ausgeblendet.
+    var hidden: Bool = false
+    var singleTap: GestureAction = .restartOrResume
+    var doubleTap: GestureAction = .none
+    var longPress: GestureAction = .stopReset
+
+    init(colorHex: String) {
+        self.colorHex = colorHex
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        label = try c.decodeIfPresent(String.self, forKey: .label) ?? ""
+        colorHex = try c.decodeIfPresent(String.self, forKey: .colorHex) ?? "#4361ee"
+        soundFileName = try c.decodeIfPresent(String.self, forKey: .soundFileName)
+        soundPath = try c.decodeIfPresent(String.self, forKey: .soundPath)
+        volume = try c.decodeIfPresent(Double.self, forKey: .volume) ?? 1
+        fadeOutSeconds = try c.decodeIfPresent(Double.self, forKey: .fadeOutSeconds) ?? 0.5
+        loops = try c.decodeIfPresent(Bool.self, forKey: .loops) ?? false
+        interruptsMusic = try c.decodeIfPresent(Bool.self, forKey: .interruptsMusic) ?? true
+        hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
+        singleTap = (try? c.decodeIfPresent(GestureAction.self, forKey: .singleTap)) ?? .restartOrResume
+        doubleTap = (try? c.decodeIfPresent(GestureAction.self, forKey: .doubleTap)) ?? .none
+        longPress = (try? c.decodeIfPresent(GestureAction.self, forKey: .longPress)) ?? .stopReset
+    }
+
+    var isEmpty: Bool { soundPath == nil }
+
+    var displayLabel: String {
+        let trimmed = label.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty { return trimmed }
+        if let soundFileName { return (soundFileName as NSString).deletingPathExtension }
+        return ""
+    }
+}
+
+/// Ein Board mit 16 Geräusch-Feldern.
+struct SoundBoard: Codable, Identifiable, Equatable {
+    var id: UUID = UUID()
+    var name: String = "Board"
+    var colorHex: String = "#f7b32b"
+    var hidden: Bool = false
+    /// Eigenes Emoji (nil = Standardsymbol 🔍).
+    var icon: String? = nil
+    var pads: [SoundPad] = []
+
+    init(name: String, colorHex: String, hidden: Bool = false, icon: String? = nil, pads: [SoundPad]) {
+        self.name = name
+        self.colorHex = colorHex
+        self.hidden = hidden
+        self.icon = icon
+        self.pads = pads
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Board"
+        colorHex = try c.decodeIfPresent(String.self, forKey: .colorHex) ?? "#f7b32b"
+        hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
+        icon = try c.decodeIfPresent(String.self, forKey: .icon)
+        pads = try c.decodeIfPresent([SoundPad].self, forKey: .pads) ?? []
+    }
+
+    var displayIcon: String {
+        if let icon, !icon.isEmpty { return icon }
+        return "🔍"
+    }
+}
+
+// MARK: - Einstellungen
+
+/// Was mit der Musik passiert, während ein Geräusch läuft.
+enum DuckMode: String, Codable, CaseIterable, Identifiable {
+    /// Musik ausblenden und anhalten, danach an derselben Stelle weiter.
+    case pause
+    /// Musik nur leiser stellen und weiterlaufen lassen.
+    case duck
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .pause: return "Ausblenden und anhalten"
+        case .duck:  return "Nur leiser stellen"
+        }
+    }
+}
+
+struct PlaybackSettings: Codable, Equatable {
+    var duckMode: DuckMode = .pause
+    /// Lautstärke der Musik während eines Geräuschs im Modus „leiser“ (Anteil 0…1).
+    var duckLevel: Double = 0.2
+    /// Ausblenden der Musik, wenn ein Geräusch startet (Sekunden).
+    var musicFadeOut: Double = 1.0
+    /// Wieder-Einblenden der Musik nach dem Geräusch (Sekunden).
+    var musicFadeIn: Double = 2.5
+    /// Lautstärke der Musik 0…1.
+    var musicVolume: Double = 0.8
+    /// Am Ende der Playliste wieder von vorn beginnen.
+    var repeatPlaylist: Bool = true
+    /// Zufällige Reihenfolge.
+    var shuffle: Bool = false
+    /// Weiches Überblenden beim Stoppen der Musik (Sekunden).
+    var stopFade: Double = 1.5
+
+    init() {}
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        let d = PlaybackSettings()
+        duckMode = (try? c.decodeIfPresent(DuckMode.self, forKey: .duckMode)) ?? d.duckMode
+        duckLevel = try c.decodeIfPresent(Double.self, forKey: .duckLevel) ?? d.duckLevel
+        musicFadeOut = try c.decodeIfPresent(Double.self, forKey: .musicFadeOut) ?? d.musicFadeOut
+        musicFadeIn = try c.decodeIfPresent(Double.self, forKey: .musicFadeIn) ?? d.musicFadeIn
+        musicVolume = try c.decodeIfPresent(Double.self, forKey: .musicVolume) ?? d.musicVolume
+        repeatPlaylist = try c.decodeIfPresent(Bool.self, forKey: .repeatPlaylist) ?? d.repeatPlaylist
+        shuffle = try c.decodeIfPresent(Bool.self, forKey: .shuffle) ?? d.shuffle
+        stopFade = try c.decodeIfPresent(Double.self, forKey: .stopFade) ?? d.stopFade
+    }
+
+}
+
+// MARK: - Gespeicherter Stand
+
+/// Wurzelobjekt der gespeicherten Daten (Documents/klangkulisse.json).
+struct AppData: Codable {
+    var version: Int = 1
+    var playlists: [Playlist] = []
+    var selectedPlaylistID: UUID? = nil
+    var boards: [SoundBoard] = []
+    var activeBoardID: UUID? = nil
+    var settings: PlaybackSettings = PlaybackSettings()
+
+    init(playlists: [Playlist], selectedPlaylistID: UUID?, boards: [SoundBoard],
+         activeBoardID: UUID?, settings: PlaybackSettings) {
+        self.playlists = playlists
+        self.selectedPlaylistID = selectedPlaylistID
+        self.boards = boards
+        self.activeBoardID = activeBoardID
+        self.settings = settings
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
+        playlists = try c.decodeIfPresent([Playlist].self, forKey: .playlists) ?? []
+        selectedPlaylistID = try c.decodeIfPresent(UUID.self, forKey: .selectedPlaylistID)
+        boards = try c.decodeIfPresent([SoundBoard].self, forKey: .boards) ?? []
+        activeBoardID = try c.decodeIfPresent(UUID.self, forKey: .activeBoardID)
+        settings = (try? c.decodeIfPresent(PlaybackSettings.self, forKey: .settings)) ?? PlaybackSettings()
+    }
+}
+
+enum Defaults {
+    static let padCount = 16
+
+    static let padColors: [String] = [
+        "#e63946", "#f4845f", "#f7b32b", "#8ac926",
+        "#2a9d8f", "#4cc9f0", "#4361ee", "#7209b7",
+        "#f72585", "#ff6b6b", "#ffd166", "#06d6a0",
+        "#118ab2", "#9b5de5", "#ef476f", "#83c5be"
+    ]
+
+    static let swatchColors: [String] = [
+        "#e63946", "#f4845f", "#f7b32b", "#ffd166",
+        "#8ac926", "#06d6a0", "#2a9d8f", "#83c5be",
+        "#4cc9f0", "#118ab2", "#4361ee", "#7209b7",
+        "#9b5de5", "#f72585", "#ef476f", "#6c757d"
+    ]
+
+    static let collectionColors: [String] = [
+        "#9b5de5", "#e63946", "#2a9d8f", "#f7b32b", "#4361ee", "#f72585"
+    ]
+
+    static func makePads() -> [SoundPad] {
+        (0..<padCount).map { SoundPad(colorHex: padColors[$0 % padColors.count]) }
+    }
+
+    static func makeBoard(index: Int) -> SoundBoard {
+        SoundBoard(
+            name: index == 0 ? "Krimi-Dinner" : "Board \(index + 1)",
+            colorHex: collectionColors[(index + 1) % collectionColors.count],
+            pads: makePads()
+        )
+    }
+
+    static func makePlaylist(index: Int) -> Playlist {
+        Playlist(
+            name: index == 0 ? "Hintergrundmusik" : "Playliste \(index + 1)",
+            colorHex: collectionColors[index % collectionColors.count]
+        )
+    }
+
+    /// Dateiendungen, die als Musik/Geräusch übernommen werden.
+    static let audioExtensions: Set<String> = [
+        "mp3", "m4a", "m4b", "aac", "wav", "aif", "aiff", "aifc", "caf", "flac", "mp4"
+    ]
+}

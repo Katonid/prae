@@ -1,0 +1,192 @@
+import SwiftUI
+
+/// Die Titelfolge einer Playliste. Antippen startet den Titel.
+struct TrackListView: View {
+    let playlist: Playlist
+    /// Eigene Scrollansicht (breite Darstellung) oder Teil einer äußeren.
+    let scrolls: Bool
+    @EnvironmentObject var store: LibraryStore
+    @EnvironmentObject var engine: AudioEngine
+
+    var body: some View {
+        if scrolls {
+            ScrollViewReader { proxy in
+                ScrollView {
+                    content
+                        .padding(.bottom, 24)
+                }
+                .onChange(of: engine.currentTrackID) {
+                    guard let id = engine.currentTrackID else { return }
+                    withAnimation { proxy.scrollTo(id, anchor: .center) }
+                }
+            }
+        } else {
+            content
+        }
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Titelfolge")
+                    .font(.system(.headline, design: .rounded, weight: .bold))
+                    .foregroundStyle(.white)
+                Spacer()
+                Text("\(playlist.tracks.count) Titel · \(formatLongTime(playlist.totalDuration))")
+                    .font(.caption)
+                    .foregroundStyle(.white.opacity(0.6))
+            }
+            .padding(.horizontal, 4)
+            .padding(.bottom, 4)
+
+            LazyVStack(spacing: 4) {
+                ForEach(Array(playlist.tracks.enumerated()), id: \.element.id) { index, track in
+                    row(track, number: index + 1)
+                        .id(track.id)
+                }
+            }
+        }
+    }
+
+    private func row(_ track: Track, number: Int) -> some View {
+        let isCurrent = engine.currentPlaylistID == playlist.id && engine.currentTrackID == track.id
+        let color = Color(hex: playlist.colorHex)
+        return Button {
+            Haptics.tap()
+            engine.play(playlistID: playlist.id, trackID: track.id)
+        } label: {
+            HStack(spacing: 12) {
+                ZStack {
+                    if isCurrent {
+                        Image(systemName: engine.musicActive ? "waveform" : "pause.fill")
+                            .symbolEffect(.variableColor.iterative, isActive: engine.isMusicPlaying)
+                            .foregroundStyle(color)
+                    } else {
+                        Text("\(number)")
+                            .monospacedDigit()
+                            .foregroundStyle(.white.opacity(0.5))
+                    }
+                }
+                .font(.system(.footnote, design: .rounded, weight: .bold))
+                .frame(width: 28)
+
+                ArtworkView(image: store.artwork(for: track), color: color, cornerRadius: 8)
+                    .frame(width: 44, height: 44)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(track.displayTitle)
+                        .font(.system(.subheadline, design: .rounded, weight: isCurrent ? .bold : .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                    if !track.artist.isEmpty {
+                        Text(track.artist)
+                            .font(.caption)
+                            .foregroundStyle(.white.opacity(0.6))
+                            .lineLimit(1)
+                    }
+                }
+                Spacer(minLength: 4)
+                Text(formatTime(track.duration))
+                    .font(.caption.weight(.medium))
+                    .monospacedDigit()
+                    .foregroundStyle(.white.opacity(0.55))
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 6)
+            .background(
+                isCurrent ? color.opacity(0.28) : Color.white.opacity(0.04),
+                in: RoundedRectangle(cornerRadius: 12, style: .continuous)
+            )
+            .contentShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Schmale Musik-Leiste in der Geräusche-Ansicht: Was läuft gerade, und
+/// zurück · abspielen/pause · weiter, ohne die Ansicht zu wechseln.
+struct MiniPlayerBar: View {
+    @EnvironmentObject var store: LibraryStore
+    @EnvironmentObject var engine: AudioEngine
+    let onOpen: () -> Void
+
+    var body: some View {
+        let track = engine.currentTrack
+        let playlist = engine.currentPlaylist ?? store.selectedPlaylist
+        let color = Color(hex: playlist?.colorHex ?? "#9b5de5")
+
+        HStack(spacing: 10) {
+            Button(action: onOpen) {
+                HStack(spacing: 10) {
+                    ArtworkView(image: store.artwork(for: track), color: color, cornerRadius: 8)
+                        .frame(width: 42, height: 42)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(track?.displayTitle ?? (playlist.map { "Playliste „\($0.name)“" } ?? "Keine Musik"))
+                            .font(.system(.subheadline, design: .rounded, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .lineLimit(1)
+                        Text(statusText(track: track))
+                            .font(.caption2.weight(.medium))
+                            .foregroundStyle(engine.musicHeldForEffect ? Color(hex: "#f7b32b") : .white.opacity(0.6))
+                            .lineLimit(1)
+                    }
+                    Spacer(minLength: 0)
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            miniButton("backward.fill") { engine.previous() }
+                .disabled(track == nil)
+            Button {
+                Haptics.tap()
+                if engine.currentTrack == nil, let playlist = store.selectedPlaylist {
+                    engine.startPlaylist(playlist.id)
+                } else {
+                    engine.togglePlayPause()
+                }
+            } label: {
+                Image(systemName: engine.musicActive ? "pause.fill" : "play.fill")
+                    .font(.system(size: 18, weight: .bold))
+                    .frame(width: 44, height: 44)
+                    .background(color, in: Circle())
+                    .foregroundStyle(.white)
+            }
+            .accessibilityLabel(engine.musicActive ? "Musik pausieren" : "Musik abspielen")
+            miniButton("forward.fill") { engine.next() }
+                .disabled(track == nil)
+        }
+        .padding(8)
+        .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 20, style: .continuous)
+                .strokeBorder(engine.musicHeldForEffect ? Color(hex: "#f7b32b").opacity(0.7) : .white.opacity(0.08),
+                              lineWidth: 1)
+        )
+    }
+
+    private func statusText(track: Track?) -> String {
+        if engine.musicHeldForEffect {
+            return store.settings.duckMode == .pause
+                ? "Geräusch läuft – Musik kommt gleich wieder"
+                : "Geräusch läuft – Musik leiser"
+        }
+        guard track != nil else { return "Antippen zum Starten" }
+        if engine.isMusicPlaying {
+            return "\(formatTime(engine.musicPosition)) / \(formatTime(engine.musicDuration))"
+        }
+        return "Pausiert"
+    }
+
+    private func miniButton(_ symbol: String, action: @escaping () -> Void) -> some View {
+        Button {
+            Haptics.tap()
+            action()
+        } label: {
+            Image(systemName: symbol)
+                .font(.system(size: 16, weight: .semibold))
+                .frame(width: 38, height: 44)
+                .foregroundStyle(.white.opacity(0.9))
+        }
+    }
+}
