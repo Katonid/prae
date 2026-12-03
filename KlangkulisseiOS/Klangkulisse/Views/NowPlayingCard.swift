@@ -31,6 +31,7 @@ struct NowPlayingCard: View {
             progressBlock
             controls
             optionsRow
+            outputRow
         }
         .padding(18)
         .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 26, style: .continuous))
@@ -212,6 +213,25 @@ struct NowPlayingCard: View {
                     .font(.caption)
             }
             .foregroundStyle(.white.opacity(0.6))
+
+            AirPlayButton()
+                .frame(width: 36, height: 36)
+                .accessibilityLabel("AirPlay – Lautsprecher wählen")
+        }
+    }
+
+    /// Wohin der Ton gerade geht – damit man vor dem Abend sieht, ob der
+    /// HomePod gewählt ist.
+    @ViewBuilder
+    private var outputRow: some View {
+        if !engine.outputName.isEmpty {
+            HStack(spacing: 6) {
+                Image(systemName: engine.outputIsAirPlay ? "airplayaudio" : "speaker.wave.2")
+                Text("Wiedergabe über: \(engine.outputName)")
+                    .lineLimit(1)
+            }
+            .font(.caption.weight(.medium))
+            .foregroundStyle(engine.outputIsAirPlay ? Color(hex: "#f7b32b") : .white.opacity(0.55))
         }
     }
 

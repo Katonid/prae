@@ -34,9 +34,16 @@ final class AudioEngine: NSObject, ObservableObject {
     private var effectFadeTasks: [UUID: Task<Void, Never>] = [:]
     /// Felder, die gerade ausblenden (zählen für die Musik schon als beendet).
     private var stoppingPads: Set<UUID> = []
+    /// Das zuletzt gestartete Feld, das die Musik unterbricht. Seine
+    /// Einstellung „Nach dem Geräusch“ gilt, sobald kein solches Feld mehr läuft.
+    private var afterPadID: UUID?
 
     /// Taktgeber für Fortschrittsanzeigen.
     @Published private(set) var tick: Int = 0
+    /// Name des Ausgabegeräts (z. B. „Wohnzimmer“ beim HomePod, „iPhone-Lautsprecher“).
+    @Published private(set) var outputName: String = ""
+    /// Die Wiedergabe geht gerade über AirPlay.
+    @Published private(set) var outputIsAirPlay = false
     private var ticker: Timer?
     private var observers: [NSObjectProtocol] = []
 
@@ -65,7 +72,23 @@ final class AudioEngine: NSObject, ObservableObject {
             }
         })
 
+        observers.append(NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: session,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.updateOutput() }
+        })
+        updateOutput()
+
         setupRemoteCommands()
+    }
+
+    /// Liest das aktuelle Ausgabegerät (AirPlay, Bluetooth, Lautsprecher …).
+    private func updateOutput() {
+        let outputs = AVAudioSession.sharedInstance().currentRoute.outputs
+        outputIsAirPlay = outputs.contains { $0.portType == .airPlay }
+        outputName = outputs.map(\.portName).joined(separator: ", ")
     }
 
     private var anyActivity: Bool {
@@ -105,11 +128,11 @@ final class AudioEngine: NSObject, ObservableObject {
     // MARK: - Musik steuern
 
     /// Startet einen Titel einer Playliste.
-    func play(playlistID: UUID, trackID: UUID) {
+    func play(playlistID: UUID, trackID: UUID, fadeIn: Double = 0) {
         guard let track = store?.track(trackID, in: playlistID) else { return }
         if currentPlaylistID != playlistID { shuffleHistory.removeAll() }
         load(track: track, playlistID: playlistID)
-        startMusic(fadeIn: 0)
+        startMusic(fadeIn: fadeIn)
     }
 
     /// Abspielen/Pause. Ist noch nichts geladen, startet die gewählte Playliste.
@@ -124,14 +147,14 @@ final class AudioEngine: NSObject, ObservableObject {
     }
 
     /// Startet eine Playliste von vorn (bzw. mit zufälligem Titel).
-    func startPlaylist(_ playlistID: UUID) {
+    func startPlaylist(_ playlistID: UUID, fadeIn: Double = 0) {
         guard let playlist = store?.playlist(playlistID), !playlist.tracks.isEmpty else {
             store?.showStatus("Diese Playliste ist noch leer – über „Bearbeiten“ Musik laden.")
             return
         }
         shuffleHistory.removeAll()
         let first = (store?.settings.shuffle ?? false) ? playlist.tracks.randomElement()! : playlist.tracks[0]
-        play(playlistID: playlistID, trackID: first.id)
+        play(playlistID: playlistID, trackID: first.id, fadeIn: fadeIn)
     }
 
     func pauseMusic() {
@@ -374,17 +397,61 @@ final class AudioEngine: NSObject, ObservableObject {
                 fadeMusic(to: duckedMusicVolume, duration: settings.musicFadeOut, completion: nil)
             }
             changed()
-        } else if musicHeldForEffect, restoreTask == nil {
+        } else if musicHeldForEffect || afterPadID != nil, restoreTask == nil {
             // Kurz warten: Wer gleich das nächste Geräusch antippt, soll nicht
             // erst die Musik aufblitzen hören.
             restoreTask = Task { [weak self] in
                 try? await Task.sleep(for: .milliseconds(350))
                 guard let self, !Task.isCancelled else { return }
                 self.restoreTask = nil
-                guard !self.hasInterruptingEffect, self.musicHeldForEffect else { return }
-                self.restoreMusic()
+                guard !self.hasInterruptingEffect else { return }
+                self.finishEffect()
             }
         }
+    }
+
+    /// Alle unterbrechenden Geräusche sind vorbei: tun, was am zuletzt
+    /// gestarteten Feld eingestellt ist.
+    private func finishEffect() {
+        let pad = afterPadID.flatMap { store?.pad($0) }
+        afterPadID = nil
+        // Wurde „Musik ausblenden“ inzwischen abgeschaltet, gilt die Vorgabe.
+        let action = (pad?.interruptsMusic ?? true) ? (pad?.afterEffect ?? .resume) : .resume
+        switch action {
+        case .resume:
+            if musicHeldForEffect { restoreMusic() }
+        case .nothing:
+            silenceAfterEffect()
+        case .startPlaylist:
+            if let id = pad?.afterPlaylistID,
+               let playlist = store?.playlist(id), !playlist.tracks.isEmpty {
+                musicHeldForEffect = false
+                startPlaylist(id, fadeIn: store?.settings.musicFadeIn ?? 2.5)
+            } else if musicHeldForEffect {
+                // Playliste gelöscht oder leer: lieber weiter wie bisher als Stille.
+                restoreMusic()
+            }
+        }
+    }
+
+    /// „Musik bleibt aus“: ganz ausblenden und anhalten, Stelle merken.
+    private func silenceAfterEffect() {
+        guard musicHeldForEffect else { return }
+        musicHeldForEffect = false
+        guard let player = musicPlayer else { changed(); return }
+        if player.isPlaying {
+            // Modus „leiser“ oder noch im Ausblenden.
+            fadeMusic(to: 0, duration: store?.settings.musicFadeOut ?? 1) { [weak self] in
+                guard let self else { return }
+                player.pause()
+                player.volume = self.targetMusicVolume
+                self.changed()
+            }
+        } else {
+            cancelMusicFade()
+            player.volume = targetMusicVolume
+        }
+        changed()
     }
 
     private func restoreMusic() {
@@ -469,6 +536,8 @@ final class AudioEngine: NSObject, ObservableObject {
 
     /// Vergisst den Player eines Feldes (z. B. wenn das Geräusch ersetzt wurde).
     func discardEffect(padID: UUID) {
+        // Ersetzen oder Löschen eines Feldes soll keine Nachwirkung auslösen.
+        if afterPadID == padID { afterPadID = nil }
         cancelEffectFade(padID)
         effectPlayers[padID]?.stop()
         effectPlayers[padID] = nil
@@ -493,6 +562,8 @@ final class AudioEngine: NSObject, ObservableObject {
         if fromStart { player.currentTime = 0 }
         if !player.play() {
             store?.showStatus("Abspielen fehlgeschlagen: \(pad.displayLabel)")
+        } else if pad.interruptsMusic {
+            afterPadID = pad.id
         }
     }
 

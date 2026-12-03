@@ -49,6 +49,8 @@ struct PadEditorView: View {
                             pad.fadeOutSeconds = 0.5
                             pad.loops = false
                             pad.interruptsMusic = true
+                            pad.afterEffect = .resume
+                            pad.afterPlaylistID = nil
                             pad.hidden = false
                             pad.singleTap = .restartOrResume
                             pad.doubleTap = .none
@@ -126,6 +128,32 @@ struct PadEditorView: View {
                     if let fresh = store.pad(padID) { engine.applyPadSettings(fresh) }
                 }
             ))
+            if pad.interruptsMusic {
+                Picker("Nach dem Geräusch", selection: Binding(
+                    get: { pad.afterEffect },
+                    set: { value in
+                        update { pad in
+                            pad.afterEffect = value
+                            // Beim ersten Wählen gleich eine Playliste vorbelegen.
+                            if value == .startPlaylist, pad.afterPlaylistID == nil {
+                                pad.afterPlaylistID = store.playlists.first?.id
+                            }
+                        }
+                    }
+                )) {
+                    ForEach(AfterEffect.allCases) { Text($0.title).tag($0) }
+                }
+                if pad.afterEffect == .startPlaylist {
+                    Picker("Playliste", selection: Binding(
+                        get: { pad.afterPlaylistID ?? store.playlists.first?.id ?? UUID() },
+                        set: { value in update { $0.afterPlaylistID = value } }
+                    )) {
+                        ForEach(store.playlists) { playlist in
+                            Text("\(playlist.displayIcon) \(playlist.name)").tag(playlist.id)
+                        }
+                    }
+                }
+            }
             Toggle("Endlos wiederholen (bis zum Stoppen)", isOn: Binding(
                 get: { pad.loops },
                 set: { value in
@@ -136,7 +164,7 @@ struct PadEditorView: View {
         } header: {
             Text("Zusammenspiel mit der Musik")
         } footer: {
-            Text("Eingeschaltet: Beim Start des Geräuschs blendet die Musik aus. Ist das Geräusch zu Ende oder gestoppt, blendet die Musik an derselben Stelle wieder ein. Ausgeschaltet: Das Geräusch läuft über der Musik (z. B. leiser Regen). Wie lange und wie stark ausgeblendet wird, steht in den Einstellungen.")
+            Text("Eingeschaltet: Beim Start des Geräuschs blendet die Musik aus. Ist das Geräusch zu Ende oder gestoppt, passiert, was unter „Nach dem Geräusch“ steht: die bisherige Musik an derselben Stelle weiter, eine andere Playliste von vorn – oder die Musik bleibt aus. Ausgeschaltet: Das Geräusch läuft über der Musik (z. B. leiser Regen). Wie lange und wie stark ausgeblendet wird, steht in den Einstellungen.")
         }
     }
 

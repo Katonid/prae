@@ -1,3 +1,4 @@
+import AVKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -38,6 +39,30 @@ struct ArtworkView: View {
             RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                 .strokeBorder(.white.opacity(0.12), lineWidth: 1)
         )
+    }
+}
+
+// MARK: - AirPlay
+
+/// Der AirPlay-Knopf des Systems. Öffnet dieselbe Geräteliste wie das
+/// Kontrollzentrum (HomePod, Apple TV, Bluetooth …). Eine App darf das
+/// Ziel nicht selbst wählen – nur diese Liste anbieten.
+struct AirPlayButton: UIViewRepresentable {
+    var tint: UIColor = UIColor.white.withAlphaComponent(0.85)
+    var activeTint: UIColor = UIColor(red: 0.969, green: 0.702, blue: 0.169, alpha: 1)
+
+    func makeUIView(context: Context) -> AVRoutePickerView {
+        let view = AVRoutePickerView()
+        view.prioritizesVideoDevices = false
+        view.backgroundColor = .clear
+        view.tintColor = tint
+        view.activeTintColor = activeTint
+        return view
+    }
+
+    func updateUIView(_ view: AVRoutePickerView, context: Context) {
+        view.tintColor = tint
+        view.activeTintColor = activeTint
     }
 }
 

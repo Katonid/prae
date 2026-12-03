@@ -149,7 +149,8 @@ struct SoundboardView: View {
         if !store.editMode && pad.hidden {
             Color.clear
         } else {
-            let tile = PadView(pad: pad, isEditing: store.editMode, engine: engine) {
+            let tile = PadView(pad: pad, isEditing: store.editMode, engine: engine,
+                               afterPlaylistName: store.playlist(pad.afterPlaylistID)?.name) {
                 editingPadID = pad.id
             }
             if store.editMode {

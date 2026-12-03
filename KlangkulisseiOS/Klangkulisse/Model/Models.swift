@@ -115,6 +115,26 @@ enum GestureAction: String, Codable, CaseIterable, Identifiable {
     }
 }
 
+/// Was nach einem Geräusch mit der Musik geschieht.
+enum AfterEffect: String, Codable, CaseIterable, Identifiable {
+    /// Die bisherige Playliste an derselben Stelle weiterspielen.
+    case resume
+    /// Eine bestimmte Playliste von vorn beginnen.
+    case startPlaylist
+    /// Nichts – die Musik bleibt aus, bis man sie selbst wieder startet.
+    case nothing
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .resume:        return "Bisherige Musik weiterspielen"
+        case .startPlaylist: return "Andere Playliste beginnen"
+        case .nothing:       return "Musik bleibt aus"
+        }
+    }
+}
+
 /// Ein Geräusch-Feld. Die Tondatei liegt unter Documents/Geraeusche/<soundPath>.
 struct SoundPad: Codable, Identifiable, Equatable {
     var id: UUID = UUID()
@@ -132,6 +152,10 @@ struct SoundPad: Codable, Identifiable, Equatable {
     /// Während das Geräusch läuft, wird die Musik ausgeblendet (oder leiser)
     /// und danach wieder eingeblendet.
     var interruptsMusic: Bool = true
+    /// Was nach dem Geräusch mit der Musik passiert (nur bei `interruptsMusic`).
+    var afterEffect: AfterEffect = .resume
+    /// Playliste, die bei `.startPlaylist` von vorn beginnt.
+    var afterPlaylistID: UUID? = nil
     /// Im Wiedergabemodus ausgeblendet.
     var hidden: Bool = false
     var singleTap: GestureAction = .restartOrResume
@@ -153,6 +177,8 @@ struct SoundPad: Codable, Identifiable, Equatable {
         fadeOutSeconds = try c.decodeIfPresent(Double.self, forKey: .fadeOutSeconds) ?? 0.5
         loops = try c.decodeIfPresent(Bool.self, forKey: .loops) ?? false
         interruptsMusic = try c.decodeIfPresent(Bool.self, forKey: .interruptsMusic) ?? true
+        afterEffect = (try? c.decodeIfPresent(AfterEffect.self, forKey: .afterEffect)) ?? .resume
+        afterPlaylistID = try c.decodeIfPresent(UUID.self, forKey: .afterPlaylistID)
         hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
         singleTap = (try? c.decodeIfPresent(GestureAction.self, forKey: .singleTap)) ?? .restartOrResume
         doubleTap = (try? c.decodeIfPresent(GestureAction.self, forKey: .doubleTap)) ?? .none

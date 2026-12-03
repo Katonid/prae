@@ -21,7 +21,7 @@
   Export/PWA-Import, Hintergrundbilder.
 - **Versionierung:** Patch + Build je +1 bei jeder neuen Fassung
   (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
-  Erste Fassung: 1.0.0 (1).
+  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.1 (2).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist` (dort auch
   `UIBackgroundModes = audio`). **Keine Entitlements** (kein iCloud-Container):
@@ -51,6 +51,19 @@
   Felder im Ausblenden (`stoppingPads`) zählen schon als beendet — die
   Musik kommt also schon während das Geräusch verklingt. Sperrbildschirm/
   Kontrollzentrum über `MPRemoteCommandCenter` + `MPNowPlayingInfoCenter`.
+  **Nach dem Geräusch** (1.0.1, Wunsch des Nutzers): je Feld
+  `afterEffect` — bisherige Musik weiter / andere Playliste von vorn
+  (`afterPlaylistID`, mit `musicFadeIn` eingeblendet) / Musik bleibt aus.
+  Maßgeblich ist das **zuletzt gestartete** unterbrechende Feld
+  (`afterPadID`, gesetzt in `playEffect`); ausgeführt in `finishEffect()`,
+  sobald kein unterbrechendes Feld mehr läuft — auch wenn vorher gar keine
+  Musik lief (so kann ein Geräusch den nächsten Akt starten). Ist die
+  Playliste gelöscht oder leer: weiter wie bisher. `discardEffect` löscht
+  den Merker, damit Ersetzen eines Felds nichts auslöst.
+  **AirPlay** (1.0.1): `AirPlayButton` (= `AVRoutePickerView`) im Player und
+  in der Musik-Leiste; das Ausgabegerät beobachtet die Engine
+  (`routeChangeNotification` → `outputName`, `outputIsAirPlay`) und der
+  Player zeigt „Wiedergabe über: …“.
 - `Views/` — `ContentView` (Umschalter Musik/Geräusche), `MusicView`,
   `NowPlayingCard`, `TrackListView` (+ `MiniPlayerBar`), `SoundboardView`,
   `PadView`, `PadEditorView`, `PlaylistEditorView`, `SettingsView`,
@@ -65,5 +78,11 @@
 - **Nur ein `fileImporter` je Ansicht.** `MusicImportButtons` hängt ihn an
   den ersten Knopf und wechselt den Dateityp (`.folder` / `.audio`); ein
   Modifier an einer `Group` gälte für jedes Kind einzeln.
+- **Eine App kann das AirPlay-Ziel nicht selbst festlegen** — nur die
+  Systemliste öffnen. Über AirPlay kommt der Ton um bis zu zwei Sekunden
+  verzögert an; Musik und Geräusche bleiben untereinander gleichzeitig,
+  aber der Knall folgt dem Tipp spürbar später. Dem Nutzer so gesagt
+  (12/2026); nicht mit `.longFormAudio`-Richtlinie „verbessern“, die
+  puffert noch mehr.
 - Audiositzung **ohne** `.mixWithOthers` (anders als Soundboard): Nur so
   erscheinen Titel und Knöpfe auf dem Sperrbildschirm.
