@@ -158,6 +158,15 @@ struct PlaylistEditorForm: View {
     @ViewBuilder
     private var linkSection: some View {
         Section {
+            let missing = playlist.tracks.filter { !store.isAvailable($0) }.count
+            Button {
+                Task { await folder.loadPlaylist(playlistID) }
+            } label: {
+                Label(missing > 0 ? "Alle Titel aufs Gerät laden (\(missing) fehlen)" : "Alle Titel aufs Gerät laden",
+                      systemImage: "arrow.down.circle")
+            }
+            .disabled(folder.syncing || store.progress != nil || playlist.tracks.isEmpty)
+
             ForEach(playlist.linkedFolders, id: \.self) { path in
                 Label(folderTitle(path), systemImage: "folder.badge.gearshape")
             }
@@ -186,11 +195,11 @@ struct PlaylistEditorForm: View {
                 }
             }
         } header: {
-            Text("Ordner verfolgen")
+            Text("Gemeinsamer Ordner")
         } footer: {
-            Text(playlist.linkedFolders.isEmpty
+            Text("„Alle Titel laden“ holt fehlende Dateien aus dem Ordner auf dieses Gerät, mehrere gleichzeitig. " + (playlist.linkedFolders.isEmpty
                  ? "Ist die Playliste mit einem Ordner verknüpft, werden Stücke, die dort später dazukommen, beim Abgleich automatisch hinten angehängt. „Ganzen Ordner hinzufügen“ verknüpft von selbst."
-                 : "Neue Stücke in diesem Ordner (auch in Unterordnern) werden beim Abgleich hinten an die Playliste gehängt. Entfernte Titel kommen nicht von selbst wieder. Zum Lösen nach links wischen.")
+                 : "Neue Stücke in diesem Ordner (auch in Unterordnern) werden beim Abgleich hinten an die Playliste gehängt. Entfernte Titel kommen nicht von selbst wieder. Zum Lösen nach links wischen."))
         }
     }
 }

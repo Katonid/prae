@@ -70,12 +70,55 @@ struct TrackListView: View {
             .padding(.horizontal, 4)
             .padding(.bottom, 4)
 
+            missingBanner
+
             LazyVStack(spacing: 4) {
                 ForEach(Array(playlist.tracks.enumerated()), id: \.element.id) { index, track in
                     row(track, number: index + 1)
                         .id(track.id)
                 }
             }
+        }
+    }
+
+    /// Fehlen Titel auf dem Gerät: alle auf einmal holen (1.0.4).
+    @ViewBuilder
+    private var missingBanner: some View {
+        let missing = playlist.tracks.filter { !store.isAvailable($0) }.count
+        if missing > 0 {
+            HStack(spacing: 10) {
+                Image(systemName: "icloud.and.arrow.down")
+                    .foregroundStyle(Color(hex: "#f7b32b"))
+                Text(missing == 1 ? "1 Titel fehlt auf diesem Gerät" : "\(missing) Titel fehlen auf diesem Gerät")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.white.opacity(0.85))
+                    .lineLimit(2)
+                Spacer(minLength: 4)
+                if folder.isConnected {
+                    Button {
+                        Haptics.tap()
+                        Task { await folder.loadPlaylist(playlist.id) }
+                    } label: {
+                        Label("Alle laden", systemImage: "arrow.down.circle.fill")
+                            .font(.system(.caption, design: .rounded, weight: .bold))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 6)
+                            .background(Color(hex: "#f7b32b"), in: Capsule())
+                            .foregroundStyle(.black)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(folder.syncing || store.progress != nil)
+                } else {
+                    Text("Ordner in den Einstellungen verbinden")
+                        .font(.caption2)
+                        .foregroundStyle(.white.opacity(0.6))
+                        .multilineTextAlignment(.trailing)
+                }
+            }
+            .padding(10)
+            .background(Color(hex: "#f7b32b").opacity(0.12),
+                        in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            .padding(.bottom, 4)
         }
     }
 
