@@ -33,6 +33,14 @@ final class LibraryStore: ObservableObject {
 
     /// Zeitpunkt der letzten inhaltlichen Änderung (für den Abgleich).
     private(set) var savedAt: Date?
+    /// Zeitstempel je Bereich und Gelöschtes (1.0.7, siehe `StateMerge`).
+    private var settingsModifiedAt: Date?
+    private var playlistOrderModifiedAt: Date?
+    private var boardOrderModifiedAt: Date?
+    private var deletedPlaylists: [String: Date] = [:]
+    private var deletedBoards: [String: Date] = [:]
+    /// Stand beim letzten Stempeln – Vergleichsbasis für `stampChanges`.
+    private var baseline: AppData?
 
     /// Wird aufgerufen, bevor Titel gelöscht werden (damit der Player sie loslässt).
     var onTracksRemoved: ((Set<UUID>) -> Void)?
@@ -532,12 +540,10 @@ final class LibraryStore: ObservableObject {
     private func load() {
         if let data = try? Data(contentsOf: Self.dataFileURL),
            let decoded = try? JSONDecoder().decode(AppData.self, from: data) {
-            playlists = decoded.playlists
+            // Alte Stände bekommen einmalig Zeitstempel je Eintrag.
+            apply(StateMerge.materialized(decoded))
             selectedPlaylistID = decoded.selectedPlaylistID
-            boards = decoded.boards
             activeBoardID = decoded.activeBoardID
-            settings = decoded.settings
-            savedAt = decoded.savedAt
         }
         if playlists.isEmpty {
             playlists = [Defaults.makePlaylist(index: 0)]
@@ -547,7 +553,80 @@ final class LibraryStore: ObservableObject {
         }
         if playlist(selectedPlaylistID) == nil { selectedPlaylistID = playlists.first?.id }
         if activeBoardID == nil { activeBoardID = boards.first?.id }
+        baseline = snapshot
         saveNow(markUserChange: false)
+    }
+
+    /// Setzt den Inhalt eines Stands (ohne Auswahl).
+    private func apply(_ data: AppData) {
+        isAdopting = true
+        playlists = data.playlists
+        boards = data.boards
+        settings = data.settings
+        isAdopting = false
+        savedAt = data.savedAt
+        settingsModifiedAt = data.settingsModifiedAt
+        playlistOrderModifiedAt = data.playlistOrderModifiedAt
+        boardOrderModifiedAt = data.boardOrderModifiedAt
+        deletedPlaylists = data.deletedPlaylists
+        deletedBoards = data.deletedBoards
+    }
+
+    /// Vergleicht mit dem zuletzt gestempelten Stand und versieht alles, was
+    /// der Nutzer seitdem geändert hat, mit „jetzt“ (1.0.7). Hintergrundwerte
+    /// (Lautheit, Ordnerpfade) zählen nicht – siehe `StateMerge.signature`.
+    private func stampChanges() {
+        let now = Date()
+        guard let base = baseline else { baseline = snapshot; return }
+
+        let oldPlaylists = Dictionary(base.playlists.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for i in playlists.indices {
+            if let old = oldPlaylists[playlists[i].id],
+               StateMerge.signature(old) == StateMerge.signature(playlists[i]) { continue }
+            playlists[i].modifiedAt = now
+        }
+        let playlistIDs = Set(playlists.map(\.id))
+        for old in base.playlists where !playlistIDs.contains(old.id) {
+            deletedPlaylists[old.id.uuidString] = now
+        }
+        if playlists.map(\.id) != base.playlists.map(\.id) { playlistOrderModifiedAt = now }
+
+        let oldBoards = Dictionary(base.boards.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+        for b in boards.indices {
+            let old = oldBoards[boards[b].id]
+            if old == nil || StateMerge.signature(old!) != StateMerge.signature(boards[b]) {
+                boards[b].modifiedAt = now
+            }
+            let oldPads = Dictionary((old?.pads ?? []).map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
+            for i in boards[b].pads.indices {
+                if let oldPad = oldPads[boards[b].pads[i].id],
+                   StateMerge.signature(oldPad) == StateMerge.signature(boards[b].pads[i]) { continue }
+                boards[b].pads[i].modifiedAt = now
+            }
+        }
+        let boardIDs = Set(boards.map(\.id))
+        for old in base.boards where !boardIDs.contains(old.id) {
+            deletedBoards[old.id.uuidString] = now
+        }
+        if boards.map(\.id) != base.boards.map(\.id) { boardOrderModifiedAt = now }
+
+        if settings != base.settings { settingsModifiedAt = now }
+
+        // Sehr alte Löschvermerke (über 90 Tage) vergessen.
+        let cutoff = now.addingTimeInterval(-90 * 86_400)
+        deletedPlaylists = deletedPlaylists.filter { $0.value > cutoff }
+        deletedBoards = deletedBoards.filter { $0.value > cutoff }
+
+        baseline = snapshot
+    }
+
+    /// Steht noch ein verzögertes Speichern aus, jetzt sofort – damit der
+    /// Abgleich die neuesten Änderungen samt Zeitstempel sieht.
+    func flushPendingSave() {
+        guard saveTask != nil || pendingUserChange else { return }
+        saveTask?.cancel()
+        saveTask = nil
+        saveNow(markUserChange: pendingUserChange)
     }
 
     func scheduleSave(markUserChange: Bool = true) {
@@ -572,18 +651,29 @@ final class LibraryStore: ObservableObject {
             boards: boards,
             activeBoardID: activeBoardID,
             settings: settings,
-            savedAt: savedAt
+            savedAt: savedAt,
+            settingsModifiedAt: settingsModifiedAt,
+            playlistOrderModifiedAt: playlistOrderModifiedAt,
+            boardOrderModifiedAt: boardOrderModifiedAt,
+            deletedPlaylists: deletedPlaylists,
+            deletedBoards: deletedBoards
         )
     }
 
     func saveNow(markUserChange: Bool = true) {
         pendingUserChange = false
-        if markUserChange { savedAt = Date() }
+        saveTask = nil
+        // Immer stempeln: auch ein Speichern „ohne Nutzeränderung“ (Auswahl)
+        // kann eine vorher gemachte Änderung enthalten.
+        let before = snapshot
+        stampChanges()
+        let changed = markUserChange || snapshot != before
+        if changed { savedAt = Date() }
         do {
             let encoder = JSONEncoder()
             encoder.outputFormatting = [.sortedKeys]
             try encoder.encode(snapshot).write(to: Self.dataFileURL, options: .atomic)
-            if markUserChange { onUserSave?() }
+            if changed { onUserSave?() }
         } catch {
             showStatus("Speichern fehlgeschlagen – Speicher voll?")
         }
@@ -598,13 +688,12 @@ final class LibraryStore: ObservableObject {
         if !removed.isEmpty { onTracksRemoved?(removed) }
 
         saveTask?.cancel()
+        saveTask = nil
         pendingUserChange = false
-        isAdopting = true
-        playlists = remote.playlists.isEmpty ? [Defaults.makePlaylist(index: 0)] : remote.playlists
-        boards = remote.boards.isEmpty ? [Defaults.makeBoard(index: 0)] : remote.boards
-        settings = remote.settings
-        isAdopting = false
-        savedAt = remote.savedAt
+        apply(remote)
+        if playlists.isEmpty { playlists = [Defaults.makePlaylist(index: 0)] }
+        if boards.isEmpty { boards = [Defaults.makeBoard(index: 0)] }
+        baseline = snapshot
         if playlist(selectedPlaylistID) == nil { selectedPlaylistID = playlists.first?.id }
         if !boards.contains(where: { $0.id == activeBoardID }) { activeBoardID = boards.first?.id }
         artworkCache.removeAllObjects()

@@ -22,7 +22,7 @@
   zwischen Geräten läuft stattdessen über den **gemeinsamen Ordner** (1.0.2).
 - **Versionierung:** Patch + Build je +1 bei jeder neuen Fassung
   (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
-  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.6 (7).
+  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.7 (8).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist` (dort auch
   `UIBackgroundModes = audio`). **Keine Entitlements** (kein iCloud-Container):
@@ -69,8 +69,10 @@
   Ordner** statt iCloud-Container: Jedes Gerät wählt denselben Ordner
   einmal (Lesezeichen in den UserDefaults, gilt nur auf diesem Gerät).
   Stand (`AppData`) liegt als `Klangkulisse.json` im Ordner, koordiniert
-  gelesen/geschrieben; der jüngere `savedAt` gewinnt, Abfrage beim Start,
-  beim Vordergrund und alle 30 s. **Nur inhaltliche Änderungen setzen
+  gelesen/geschrieben; Abfrage beim Start, beim Vordergrund und alle 30 s.
+  Seit 1.0.7 wird **je Eintrag zusammengeführt** (siehe „Abgleich je
+  Eintrag“ unten) — bis 1.0.6 gewann der ganze Stand mit dem jüngeren
+  `savedAt`. **Nur inhaltliche Änderungen setzen
   `savedAt`** (Auswahl von Playliste/Board nicht — sonst erklärte sich jedes
   Gerät beim Umschalten zum neuesten Stand; Lehre aus Soundboard). Beim
   ersten Verbinden hat der Ordner Vorrang, nur lokal vorhandene Playlisten/
@@ -102,8 +104,8 @@
   `excludedPaths` stehen (beim Löschen eines Titels eingetragen, damit er
   nicht wiederkommt) und kein Geräuschfeld sie benutzt. Polling (30 s)
   liest den Ordner nicht ein, nur Start, Vordergrund, „Jetzt abgleichen“
-  und übernommene Stände. Hängen zwei Geräte gleichzeitig an, gewinnt der
-  jüngere Stand als Ganzes — keine Doppelten. Im Playlisten-Editor
+  und übernommene Stände. Hängen zwei Geräte gleichzeitig an, gewinnt seit
+  1.0.7 die jüngere Fassung der Playliste — keine Doppelten. Im Playlisten-Editor
   Abschnitt „Gemeinsamer Ordner“: verknüpfte Ordner (wischen = lösen),
   Vorschlag „Mit … verknüpfen“ (`commonSourceFolder`), entfernte wieder
   aufnehmen.
@@ -118,6 +120,37 @@
   nur ausdrücklich: „n weggelassene Titel aus dem Ordner aufnehmen“ oder
   „Ganzen Ordner hinzufügen“ (nimmt alles, löscht die Ausschlüsse der
   geladenen Pfade).
+- **Abgleich je Eintrag** (1.0.7, nach wiederholter Beschwerde des Nutzers:
+  neuere Einstellungen von einem älteren Gerät überschrieben). Ursachen
+  bis 1.0.6: (1) Der GANZE Stand mit dem jüngeren `savedAt` gewann, und
+  Hintergrundarbeit (Lautheit messen ab 1.0.5, Pfade reparieren, Ordner
+  verknüpfen) setzte `savedAt` auf „jetzt“ — ein Gerät mit altem Stand
+  erklärte sich so beim Start zum neuesten. (2) `pushNow` schrieb blind,
+  ohne vorher zu lesen. (3) iCloud hatte die neueste `Klangkulisse.json`
+  oft noch nicht heruntergeladen. (4) `adopt` verwarf ein ausstehendes
+  verzögertes Speichern.
+  Jetzt: `Playlist.modifiedAt`, `SoundBoard.modifiedAt` (Name/Farbe/
+  Sichtbarkeit/Anordnung der Felder), `SoundPad.modifiedAt`,
+  `AppData.settingsModifiedAt`, `playlistOrderModifiedAt`,
+  `boardOrderModifiedAt`, Löschvermerke `deletedPlaylists`/`deletedBoards`
+  (90 Tage). **Gestempelt wird zentral in `saveNow` per Vergleich mit
+  `baseline`** (`stampChanges`) — keine Stempel an einzelnen
+  Änderungsstellen. Was zählt, legt `StateMerge.signature` fest: Lautheit
+  und Ordnerpfade NICHT (die füllt `StateMerge.filled` beim Zusammenführen
+  von der anderen Seite auf). `StateMerge.merge`: je Eintrag gewinnt der
+  jüngere Stempel, Gleichstand = lokal; Reihenfolge von der Seite mit der
+  jüngeren Anordnung, Fremdes hinter seinen Vorgänger. Alte Stände bekommen
+  beim Laden/Zusammenführen einmalig `savedAt` als Stempel
+  (`materialized`) — danach ist `savedAt` bedeutungslos.
+  `FolderSync.mergeFile` liest, führt zusammen (auch mit
+  `NSFileVersion`-Konfliktfassungen, die danach aufgelöst werden) und
+  schreibt in EINEM `coordinate(writingItemAt:options: .forMerging)`;
+  vorher bis 5 s warten, bis iCloud die Datei `current` hat. Unlesbare
+  Datei → nichts schreiben. `syncNow` ruft zuerst
+  `store.flushPendingSave()`, übernimmt das Ergebnis nur, wenn sich der
+  Stand inzwischen nicht geändert hat (sonst bis zu 3 Runden), und
+  `pushSoon` ist jetzt ein Abgleich. Auswahl (Playliste/Board) bleibt
+  immer gerätelokal.
 - **Alle Titel einer Playliste laden** (1.0.4, Wunsch des Nutzers):
   `FolderSync.loadPlaylist(_:)` = `refreshLocalCopies(onlyPlaylist:)`
   (ohne Geräuschfelder, setzt `missingCount` nicht) unter dem

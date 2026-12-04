@@ -78,6 +78,9 @@ struct Playlist: Codable, Identifiable, Equatable {
     /// Aus der Playliste entfernte Titel verknüpfter Ordner – die sollen beim
     /// nächsten Abgleich nicht wiederkommen.
     var excludedPaths: [String] = []
+    /// Zeitpunkt der letzten Änderung durch den Nutzer (1.0.7) – beim
+    /// Abgleich gewinnt je Playliste die jüngere Fassung.
+    var modifiedAt: Date? = nil
 
     init(id: UUID = UUID(), name: String, colorHex: String, icon: String? = nil, tracks: [Track] = []) {
         self.id = id
@@ -97,6 +100,7 @@ struct Playlist: Codable, Identifiable, Equatable {
         shuffle = try c.decodeIfPresent(Bool.self, forKey: .shuffle) ?? false
         linkedFolders = try c.decodeIfPresent([String].self, forKey: .linkedFolders) ?? []
         excludedPaths = try c.decodeIfPresent([String].self, forKey: .excludedPaths) ?? []
+        modifiedAt = try c.decodeIfPresent(Date.self, forKey: .modifiedAt)
     }
 
     var displayIcon: String {
@@ -191,6 +195,8 @@ struct SoundPad: Codable, Identifiable, Equatable {
     var soundSourcePath: String? = nil
     /// Gemessene Lautheit des Geräuschs in LUFS (1.0.5), wie `Track.loudness`.
     var soundLoudness: Double? = nil
+    /// Letzte Änderung durch den Nutzer (1.0.7), je Feld abgeglichen.
+    var modifiedAt: Date? = nil
     /// Lautstärke 0…1.
     var volume: Double = 1.0
     /// Ausblenddauer in Sekunden beim Stoppen (0 = sofort).
@@ -223,6 +229,7 @@ struct SoundPad: Codable, Identifiable, Equatable {
         soundPath = try c.decodeIfPresent(String.self, forKey: .soundPath)
         soundSourcePath = try c.decodeIfPresent(String.self, forKey: .soundSourcePath)
         soundLoudness = try c.decodeIfPresent(Double.self, forKey: .soundLoudness)
+        modifiedAt = try c.decodeIfPresent(Date.self, forKey: .modifiedAt)
         volume = try c.decodeIfPresent(Double.self, forKey: .volume) ?? 1
         fadeOutSeconds = try c.decodeIfPresent(Double.self, forKey: .fadeOutSeconds) ?? 0.5
         loops = try c.decodeIfPresent(Bool.self, forKey: .loops) ?? false
@@ -254,6 +261,9 @@ struct SoundBoard: Codable, Identifiable, Equatable {
     /// Eigenes Emoji (nil = Standardsymbol 🔍).
     var icon: String? = nil
     var pads: [SoundPad] = []
+    /// Letzte Änderung an Name, Farbe, Symbol, Sichtbarkeit oder der
+    /// Anordnung der Felder (1.0.7). Inhalte der Felder stempeln die Felder.
+    var modifiedAt: Date? = nil
 
     init(name: String, colorHex: String, hidden: Bool = false, icon: String? = nil, pads: [SoundPad]) {
         self.name = name
@@ -271,6 +281,7 @@ struct SoundBoard: Codable, Identifiable, Equatable {
         hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
         icon = try c.decodeIfPresent(String.self, forKey: .icon)
         pads = try c.decodeIfPresent([SoundPad].self, forKey: .pads) ?? []
+        modifiedAt = try c.decodeIfPresent(Date.self, forKey: .modifiedAt)
     }
 
     var displayIcon: String {
@@ -349,25 +360,42 @@ struct PlaybackSettings: Codable, Equatable {
 // MARK: - Gespeicherter Stand
 
 /// Wurzelobjekt der gespeicherten Daten (Documents/klangkulisse.json).
-struct AppData: Codable {
+struct AppData: Codable, Equatable {
     var version: Int = 1
     var playlists: [Playlist] = []
     var selectedPlaylistID: UUID? = nil
     var boards: [SoundBoard] = []
     var activeBoardID: UUID? = nil
     var settings: PlaybackSettings = PlaybackSettings()
-    /// Zeitpunkt der letzten inhaltlichen Änderung – beim Abgleich über den
-    /// gemeinsamen Ordner gewinnt der jüngere Stand. nil = nie geändert.
+    /// Zeitpunkt der letzten inhaltlichen Änderung. Seit 1.0.7 nur noch
+    /// Vorgabe für Einträge ohne eigenen Zeitstempel (alte Stände).
     var savedAt: Date? = nil
+    /// Zeitstempel je Bereich (1.0.7): Einstellungen, Reihenfolge der
+    /// Playlisten bzw. Boards.
+    var settingsModifiedAt: Date? = nil
+    var playlistOrderModifiedAt: Date? = nil
+    var boardOrderModifiedAt: Date? = nil
+    /// Gelöschte Playlisten/Boards (UUID → Zeitpunkt), damit ein anderes
+    /// Gerät sie nicht wieder einschleppt.
+    var deletedPlaylists: [String: Date] = [:]
+    var deletedBoards: [String: Date] = [:]
 
     init(playlists: [Playlist], selectedPlaylistID: UUID?, boards: [SoundBoard],
-         activeBoardID: UUID?, settings: PlaybackSettings, savedAt: Date?) {
+         activeBoardID: UUID?, settings: PlaybackSettings, savedAt: Date?,
+         settingsModifiedAt: Date? = nil, playlistOrderModifiedAt: Date? = nil,
+         boardOrderModifiedAt: Date? = nil, deletedPlaylists: [String: Date] = [:],
+         deletedBoards: [String: Date] = [:]) {
         self.playlists = playlists
         self.selectedPlaylistID = selectedPlaylistID
         self.boards = boards
         self.activeBoardID = activeBoardID
         self.settings = settings
         self.savedAt = savedAt
+        self.settingsModifiedAt = settingsModifiedAt
+        self.playlistOrderModifiedAt = playlistOrderModifiedAt
+        self.boardOrderModifiedAt = boardOrderModifiedAt
+        self.deletedPlaylists = deletedPlaylists
+        self.deletedBoards = deletedBoards
     }
 
     init(from decoder: Decoder) throws {
@@ -379,6 +407,11 @@ struct AppData: Codable {
         activeBoardID = try c.decodeIfPresent(UUID.self, forKey: .activeBoardID)
         settings = (try? c.decodeIfPresent(PlaybackSettings.self, forKey: .settings)) ?? PlaybackSettings()
         savedAt = try c.decodeIfPresent(Date.self, forKey: .savedAt)
+        settingsModifiedAt = try c.decodeIfPresent(Date.self, forKey: .settingsModifiedAt)
+        playlistOrderModifiedAt = try c.decodeIfPresent(Date.self, forKey: .playlistOrderModifiedAt)
+        boardOrderModifiedAt = try c.decodeIfPresent(Date.self, forKey: .boardOrderModifiedAt)
+        deletedPlaylists = try c.decodeIfPresent([String: Date].self, forKey: .deletedPlaylists) ?? [:]
+        deletedBoards = try c.decodeIfPresent([String: Date].self, forKey: .deletedBoards) ?? [:]
     }
 }
 
