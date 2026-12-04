@@ -154,7 +154,8 @@ final class LibraryStore: ObservableObject {
     func unlinkFolder(_ path: String, from playlistID: UUID) {
         updatePlaylist(playlistID) { list in
             list.linkedFolders.removeAll { $0 == path }
-            list.excludedPaths.removeAll { !list.isLinked($0) }
+            let current = list
+            list.excludedPaths.removeAll { !current.isLinked($0) }
         }
     }
 
