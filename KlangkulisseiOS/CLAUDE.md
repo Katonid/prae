@@ -22,7 +22,7 @@
   zwischen Geräten läuft stattdessen über den **gemeinsamen Ordner** (1.0.2).
 - **Versionierung:** Patch + Build je +1 bei jeder neuen Fassung
   (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
-  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.5 (6).
+  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.6 (7).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist` (dort auch
   `UIBackgroundModes = audio`). **Keine Entitlements** (kein iCloud-Container):
@@ -107,6 +107,17 @@
   Abschnitt „Gemeinsamer Ordner“: verknüpfte Ordner (wischen = lösen),
   Vorschlag „Mit … verknüpfen“ (`commonSourceFolder`), entfernte wieder
   aufnehmen.
+  **Gelöschtes kommt nie von selbst wieder** (1.0.6, Frage des Nutzers):
+  Bis 1.0.5 landete ein Pfad nur in `excludedPaths`, wenn die Playliste
+  beim Löschen schon verknüpft war — wer erst löschte und dann über den
+  Vorschlag verknüpfte, bekam die Titel zurück. Jetzt: jedes Löschen eines
+  Titels mit `sourcePath` trägt ein; Lösen eines Ordners behält die Liste;
+  und `FolderSync.linkExistingFolder` (der Vorschlags-Knopf) schließt beim
+  Verknüpfen alles aus, was **schon im Ordner liegt, aber nicht in der
+  Playliste steht** — angehängt wird nur, was danach dazukommt. Zurückholen
+  nur ausdrücklich: „n weggelassene Titel aus dem Ordner aufnehmen“ oder
+  „Ganzen Ordner hinzufügen“ (nimmt alles, löscht die Ausschlüsse der
+  geladenen Pfade).
 - **Alle Titel einer Playliste laden** (1.0.4, Wunsch des Nutzers):
   `FolderSync.loadPlaylist(_:)` = `refreshLocalCopies(onlyPlaylist:)`
   (ohne Geräuschfelder, setzt `missingCount` nicht) unter dem

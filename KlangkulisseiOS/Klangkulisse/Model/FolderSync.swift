@@ -512,6 +512,28 @@ final class FolderSync: ObservableObject {
         }
     }
 
+    /// Verknüpft eine bestehende Playliste mit einem Ordner (1.0.6). Was dort
+    /// JETZT liegt, aber nicht in der Playliste steht, wurde bewusst
+    /// weggelassen oder gelöscht und bleibt draußen – nur später
+    /// hinzukommende Dateien werden angehängt.
+    func linkExistingFolder(_ path: String, to playlistID: UUID) async {
+        guard let store, let folderURL = url(forRelativePath: path),
+              let playlist = store.playlist(playlistID) else { return }
+        let prefix = path.isEmpty ? "" : path + "/"
+        let present = await Task.detached(priority: .userInitiated) {
+            MediaImporter.audioPaths(under: folderURL, prefix: prefix)
+        }.value
+        let inPlaylist = Set(playlist.tracks.compactMap(\.sourcePath))
+        let leftOut = present.filter { !inPlaylist.contains($0) }
+        store.updatePlaylist(playlistID) { list in
+            for p in leftOut where !list.excludedPaths.contains(p) { list.excludedPaths.append(p) }
+            if !list.linkedFolders.contains(path) { list.linkedFolders.append(path) }
+        }
+        store.showStatus(leftOut.isEmpty
+                         ? "Verknüpft – neue Stücke im Ordner kommen ab jetzt automatisch dazu."
+                         : "Verknüpft – \(leftOut.count) Datei(en), die schon im Ordner liegen, aber nicht in der Playliste stehen, bleiben draußen. Neue Stücke kommen ab jetzt automatisch dazu.")
+    }
+
     // MARK: - Ordner durchblättern
 
     /// Unterordner und Audiodateien eines Ordners im gemeinsamen Ordner.
