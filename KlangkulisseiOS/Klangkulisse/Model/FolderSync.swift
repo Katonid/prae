@@ -121,13 +121,34 @@ final class FolderSync: ObservableObject {
 
     // MARK: - Pfade im Ordner
 
-    /// Pfad einer Datei relativ zum gemeinsamen Ordner – nil, wenn sie außerhalb liegt.
+    /// Pfad einer Datei relativ zum gemeinsamen Ordner – nil, wenn sie
+    /// außerhalb liegt; „“ für den Ordner selbst.
     func relativePath(of url: URL) -> String? {
         guard let rootURL else { return nil }
         let root = Self.normalized(rootURL)
         let file = Self.normalized(url)
-        guard file.hasPrefix(root + "/") else { return nil }
-        return String(file.dropFirst(root.count + 1))
+        if file == root { return "" }
+        if file.hasPrefix(root + "/") {
+            return String(file.dropFirst(root.count + 1))
+        }
+        // Der Dokumentenwähler liefert denselben Ort manchmal unter einem
+        // anderen Pfad als das Lesezeichen (1.0.3: so blieben Titel ohne
+        // Bezug zum Ordner). Dann am Ordnernamen festmachen und prüfen, ob
+        // die Datei dort wirklich liegt.
+        let parts = file.split(separator: "/").map(String.init)
+        let rootName = rootURL.lastPathComponent
+        for index in parts.indices.reversed() where parts[index] == rootName {
+            let rest = parts[(index + 1)...].joined(separator: "/")
+            if rest.isEmpty { return "" }
+            let candidate = rootURL.appendingPathComponent(rest)
+            let placeholder = candidate.deletingLastPathComponent()
+                .appendingPathComponent("." + candidate.lastPathComponent + ".icloud")
+            if FileManager.default.fileExists(atPath: candidate.path)
+                || FileManager.default.fileExists(atPath: placeholder.path) {
+                return rest
+            }
+        }
+        return nil
     }
 
     func url(forRelativePath path: String) -> URL? {
@@ -235,18 +256,25 @@ final class FolderSync: ObservableObject {
         if refreshFiles || adopted {
             await refreshLocalCopies()
         }
-        if manual && !adopted {
-            store.showStatus(missingCount > 0
-                             ? "Abgeglichen – \(missingCount) Datei(en) im Ordner nicht gefunden."
-                             : "Abgeglichen – alles auf diesem Gerät.")
+        if manual {
+            var message = missingCount > 0
+                ? "Abgeglichen – \(missingCount) Datei(en) im Ordner nicht gefunden."
+                : "Abgeglichen – alles auf diesem Gerät."
+            if let addedNote { message = addedNote + " " + message }
+            if !adopted || addedNote != nil { store.showStatus(message) }
         }
+        addedNote = nil
     }
 
     // MARK: - Kopien für den Abend
 
+    /// Hinweis auf neu angehängte Titel für die Meldung nach „Jetzt abgleichen“.
+    private var addedNote: String?
+
     /// Holt fehlende oder geänderte Dateien aus dem Ordner auf das Gerät.
     func refreshLocalCopies() async {
         guard let store, let rootURL else { return }
+        await linkWithFolder()
 
         struct Job: Sendable {
             var source: URL
@@ -324,6 +352,99 @@ final class FolderSync: ObservableObject {
         missingCount = missing
         store.removeUnusedLocalFiles()
         store.objectWillChange.send()
+    }
+
+    // MARK: - Ordner einlesen (1.0.3)
+
+    /// 1. Titel und Geräusche ohne Pfad im Ordner (z. B. vor dem Verbinden
+    ///    oder über den Dokumentenwähler geladen) am Dateinamen wiederfinden –
+    ///    sonst kann kein anderes Gerät sie holen.
+    /// 2. Neue Dateien in verknüpften Ordnern hinten an die Playliste hängen.
+    private func linkWithFolder() async {
+        guard let store, let rootURL else { return }
+        let index = await Task.detached(priority: .utility) {
+            MediaImporter.audioPaths(under: rootURL)
+        }.value
+        guard !index.isEmpty else { return }
+
+        var byName: [String: String] = [:]
+        for path in index {
+            let name = (path as NSString).lastPathComponent.lowercased()
+            if byName[name] == nil { byName[name] = path }
+        }
+
+        var changed = false
+        var linked = 0
+        for p in store.playlists.indices {
+            for t in store.playlists[p].tracks.indices where store.playlists[p].tracks[t].sourcePath == nil {
+                let name = store.playlists[p].tracks[t].fileName.lowercased()
+                guard !name.isEmpty, let path = byName[name] else { continue }
+                store.playlists[p].tracks[t].sourcePath = path
+                linked += 1
+                changed = true
+            }
+        }
+        for b in store.boards.indices {
+            for i in store.boards[b].pads.indices where store.boards[b].pads[i].soundSourcePath == nil {
+                guard let name = store.boards[b].pads[i].soundFileName?.lowercased(),
+                      let path = byName[name] else { continue }
+                store.boards[b].pads[i].soundSourcePath = path
+                changed = true
+            }
+        }
+
+        // Neue Dateien in verknüpften Ordnern. Was ein Geräuschfeld benutzt,
+        // gehört nicht in die Musik.
+        let soundPaths = Set(store.boards.flatMap { $0.pads.compactMap(\.soundSourcePath) })
+        var notes: [String] = []
+        let musicDir = LibraryStore.musicDirURL
+        let artworkDir = LibraryStore.artworkDirURL
+        for playlist in store.playlists where !playlist.linkedFolders.isEmpty {
+            let known = Set(playlist.tracks.compactMap(\.sourcePath))
+                .union(playlist.excludedPaths).union(soundPaths)
+            let fresh = index.filter { !known.contains($0) && playlist.isLinked($0) }
+            guard !fresh.isEmpty else { continue }
+
+            var added = 0
+            store.progress = BusyProgress(title: "Neue Titel aus dem Ordner …", done: 0, total: fresh.count)
+            for (n, path) in fresh.enumerated() {
+                let source = rootURL.appendingPathComponent(path)
+                let result = await Task.detached(priority: .utility) {
+                    await MediaImporter.importTrack(from: source, musicDir: musicDir, artworkDir: artworkDir)
+                }.value
+                if let result {
+                    let track = Track(fileName: result.fileName, relativePath: result.relativePath,
+                                      title: result.title, artist: result.artist, album: result.album,
+                                      duration: result.duration, artworkPath: result.artworkPath,
+                                      sourcePath: path)
+                    if let i = store.playlists.firstIndex(where: { $0.id == playlist.id }) {
+                        store.playlists[i].tracks.append(track)
+                        added += 1
+                        changed = true
+                    }
+                }
+                store.progress = BusyProgress(title: "Neue Titel aus dem Ordner …",
+                                              done: n + 1, total: fresh.count)
+            }
+            store.progress = nil
+            if added > 0 {
+                notes.append(added == 1
+                             ? "1 neuer Titel in „\(playlist.name)“."
+                             : "\(added) neue Titel in „\(playlist.name)“.")
+            }
+        }
+
+        if changed {
+            store.saveNow(markUserChange: true)
+        }
+        if !notes.isEmpty {
+            addedNote = notes.joined(separator: " ")
+            store.showStatus(notes.joined(separator: " "))
+        } else if linked > 0 {
+            store.showStatus(linked == 1
+                             ? "1 Titel mit dem gemeinsamen Ordner verbunden."
+                             : "\(linked) Titel mit dem gemeinsamen Ordner verbunden.")
+        }
     }
 
     // MARK: - Ordner durchblättern

@@ -129,7 +129,34 @@ final class LibraryStore: ObservableObject {
         let removed = offsets.compactMap { playlist.tracks.indices.contains($0) ? playlist.tracks[$0] : nil }
         onTracksRemoved?(Set(removed.map(\.id)))
         removed.forEach(deleteFiles(of:))
-        updatePlaylist(playlistID) { $0.tracks.remove(atOffsets: offsets) }
+        updatePlaylist(playlistID) { list in
+            list.tracks.remove(atOffsets: offsets)
+            // Bewusst entfernte Titel eines verknüpften Ordners kommen beim
+            // nächsten Abgleich nicht von selbst wieder.
+            for track in removed {
+                guard let path = track.sourcePath, list.isLinked(path),
+                      !list.excludedPaths.contains(path) else { continue }
+                list.excludedPaths.append(path)
+            }
+        }
+    }
+
+    // MARK: - Verknüpfte Ordner
+
+    /// Neue Dateien in diesem Ordner (Pfad im gemeinsamen Ordner, „“ = der
+    /// Ordner selbst) landen beim Abgleich hinten in der Playliste.
+    func linkFolder(_ path: String, to playlistID: UUID) {
+        updatePlaylist(playlistID) { list in
+            if !list.linkedFolders.contains(path) { list.linkedFolders.append(path) }
+        }
+    }
+
+    func unlinkFolder(_ path: String, from playlistID: UUID) {
+        updatePlaylist(playlistID) { list in
+            list.linkedFolders.removeAll { $0 == path }
+            let current = list
+            list.excludedPaths.removeAll { !current.isLinked($0) }
+        }
     }
 
     func sortTracksByName(in playlistID: UUID) {
@@ -199,6 +226,12 @@ final class LibraryStore: ObservableObject {
                 return
             }
 
+            // Ganze Ordner aus dem gemeinsamen Ordner merken: Was dort später
+            // dazukommt, wird beim Abgleich automatisch angehängt.
+            for url in urls where MediaImporter.isDirectoryURL(url) {
+                if let path = sourcePathResolver?(url) { linkFolder(path, to: playlistID) }
+            }
+
             var added = 0
             var failed = 0
             var outside = 0
@@ -220,7 +253,10 @@ final class LibraryStore: ObservableObject {
                         artworkPath: result.artworkPath,
                         sourcePath: sourcePath
                     )
-                    updatePlaylist(playlistID) { $0.tracks.append(track) }
+                    updatePlaylist(playlistID) { list in
+                        list.tracks.append(track)
+                        if let sourcePath { list.excludedPaths.removeAll { $0 == sourcePath } }
+                    }
                     added += 1
                 } else {
                     failed += 1

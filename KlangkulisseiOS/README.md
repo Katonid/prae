@@ -42,6 +42,10 @@ Hintergrundmusik und Geräusche für einen Krimi-Dinner-Abend – für iPhone un
 - Jedes Gerät hält eine Kopie der Dateien bei sich (nicht in iCloud) und
   frischt sie auf, wenn sich im Ordner etwas ändert – am Abend läuft alles
   ohne Internet
+- **Neue Stücke kommen von selbst dazu:** Eine Playliste, die per „Ganzen
+  Ordner hinzufügen“ entstand (oder unter „Playliste bearbeiten → Ordner
+  verfolgen“ verknüpft ist), bekommt beim Abgleich alle neuen Dateien aus
+  diesem Ordner hinten angehängt
 
 ## Projekt öffnen und bauen
 
