@@ -23,6 +23,7 @@ struct PlaylistEditorSheet: View {
 struct PlaylistEditorForm: View {
     let playlistID: UUID
     @EnvironmentObject var store: LibraryStore
+    @EnvironmentObject var folder: FolderSync
     /// Schließt nach dem Löschen das Fenster bzw. geht eine Seite zurück.
     @Environment(\.dismiss) private var dismiss
 
@@ -69,6 +70,10 @@ struct PlaylistEditorForm: View {
                 Text("Musik laden")
             } footer: {
                 Text("Am einfachsten: In der Dateien-App einen Ordner in iCloud Drive anlegen (z. B. „Krimi-Dinner“), die MP3-Dateien hineinlegen und hier den Ordner wählen. Die Titel werden nach Dateinamen sortiert angehängt und in die App kopiert. Titelbilder, die in den Dateien gespeichert sind, werden automatisch übernommen.")
+            }
+
+            if folder.isConnected {
+                linkSection
             }
 
             Section {
@@ -141,6 +146,51 @@ struct PlaylistEditorForm: View {
             Button("Abbrechen", role: .cancel) {}
         } message: {
             Text("Die Playliste und alle ihre Titel werden aus der App entfernt. Die Originale in iCloud Drive bleiben erhalten.")
+        }
+    }
+
+    // MARK: - Verknüpfte Ordner (1.0.3)
+
+    private func folderTitle(_ path: String) -> String {
+        path.isEmpty ? "„\(folder.folderName ?? "Gemeinsamer Ordner")“ (ganzer Ordner)" : "„\(path)“"
+    }
+
+    @ViewBuilder
+    private var linkSection: some View {
+        Section {
+            ForEach(playlist.linkedFolders, id: \.self) { path in
+                Label(folderTitle(path), systemImage: "folder.badge.gearshape")
+            }
+            .onDelete { offsets in
+                let paths = offsets.map { playlist.linkedFolders[$0] }
+                paths.forEach { store.unlinkFolder($0, from: playlistID) }
+            }
+
+            if let suggestion = playlist.commonSourceFolder,
+               !playlist.linkedFolders.contains(suggestion) {
+                Button {
+                    store.linkFolder(suggestion, to: playlistID)
+                    Task { await folder.syncNow(refreshFiles: true, manual: true) }
+                } label: {
+                    Label("Mit \(folderTitle(suggestion)) verknüpfen", systemImage: "link.badge.plus")
+                }
+            }
+
+            if !playlist.excludedPaths.isEmpty {
+                Button {
+                    store.updatePlaylist(playlistID) { $0.excludedPaths.removeAll() }
+                    Task { await folder.syncNow(refreshFiles: true, manual: true) }
+                } label: {
+                    Label("\(playlist.excludedPaths.count) entfernte Titel wieder aufnehmen",
+                          systemImage: "arrow.uturn.backward")
+                }
+            }
+        } header: {
+            Text("Ordner verfolgen")
+        } footer: {
+            Text(playlist.linkedFolders.isEmpty
+                 ? "Ist die Playliste mit einem Ordner verknüpft, werden Stücke, die dort später dazukommen, beim Abgleich automatisch hinten angehängt. „Ganzen Ordner hinzufügen“ verknüpft von selbst."
+                 : "Neue Stücke in diesem Ordner (auch in Unterordnern) werden beim Abgleich hinten an die Playliste gehängt. Entfernte Titel kommen nicht von selbst wieder. Zum Lösen nach links wischen.")
         }
     }
 }

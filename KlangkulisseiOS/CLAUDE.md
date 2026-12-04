@@ -22,7 +22,7 @@
   zwischen Geräten läuft stattdessen über den **gemeinsamen Ordner** (1.0.2).
 - **Versionierung:** Patch + Build je +1 bei jeder neuen Fassung
   (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
-  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.2 (3).
+  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.3 (4).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist` (dort auch
   `UIBackgroundModes = audio`). **Keine Entitlements** (kein iCloud-Container):
@@ -83,6 +83,29 @@
   gelöscht.** Auswahl im Ordner über `FolderBrowserView` (eigener
   Dateibrowser, damit die Pfade sicher im Ordner liegen); Dateien von
   außerhalb bleiben „nur auf diesem Gerät“ (Hinweis im Toast).
+- **Ordner einlesen** (1.0.3, nach Meldung des Nutzers): Auf dem zweiten
+  Gerät fehlten alle 69 Titel, weil sie auf dem ersten ohne `sourcePath`
+  geladen worden waren (vor dem Verbinden oder über den Dokumentenwähler,
+  dessen Pfad nicht zum Lesezeichen passte) — ohne Pfad kann kein anderes
+  Gerät die Datei holen. Abhilfe in zwei Teilen: `relativePath(of:)` macht
+  sich bei abweichendem Pfad am **Ordnernamen** fest und prüft, ob die
+  Datei dort liegt; und `FolderSync.linkWithFolder()` (vor jedem
+  `refreshLocalCopies`) liest den Ordner rekursiv ein
+  (`MediaImporter.audioPaths`) und gibt Titeln/Feldern ohne Pfad den ersten
+  Treffer gleichen **Dateinamens** (Groß/klein egal). Danach `saveNow`, damit
+  die anderen Geräte den Pfad bekommen.
+  **Verknüpfte Ordner:** `Playlist.linkedFolders` (gesetzt von „Ganzen
+  Ordner hinzufügen“ bzw. jedem Ordner aus dem Dokumentenwähler, der im
+  gemeinsamen Ordner liegt; „“ = der Ordner selbst). Neue Audiodateien darin
+  (Unterordner eingeschlossen) hängt der Abgleich **hinten** an, sortiert wie
+  die Dateien-App — nur wenn kein Titel sie schon hat, sie nicht in
+  `excludedPaths` stehen (beim Löschen eines Titels eingetragen, damit er
+  nicht wiederkommt) und kein Geräuschfeld sie benutzt. Polling (30 s)
+  liest den Ordner nicht ein, nur Start, Vordergrund, „Jetzt abgleichen“
+  und übernommene Stände. Hängen zwei Geräte gleichzeitig an, gewinnt der
+  jüngere Stand als Ganzes — keine Doppelten. Im Playlisten-Editor
+  „Ordner verfolgen“: verknüpfte Ordner (wischen = lösen), Vorschlag
+  „Mit … verknüpfen“ (`commonSourceFolder`), entfernte wieder aufnehmen.
 - **Zufall je Playliste** (1.0.2, Wunsch des Nutzers): `Playlist.shuffle`;
   `PlaybackSettings.shuffle` (bis 1.0.1 global) bleibt nur zum Dekodieren
   stehen und wird nicht mehr gelesen. Reihenfolge schnell festlegen:

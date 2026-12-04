@@ -91,6 +91,22 @@ enum MediaImporter {
         Defaults.audioExtensions.contains(url.pathExtension.lowercased())
     }
 
+    static func isDirectoryURL(_ url: URL) -> Bool { isDirectory(url) }
+
+    /// Alle Audiodateien unter einem Ordner als Pfade relativ zu ihm
+    /// („Akt 1/03 Spannung.mp3“), Unterordner eingeschlossen, sortiert wie
+    /// die Dateien-App. iCloud-Platzhalter zählen mit.
+    static func audioPaths(under root: URL, prefix: String = "", depth: Int = 0) -> [String] {
+        guard depth < 8 else { return [] }
+        let listing = listDirectory(root)
+        var paths = listing.files.map { prefix + $0 }
+        for folder in listing.folders {
+            paths += audioPaths(under: root.appendingPathComponent(folder, isDirectory: true),
+                                prefix: prefix + folder + "/", depth: depth + 1)
+        }
+        return paths
+    }
+
     private static func isDirectory(_ url: URL) -> Bool {
         var isDir: ObjCBool = false
         if FileManager.default.fileExists(atPath: url.path, isDirectory: &isDir) {

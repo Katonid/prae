@@ -66,6 +66,13 @@ struct Playlist: Codable, Identifiable, Equatable {
     var tracks: [Track] = []
     /// Zufällige Wiedergabe – je Playliste (1.0.2). Aus = die festgelegte Reihenfolge.
     var shuffle: Bool = false
+    /// Ordner im gemeinsamen Ordner, aus denen die Playliste befüllt wurde
+    /// („“ = der gemeinsame Ordner selbst). Neue Dateien darin werden beim
+    /// Abgleich automatisch hinten angehängt (1.0.3).
+    var linkedFolders: [String] = []
+    /// Aus der Playliste entfernte Titel verknüpfter Ordner – die sollen beim
+    /// nächsten Abgleich nicht wiederkommen.
+    var excludedPaths: [String] = []
 
     init(id: UUID = UUID(), name: String, colorHex: String, icon: String? = nil, tracks: [Track] = []) {
         self.id = id
@@ -83,6 +90,8 @@ struct Playlist: Codable, Identifiable, Equatable {
         icon = try c.decodeIfPresent(String.self, forKey: .icon)
         tracks = try c.decodeIfPresent([Track].self, forKey: .tracks) ?? []
         shuffle = try c.decodeIfPresent(Bool.self, forKey: .shuffle) ?? false
+        linkedFolders = try c.decodeIfPresent([String].self, forKey: .linkedFolders) ?? []
+        excludedPaths = try c.decodeIfPresent([String].self, forKey: .excludedPaths) ?? []
     }
 
     var displayIcon: String {
@@ -92,6 +101,26 @@ struct Playlist: Codable, Identifiable, Equatable {
 
     var totalDuration: TimeInterval {
         tracks.reduce(0) { $0 + $1.duration }
+    }
+
+    /// Liegt dieser Pfad (im gemeinsamen Ordner) in einem verknüpften Ordner?
+    func isLinked(_ path: String) -> Bool {
+        linkedFolders.contains { $0.isEmpty || path.hasPrefix($0 + "/") }
+    }
+
+    /// Der Ordner, aus dem die Titel stammen (für den Vorschlag „verknüpfen“):
+    /// der tiefste gemeinsame Ordner aller Titel mit Pfad im gemeinsamen Ordner.
+    var commonSourceFolder: String? {
+        let folders = tracks.compactMap(\.sourcePath).map { path -> [String] in
+            Array(path.split(separator: "/").dropLast().map(String.init))
+        }
+        guard var common = folders.first else { return nil }
+        for parts in folders.dropFirst() {
+            var n = 0
+            while n < min(common.count, parts.count), common[n] == parts[n] { n += 1 }
+            common = Array(common.prefix(n))
+        }
+        return common.joined(separator: "/")
     }
 }
 
