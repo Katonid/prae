@@ -139,10 +139,11 @@ final class LibraryStore: ObservableObject {
         removed.forEach(deleteFiles(of:))
         updatePlaylist(playlistID) { list in
             list.tracks.remove(atOffsets: offsets)
-            // Bewusst entfernte Titel eines verknüpften Ordners kommen beim
-            // nächsten Abgleich nicht von selbst wieder.
+            // Bewusst entfernte Titel kommen beim Abgleich nie von selbst
+            // wieder – auch nicht, wenn die Playliste erst später mit dem
+            // Ordner verknüpft wird (1.0.6: früher nur bei schon verknüpften).
             for track in removed {
-                guard let path = track.sourcePath, list.isLinked(path),
+                guard let path = track.sourcePath,
                       !list.excludedPaths.contains(path) else { continue }
                 list.excludedPaths.append(path)
             }
@@ -161,9 +162,9 @@ final class LibraryStore: ObservableObject {
 
     func unlinkFolder(_ path: String, from playlistID: UUID) {
         updatePlaylist(playlistID) { list in
+            // Die Liste entfernter Titel bleibt – wird wieder verknüpft,
+            // kommen sie trotzdem nicht zurück.
             list.linkedFolders.removeAll { $0 == path }
-            let current = list
-            list.excludedPaths.removeAll { !current.isLinked($0) }
         }
     }
 

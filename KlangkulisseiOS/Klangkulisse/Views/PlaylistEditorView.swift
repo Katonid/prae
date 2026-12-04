@@ -178,19 +178,22 @@ struct PlaylistEditorForm: View {
             if let suggestion = playlist.commonSourceFolder,
                !playlist.linkedFolders.contains(suggestion) {
                 Button {
-                    store.linkFolder(suggestion, to: playlistID)
-                    Task { await folder.syncNow(refreshFiles: true, manual: true) }
+                    Task { await folder.linkExistingFolder(suggestion, to: playlistID) }
                 } label: {
                     Label("Mit \(folderTitle(suggestion)) verknüpfen", systemImage: "link.badge.plus")
                 }
             }
 
-            if !playlist.excludedPaths.isEmpty {
+            let leftOut = playlist.excludedPaths.filter { playlist.isLinked($0) }
+            if !leftOut.isEmpty {
                 Button {
-                    store.updatePlaylist(playlistID) { $0.excludedPaths.removeAll() }
+                    store.updatePlaylist(playlistID) { list in
+                        let current = list
+                        list.excludedPaths.removeAll { current.isLinked($0) }
+                    }
                     Task { await folder.syncNow(refreshFiles: true, manual: true) }
                 } label: {
-                    Label("\(playlist.excludedPaths.count) entfernte Titel wieder aufnehmen",
+                    Label("\(leftOut.count) weggelassene Titel aus dem Ordner aufnehmen",
                           systemImage: "arrow.uturn.backward")
                 }
             }
