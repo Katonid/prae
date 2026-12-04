@@ -22,7 +22,7 @@
   zwischen Geräten läuft stattdessen über den **gemeinsamen Ordner** (1.0.2).
 - **Versionierung:** Patch + Build je +1 bei jeder neuen Fassung
   (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
-  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.3 (4).
+  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.4 (5).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist` (dort auch
   `UIBackgroundModes = audio`). **Keine Entitlements** (kein iCloud-Container):
@@ -104,8 +104,17 @@
   liest den Ordner nicht ein, nur Start, Vordergrund, „Jetzt abgleichen“
   und übernommene Stände. Hängen zwei Geräte gleichzeitig an, gewinnt der
   jüngere Stand als Ganzes — keine Doppelten. Im Playlisten-Editor
-  „Ordner verfolgen“: verknüpfte Ordner (wischen = lösen), Vorschlag
-  „Mit … verknüpfen“ (`commonSourceFolder`), entfernte wieder aufnehmen.
+  Abschnitt „Gemeinsamer Ordner“: verknüpfte Ordner (wischen = lösen),
+  Vorschlag „Mit … verknüpfen“ (`commonSourceFolder`), entfernte wieder
+  aufnehmen.
+- **Alle Titel einer Playliste laden** (1.0.4, Wunsch des Nutzers):
+  `FolderSync.loadPlaylist(_:)` = `refreshLocalCopies(onlyPlaylist:)`
+  (ohne Geräuschfelder, setzt `missingCount` nicht) unter dem
+  `syncing`-Riegel, Meldung „n Titel geladen / m nicht gefunden“. Kopiert
+  wird seitdem überall **vier Dateien gleichzeitig** (`withTaskGroup`,
+  `perform` ist `nonisolated static`). Knöpfe: gelber Streifen „n Titel
+  fehlen · Alle laden“ über der Titelfolge (nur wenn etwas fehlt) und
+  „Alle Titel aufs Gerät laden“ im Playlisten-Editor.
 - **Zufall je Playliste** (1.0.2, Wunsch des Nutzers): `Playlist.shuffle`;
   `PlaybackSettings.shuffle` (bis 1.0.1 global) bleibt nur zum Dekodieren
   stehen und wird nicht mehr gelesen. Reihenfolge schnell festlegen:

@@ -268,19 +268,50 @@ final class FolderSync: ObservableObject {
 
     // MARK: - Kopien für den Abend
 
+    struct CopyJob: Sendable {
+        var source: URL
+        var target: URL
+        var artworkTarget: URL?
+    }
+
     /// Hinweis auf neu angehängte Titel für die Meldung nach „Jetzt abgleichen“.
     private var addedNote: String?
 
-    /// Holt fehlende oder geänderte Dateien aus dem Ordner auf das Gerät.
-    func refreshLocalCopies() async {
-        guard let store, let rootURL else { return }
+    /// Lädt alle Titel einer Playliste auf einmal aufs Gerät (1.0.4, Knopf
+    /// „Alle laden“). Fehlende oder im Ordner neuere Dateien werden geholt,
+    /// mehrere gleichzeitig.
+    func loadPlaylist(_ playlistID: UUID) async {
+        guard let store, isConnected else {
+            store?.showStatus("Erst in den Einstellungen den gemeinsamen Ordner verbinden.")
+            return
+        }
+        guard !syncing else {
+            store.showStatus("Der Abgleich läuft gerade – bitte kurz warten.")
+            return
+        }
+        syncing = true
+        defer { syncing = false }
+        let result = await refreshLocalCopies(onlyPlaylist: playlistID)
+        guard let playlist = store.playlist(playlistID) else { return }
+        let stillMissing = playlist.tracks.filter { !store.isAvailable($0) }.count
+        if stillMissing == 0 {
+            store.showStatus(result.copied == 0
+                             ? "Alle \(playlist.tracks.count) Titel sind schon auf dem Gerät."
+                             : "\(result.copied) Titel geladen – „\(playlist.name)“ ist komplett auf dem Gerät.")
+        } else {
+            store.showStatus("\(result.copied) Titel geladen, \(stillMissing) nicht im gemeinsamen Ordner gefunden.")
+        }
+        Haptics.success()
+    }
+
+    /// Holt fehlende oder geänderte Dateien aus dem Ordner auf das Gerät –
+    /// alles oder nur die Titel einer Playliste.
+    @discardableResult
+    func refreshLocalCopies(onlyPlaylist: UUID? = nil) async -> (copied: Int, missing: Int) {
+        guard let store, let rootURL else { return (0, 0) }
         await linkWithFolder()
 
-        struct Job: Sendable {
-            var source: URL
-            var target: URL
-            var artworkTarget: URL?
-        }
+        typealias Job = CopyJob
         var jobs: [Job] = []
         var missing = 0
         let fm = FileManager.default
@@ -307,7 +338,7 @@ final class FolderSync: ObservableObject {
             }
         }
 
-        for playlist in store.playlists {
+        for playlist in store.playlists where onlyPlaylist == nil || playlist.id == onlyPlaylist {
             for track in playlist.tracks {
                 guard let sourcePath = track.sourcePath else { continue }
                 plan(sourcePath: sourcePath,
@@ -315,7 +346,7 @@ final class FolderSync: ObservableObject {
                      artworkTarget: track.artworkPath.map { LibraryStore.artworkDirURL.appendingPathComponent($0) })
             }
         }
-        for board in store.boards {
+        for board in store.boards where onlyPlaylist == nil {
             for pad in board.pads {
                 guard let sourcePath = pad.soundSourcePath, let target = store.soundFileURL(pad) else { continue }
                 plan(sourcePath: sourcePath, target: target, artworkTarget: nil)
@@ -323,35 +354,51 @@ final class FolderSync: ObservableObject {
         }
 
         if !jobs.isEmpty {
-            store.progress = BusyProgress(title: "Dateien für den Abend werden geladen …", done: 0, total: jobs.count)
+            let title = "Dateien für den Abend werden geladen …"
+            store.progress = BusyProgress(title: title, done: 0, total: jobs.count)
             var done = 0
-            for job in jobs {
-                await Task.detached(priority: .utility) {
-                    if job.source != job.target {
-                        try? MediaImporter.copyCoordinated(from: job.source, to: job.target)
-                        // Kopie bekommt das Datum der Quelle – sonst gälte sie
-                        // beim nächsten Vergleich fälschlich als veraltet oder neu.
-                        if let date = MediaImporter.modificationDate(job.source) {
-                            try? FileManager.default.setAttributes([.modificationDate: date],
-                                                                   ofItemAtPath: job.target.path)
-                        }
+            // Bis zu vier Dateien gleichzeitig – iCloud lädt dann parallel.
+            await withTaskGroup(of: Void.self) { group in
+                var next = 0
+                while next < min(4, jobs.count) {
+                    let job = jobs[next]
+                    next += 1
+                    group.addTask(priority: .utility) { await Self.perform(job) }
+                }
+                while await group.next() != nil {
+                    done += 1
+                    store.progress = BusyProgress(title: title, done: done, total: jobs.count)
+                    if next < jobs.count {
+                        let job = jobs[next]
+                        next += 1
+                        group.addTask(priority: .utility) { await Self.perform(job) }
                     }
-                    if let artworkTarget = job.artworkTarget,
-                       !FileManager.default.fileExists(atPath: artworkTarget.path)
-                        || job.source != job.target {
-                        await MediaImporter.writeArtwork(of: job.target, to: artworkTarget)
-                    }
-                }.value
-                done += 1
-                store.progress = BusyProgress(title: "Dateien für den Abend werden geladen …",
-                                              done: done, total: jobs.count)
+                }
             }
             store.progress = nil
             store.clearArtworkCache()
         }
-        missingCount = missing
+        if onlyPlaylist == nil { missingCount = missing }
         store.removeUnusedLocalFiles()
         store.objectWillChange.send()
+        return (jobs.filter { $0.source != $0.target }.count, missing)
+    }
+
+    private nonisolated static func perform(_ job: CopyJob) async {
+        if job.source != job.target {
+            try? MediaImporter.copyCoordinated(from: job.source, to: job.target)
+            // Kopie bekommt das Datum der Quelle – sonst gälte sie
+            // beim nächsten Vergleich fälschlich als veraltet oder neu.
+            if let date = MediaImporter.modificationDate(job.source) {
+                try? FileManager.default.setAttributes([.modificationDate: date],
+                                                       ofItemAtPath: job.target.path)
+            }
+        }
+        if let artworkTarget = job.artworkTarget,
+           !FileManager.default.fileExists(atPath: artworkTarget.path)
+            || job.source != job.target {
+            await MediaImporter.writeArtwork(of: job.target, to: artworkTarget)
+        }
     }
 
     // MARK: - Ordner einlesen (1.0.3)

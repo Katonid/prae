@@ -46,6 +46,8 @@ Hintergrundmusik und Geräusche für einen Krimi-Dinner-Abend – für iPhone un
   Ordner hinzufügen“ entstand (oder unter „Playliste bearbeiten → Ordner
   verfolgen“ verknüpft ist), bekommt beim Abgleich alle neuen Dateien aus
   diesem Ordner hinten angehängt
+- Fehlen Titel auf dem Gerät, holt **„Alle laden“** über der Titelfolge
+  (oder im Playlisten-Editor) die ganze Playliste auf einmal
 
 ## Projekt öffnen und bauen
 
