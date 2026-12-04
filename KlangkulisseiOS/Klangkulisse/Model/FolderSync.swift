@@ -170,100 +170,165 @@ final class FolderSync: ObservableObject {
         rootURL?.appendingPathComponent(Self.stateFileName)
     }
 
-    /// Nach einer eigenen Änderung den Stand bald in den Ordner schreiben.
+    /// Nach einer eigenen Änderung bald abgleichen (zusammenführen und schreiben).
     func pushSoon() {
         guard isConnected else { return }
         pushTask?.cancel()
         pushTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1.5))
             guard !Task.isCancelled, let self else { return }
-            await self.pushNow()
+            await self.syncNow(refreshFiles: false)
         }
     }
 
-    private func pushNow() async {
-        guard let store, let url = stateFileURL else { return }
-        let encoder = JSONEncoder()
-        encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
-        guard let data = try? encoder.encode(store.snapshot) else { return }
-        let ok = await Task.detached(priority: .utility) {
-            MediaImporter.writeCoordinated(data, to: url)
-        }.value
-        if ok { lastSync = Date() }
-    }
+    /// Während eines Abgleichs kam ein weiterer Wunsch dazu – danach nochmal.
+    private var syncAgain = false
 
-    private func readRemote() async -> AppData? {
-        guard let url = stateFileURL else { return nil }
-        let data = await Task.detached(priority: .utility) {
-            MediaImporter.readCoordinated(url)
-        }.value
-        guard let data else { return nil }
-        return try? JSONDecoder().decode(AppData.self, from: data)
-    }
-
-    /// Erster Abgleich nach dem Verbinden: Stand im Ordner hat Vorrang,
-    /// nur hier vorhandene Playlisten/Boards mit Inhalt kommen hinzu.
+    /// Erster Abgleich nach dem Verbinden: zusammenführen; leere Vorgaben
+    /// dieses Geräts (Playliste ohne Titel, Board ohne Geräusch) kommen nicht
+    /// dazu, wenn im Ordner schon ein Stand liegt.
     private func firstSync() async {
-        guard let store else { return }
+        guard let store, let url = stateFileURL else { return }
         syncing = true
         defer { syncing = false }
-        if var remote = await readRemote() {
-            let remotePlaylistIDs = Set(remote.playlists.map(\.id))
-            let localOnly = store.playlists.filter { !$0.tracks.isEmpty && !remotePlaylistIDs.contains($0.id) }
-            let remoteBoardIDs = Set(remote.boards.map(\.id))
-            let localBoards = store.boards.filter { board in
-                !remoteBoardIDs.contains(board.id) && board.pads.contains { !$0.isEmpty }
-            }
-            let merged = !localOnly.isEmpty || !localBoards.isEmpty
-            remote.playlists.append(contentsOf: localOnly)
-            remote.boards.append(contentsOf: localBoards)
-            store.adopt(remote: remote)
-            if merged {
-                // Den zusammengeführten Stand gleich für die anderen Geräte ablegen.
-                store.saveNow(markUserChange: true)
-            }
-            store.showStatus("Mit „\(folderName ?? "Ordner")“ verbunden – Stand übernommen.")
+        store.flushPendingSave()
+        let local = store.snapshot
+        let result = await Task.detached(priority: .userInitiated) {
+            Self.mergeFile(at: url, with: local, dropEmptyLocal: true)
+        }.value
+        if let result {
+            store.adopt(remote: result.merged)
+            store.showStatus(result.hadRemote
+                             ? "Mit „\(folderName ?? "Ordner")“ verbunden – Stand übernommen."
+                             : "Mit „\(folderName ?? "Ordner")“ verbunden.")
         } else {
-            await pushNow()
-            store.showStatus("Mit „\(folderName ?? "Ordner")“ verbunden.")
+            store.showStatus("Der Ordner ließ sich gerade nicht lesen – es wird gleich erneut versucht.")
         }
         lastSync = Date()
         await refreshLocalCopies()
     }
 
-    /// Vergleicht den eigenen Stand mit dem im Ordner. Der jüngere gewinnt.
+    /// Führt den eigenen Stand mit dem im Ordner zusammen (1.0.7): je
+    /// Playliste, Board, Feld und für die Einstellungen gewinnt die jüngere
+    /// Fassung (`StateMerge`). Nichts wird mehr im Ganzen überschrieben.
     func syncNow(refreshFiles: Bool, manual: Bool = false) async {
-        guard let store, isConnected, !syncing else { return }
+        guard let store, isConnected, let url = stateFileURL else { return }
+        guard !syncing else {
+            syncAgain = true
+            return
+        }
         syncing = true
         defer { syncing = false }
 
-        let remote = await readRemote()
         var adopted = false
-        if let remote {
-            let remoteDate = remote.savedAt ?? .distantPast
-            let localDate = store.savedAt ?? .distantPast
-            if remoteDate > localDate {
-                store.adopt(remote: remote)
-                adopted = true
-                if manual { store.showStatus("Neuerer Stand aus dem Ordner übernommen.") }
-            } else if localDate > remoteDate {
-                await pushNow()
+        var rounds = 0
+        repeat {
+            syncAgain = false
+            rounds += 1
+            store.flushPendingSave()
+            let local = store.snapshot
+            guard let result = await Task.detached(priority: .utility, operation: {
+                Self.mergeFile(at: url, with: local, dropEmptyLocal: false)
+            }).value else { break }
+            if !Self.sameContent(result.merged, local) {
+                if Self.sameContent(store.snapshot, local) {
+                    store.adopt(remote: result.merged)
+                    adopted = true
+                } else {
+                    // Während des Abgleichs wurde hier etwas geändert –
+                    // nicht überschreiben, sondern gleich nochmal zusammenführen.
+                    syncAgain = true
+                }
             }
-        } else {
-            await pushNow()
-        }
-        lastSync = Date()
+            lastSync = Date()
+        } while syncAgain && rounds < 3
+
         if refreshFiles || adopted {
             await refreshLocalCopies()
         }
         if manual {
             var message = missingCount > 0
                 ? "Abgeglichen – \(missingCount) Datei(en) im Ordner nicht gefunden."
-                : "Abgeglichen – alles auf diesem Gerät."
+                : (adopted ? "Abgeglichen – Änderungen der anderen Geräte übernommen."
+                           : "Abgeglichen – alles auf diesem Gerät.")
             if let addedNote { message = addedNote + " " + message }
-            if !adopted || addedNote != nil { store.showStatus(message) }
+            store.showStatus(message)
         }
         addedNote = nil
+        if syncAgain {
+            syncAgain = false
+            pushSoon()
+        }
+    }
+
+    /// Gleicher Inhalt – die Auswahl (Playliste, Board) zählt nicht.
+    nonisolated static func sameContent(_ a: AppData, _ b: AppData) -> Bool {
+        var a = a, b = b
+        a.selectedPlaylistID = nil; a.activeBoardID = nil
+        b.selectedPlaylistID = nil; b.activeBoardID = nil
+        return a == b
+    }
+
+    /// Liest `Klangkulisse.json` samt iCloud-Konfliktfassungen, führt alles mit
+    /// `local` zusammen und schreibt das Ergebnis zurück, wenn es sich vom
+    /// Inhalt der Datei unterscheidet – in **einem** koordinierten Zugriff,
+    /// damit kein anderes Gerät dazwischenschreibt. nil = nicht lesbar.
+    nonisolated static func mergeFile(at url: URL, with local: AppData,
+                                      dropEmptyLocal: Bool) -> (merged: AppData, hadRemote: Bool)? {
+        waitUntilDownloaded(url)
+        var result: (merged: AppData, hadRemote: Bool)?
+        var coordError: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: url, options: .forMerging, error: &coordError) { fileURL in
+            let decoder = JSONDecoder()
+            var remote: AppData?
+            if let data = try? Data(contentsOf: fileURL) {
+                remote = try? decoder.decode(AppData.self, from: data)
+                // Datei da, aber nicht lesbar (halb geschrieben?) – nicht
+                // überschreiben, beim nächsten Mal erneut versuchen.
+                if remote == nil { return }
+            }
+            let conflicts = NSFileVersion.unresolvedConflictVersionsOfItem(at: fileURL) ?? []
+
+            var merged = local
+            if dropEmptyLocal && remote != nil {
+                merged.playlists = merged.playlists.filter { !$0.tracks.isEmpty }
+                merged.boards = merged.boards.filter { $0.pads.contains { !$0.isEmpty } }
+            }
+            if let remote { merged = StateMerge.merge(local: merged, remote: remote) }
+            for version in conflicts {
+                if let data = try? Data(contentsOf: version.url),
+                   let other = try? decoder.decode(AppData.self, from: data) {
+                    merged = StateMerge.merge(local: merged, remote: other)
+                }
+            }
+            merged = StateMerge.materialized(merged)
+
+            if remote == nil || !conflicts.isEmpty || !sameContent(merged, remote!) {
+                let encoder = JSONEncoder()
+                encoder.outputFormatting = [.sortedKeys, .prettyPrinted]
+                if let data = try? encoder.encode(merged) {
+                    try? data.write(to: fileURL, options: .atomic)
+                }
+            }
+            for version in conflicts { version.isResolved = true }
+            if !conflicts.isEmpty { try? NSFileVersion.removeOtherVersionsOfItem(at: fileURL) }
+            result = (merged, remote != nil)
+        }
+        return result
+    }
+
+    /// Wartet kurz (bis 5 s), bis iCloud die neueste Fassung der Datei
+    /// heruntergeladen hat – sonst läse man einen veralteten Stand.
+    private nonisolated static func waitUntilDownloaded(_ url: URL) {
+        try? FileManager.default.startDownloadingUbiquitousItem(at: url)
+        for _ in 0..<20 {
+            var fresh = url
+            fresh.removeAllCachedResourceValues()
+            guard let values = try? fresh.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]),
+                  let status = values.ubiquitousItemDownloadingStatus else { return }
+            if status == .current { return }
+            Thread.sleep(forTimeInterval: 0.25)
+        }
     }
 
     // MARK: - Kopien für den Abend
