@@ -16,6 +16,7 @@ struct SettingsView: View {
             List {
                 folderSection
                 crossfadeSection
+                levelSection
                 playlistSection
                 boardSection
                 infoSection
@@ -133,6 +134,53 @@ struct SettingsView: View {
         } footer: {
             Text("Startet ein Geräusch, blendet die Musik aus. Ist das Geräusch zu Ende oder gestoppt, kommt die Musik an derselben Stelle zurück. Ob ein Feld die Musik unterbricht, lässt sich je Feld einstellen.")
         }
+    }
+
+    // MARK: - Gleiche Lautstärke (1.0.5)
+
+    private var levelSection: some View {
+        let summary = store.levelSummary
+        return Section {
+            Toggle(isOn: $store.settings.levelMatching) {
+                Label("Lautstärke angleichen", systemImage: "speaker.wave.2.circle")
+            }
+            if store.settings.levelMatching {
+                Picker("Zielpegel", selection: $store.settings.levelTarget) {
+                    Text("Leise (−23 LUFS)").tag(-23.0)
+                    Text("Mittel (−20 LUFS)").tag(-20.0)
+                    Text("Laut (−16 LUFS)").tag(-16.0)
+                }
+                HStack {
+                    if store.measuringLevels {
+                        ProgressView().padding(.trailing, 4)
+                    }
+                    Text(summary.total == 0
+                         ? "Noch keine Dateien."
+                         : "\(summary.measured) von \(summary.total) Dateien gemessen")
+                        .foregroundStyle(.secondary)
+                }
+                .font(.subheadline)
+                if summary.tooQuiet > 0 {
+                    Text(summary.tooQuiet == 1
+                         ? "1 Datei ist leiser als der Zielpegel und läuft mit voller Lautstärke. Ein leiserer Zielpegel gleicht sie mit an."
+                         : "\(summary.tooQuiet) Dateien sind leiser als der Zielpegel und laufen mit voller Lautstärke. Ein leiserer Zielpegel gleicht sie mit an.")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                }
+                Button {
+                    store.remeasureLevels()
+                } label: {
+                    Label("Alle Dateien neu messen", systemImage: "arrow.clockwise")
+                }
+                .disabled(store.measuringLevels)
+            }
+        } header: {
+            Text("Gleiche Lautstärke")
+        } footer: {
+            Text("Die App misst die Lautheit jedes Titels und jedes Geräuschs (wie Radio und Streamingdienste) und spielt lautere Dateien entsprechend leiser – so springt die Lautstärke weder zwischen den Stücken noch beim Geräusch. Gemessen wird einmal im Hintergrund; die Werte gelten auf allen Geräten. Die Lautstärke-Regler der Felder wirken zusätzlich. Insgesamt wird es dadurch etwas leiser – einfach am HomePod lauter stellen.")
+        }
+        .onChange(of: store.settings.levelMatching) { engine.applyLevels() }
+        .onChange(of: store.settings.levelTarget) { engine.applyLevels() }
     }
 
     private func sliderRow(_ title: String, value: Binding<Double>, range: ClosedRange<Double>,

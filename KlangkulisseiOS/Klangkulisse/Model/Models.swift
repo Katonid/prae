@@ -20,6 +20,10 @@ struct Track: Codable, Identifiable, Equatable {
     /// dann nur der Name der Kopie auf dem Gerät (auf allen Geräten gleich).
     /// nil = Titel liegt nur auf diesem Gerät.
     var sourcePath: String? = nil
+    /// Gemessene Lautheit der Datei in LUFS (1.0.5) – nil = noch nicht
+    /// gemessen, `LoudnessMeter.unmeasurable` = ließ sich nicht messen.
+    /// Wird mit abgeglichen, also nur auf einem Gerät gemessen.
+    var loudness: Double? = nil
 
     init(id: UUID = UUID(), fileName: String, relativePath: String,
          title: String, artist: String, album: String,
@@ -46,6 +50,7 @@ struct Track: Codable, Identifiable, Equatable {
         duration = try c.decodeIfPresent(TimeInterval.self, forKey: .duration) ?? 0
         artworkPath = try c.decodeIfPresent(String.self, forKey: .artworkPath)
         sourcePath = try c.decodeIfPresent(String.self, forKey: .sourcePath)
+        loudness = try c.decodeIfPresent(Double.self, forKey: .loudness)
     }
 
     /// Titel aus den Metadaten, sonst der Dateiname ohne Endung.
@@ -184,6 +189,8 @@ struct SoundPad: Codable, Identifiable, Equatable {
     var soundPath: String? = nil
     /// Pfad der Geräuschdatei im gemeinsamen Ordner (nil = nur auf diesem Gerät).
     var soundSourcePath: String? = nil
+    /// Gemessene Lautheit des Geräuschs in LUFS (1.0.5), wie `Track.loudness`.
+    var soundLoudness: Double? = nil
     /// Lautstärke 0…1.
     var volume: Double = 1.0
     /// Ausblenddauer in Sekunden beim Stoppen (0 = sofort).
@@ -215,6 +222,7 @@ struct SoundPad: Codable, Identifiable, Equatable {
         soundFileName = try c.decodeIfPresent(String.self, forKey: .soundFileName)
         soundPath = try c.decodeIfPresent(String.self, forKey: .soundPath)
         soundSourcePath = try c.decodeIfPresent(String.self, forKey: .soundSourcePath)
+        soundLoudness = try c.decodeIfPresent(Double.self, forKey: .soundLoudness)
         volume = try c.decodeIfPresent(Double.self, forKey: .volume) ?? 1
         fadeOutSeconds = try c.decodeIfPresent(Double.self, forKey: .fadeOutSeconds) ?? 0.5
         loops = try c.decodeIfPresent(Bool.self, forKey: .loops) ?? false
@@ -306,6 +314,11 @@ struct PlaybackSettings: Codable, Equatable {
     var shuffle: Bool = false
     /// Weiches Überblenden beim Stoppen der Musik (Sekunden).
     var stopFade: Double = 1.5
+    /// Alle Titel und Geräusche auf gleiche Lautheit bringen (1.0.5).
+    var levelMatching: Bool = true
+    /// Zielpegel in LUFS. Lautere Dateien werden leiser gespielt; leisere
+    /// laufen mit voller Lautstärke (lauter als das Original geht nicht).
+    var levelTarget: Double = -20
 
     init() {}
 
@@ -320,6 +333,15 @@ struct PlaybackSettings: Codable, Equatable {
         repeatPlaylist = try c.decodeIfPresent(Bool.self, forKey: .repeatPlaylist) ?? d.repeatPlaylist
         shuffle = try c.decodeIfPresent(Bool.self, forKey: .shuffle) ?? d.shuffle
         stopFade = try c.decodeIfPresent(Double.self, forKey: .stopFade) ?? d.stopFade
+        levelMatching = try c.decodeIfPresent(Bool.self, forKey: .levelMatching) ?? d.levelMatching
+        levelTarget = try c.decodeIfPresent(Double.self, forKey: .levelTarget) ?? d.levelTarget
+    }
+
+    /// Lautstärkefaktor (0…1) für eine Datei mit dieser Lautheit.
+    func levelGain(for loudness: Double?) -> Double {
+        guard levelMatching, let loudness, loudness > LoudnessMeter.unmeasurable + 1 else { return 1 }
+        let gain = pow(10, (levelTarget - loudness) / 20)
+        return min(1, max(0.02, gain))
     }
 
 }

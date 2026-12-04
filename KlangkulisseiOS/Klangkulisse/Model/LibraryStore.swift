@@ -45,6 +45,14 @@ final class LibraryStore: ObservableObject {
     var sourcePathResolver: ((URL) -> String?)?
     /// Ist gerade ein gemeinsamer Ordner verbunden?
     var folderConnected: (() -> Bool)?
+    /// Nach neuen Lautheitswerten (Player-Lautstärke nachziehen).
+    var onLevelsChanged: (() -> Void)?
+
+    /// Läuft gerade die Lautheitsmessung?
+    @Published private(set) var measuringLevels = false
+    private var levelTask: Task<Void, Never>?
+    /// Dateien, deren Messung in dieser Sitzung schon versucht wurde.
+    private var levelTried = Set<String>()
 
     private var saveTask: Task<Void, Never>?
     private var statusTask: Task<Void, Never>?
@@ -272,6 +280,7 @@ final class LibraryStore: ObservableObject {
                 showStatus(added == 1 ? "1 Titel geladen." : "\(added) Titel geladen.")
             }
             Haptics.success()
+            measureLevelsIfNeeded()
         }
     }
 
@@ -381,13 +390,123 @@ final class LibraryStore: ObservableObject {
                 pad.soundFileName = result.fileName
                 pad.soundPath = result.relativePath
                 pad.soundSourcePath = sourcePath
+                pad.soundLoudness = nil
                 if pad.label.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                     pad.label = (result.fileName as NSString).deletingPathExtension
                 }
             }
             completion()
             Haptics.success()
+            measureLevelsIfNeeded()
         }
+    }
+
+    // MARK: - Lautstärke angleichen (1.0.5)
+
+    /// Lautstärkefaktor eines Titels bzw. Geräuschs (1 = unverändert).
+    func levelGain(for track: Track?) -> Double {
+        settings.levelGain(for: track?.loudness)
+    }
+
+    func levelGain(for pad: SoundPad?) -> Double {
+        settings.levelGain(for: pad?.soundLoudness)
+    }
+
+    /// Alles, was auf dem Gerät liegt und noch keinen Messwert hat, messen –
+    /// eins nach dem anderen im Hintergrund. Die Werte wandern mit dem Stand
+    /// in den gemeinsamen Ordner, die anderen Geräte messen also nicht nochmal.
+    func measureLevelsIfNeeded() {
+        guard levelTask == nil else { return }
+        levelTask = Task { [weak self] in
+            await self?.measureLevels()
+            self?.levelTask = nil
+            self?.measuringLevels = false
+        }
+    }
+
+    /// Alle Messwerte verwerfen und neu messen.
+    func remeasureLevels() {
+        for p in playlists.indices {
+            for t in playlists[p].tracks.indices { playlists[p].tracks[t].loudness = nil }
+        }
+        for b in boards.indices {
+            for i in boards[b].pads.indices { boards[b].pads[i].soundLoudness = nil }
+        }
+        levelTried.removeAll()
+        scheduleSave()
+        onLevelsChanged?()
+        measureLevelsIfNeeded()
+    }
+
+    /// Wie viele Dateien gemessen sind bzw. leiser als der Zielpegel liegen.
+    var levelSummary: (measured: Int, total: Int, tooQuiet: Int) {
+        let values = playlists.flatMap { $0.tracks.map(\.loudness) }
+            + boards.flatMap { $0.pads.filter { $0.soundPath != nil }.map(\.soundLoudness) }
+        let measured = values.compactMap { $0 }.filter { $0 > LoudnessMeter.unmeasurable + 1 }
+        let quiet = measured.filter { $0 < settings.levelTarget - 1 }.count
+        return (values.filter { $0 != nil }.count, values.count, quiet)
+    }
+
+    private enum LevelJob {
+        case track(playlistID: UUID, trackID: UUID, url: URL)
+        case pad(padID: UUID, url: URL)
+
+        var url: URL {
+            switch self {
+            case .track(_, _, let url), .pad(_, let url): return url
+            }
+        }
+    }
+
+    private func nextLevelJob() -> LevelJob? {
+        let fm = FileManager.default
+        for playlist in playlists {
+            for track in playlist.tracks where track.loudness == nil {
+                let url = musicFileURL(track)
+                guard !levelTried.contains(url.path), fm.fileExists(atPath: url.path) else { continue }
+                return .track(playlistID: playlist.id, trackID: track.id, url: url)
+            }
+        }
+        for board in boards {
+            for pad in board.pads where pad.soundLoudness == nil {
+                guard let url = soundFileURL(pad), !levelTried.contains(url.path),
+                      fm.fileExists(atPath: url.path) else { continue }
+                return .pad(padID: pad.id, url: url)
+            }
+        }
+        return nil
+    }
+
+    private func measureLevels() async {
+        var sinceSave = 0
+        while !Task.isCancelled, let job = nextLevelJob() {
+            measuringLevels = true
+            levelTried.insert(job.url.path)
+            let url = job.url
+            let value = await Task.detached(priority: .utility) {
+                LoudnessMeter.integratedLoudness(of: url)
+            }.value
+            switch job {
+            case .track(let playlistID, let trackID, _):
+                if let p = playlists.firstIndex(where: { $0.id == playlistID }),
+                   let t = playlists[p].tracks.firstIndex(where: { $0.id == trackID }) {
+                    playlists[p].tracks[t].loudness = value
+                }
+            case .pad(let padID, _):
+                for b in boards.indices {
+                    if let i = boards[b].pads.firstIndex(where: { $0.id == padID }) {
+                        boards[b].pads[i].soundLoudness = value
+                    }
+                }
+            }
+            onLevelsChanged?()
+            sinceSave += 1
+            if sinceSave >= 10 {
+                scheduleSave()
+                sinceSave = 0
+            }
+        }
+        if sinceSave > 0 { scheduleSave() }
     }
 
     func deleteSoundFile(of pad: SoundPad) {
@@ -490,6 +609,10 @@ final class LibraryStore: ObservableObject {
         artworkCache.removeAllObjects()
         saveNow(markUserChange: false)
         onAdoptedRemote?()
+        // Neue Werte vom anderen Gerät anwenden, Fehlendes selbst messen.
+        levelTried.removeAll()
+        onLevelsChanged?()
+        measureLevelsIfNeeded()
     }
 
     /// Verhindert, dass das Übernehmen der Einstellungen als eigene Änderung zählt.

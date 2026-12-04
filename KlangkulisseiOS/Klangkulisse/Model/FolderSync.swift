@@ -313,6 +313,7 @@ final class FolderSync: ObservableObject {
 
         typealias Job = CopyJob
         var jobs: [Job] = []
+        var replaced = Set<String>()
         var missing = 0
         let fm = FileManager.default
 
@@ -331,7 +332,8 @@ final class FolderSync: ObservableObject {
             } else if let sourceDate = MediaImporter.modificationDate(source),
                       let localDate = MediaImporter.modificationDate(target),
                       sourceDate > localDate {
-                // Datei im Ordner wurde ersetzt – Kopie auffrischen.
+                // Datei im Ordner wurde ersetzt – Kopie auffrischen (und neu messen).
+                replaced.insert(target.path)
                 jobs.append(Job(source: source, target: target, artworkTarget: artworkTarget))
             } else if let artworkTarget, !fm.fileExists(atPath: artworkTarget.path) {
                 jobs.append(Job(source: target, target: target, artworkTarget: artworkTarget))
@@ -378,6 +380,22 @@ final class FolderSync: ObservableObject {
             store.progress = nil
             store.clearArtworkCache()
         }
+        if !replaced.isEmpty {
+            for p in store.playlists.indices {
+                for t in store.playlists[p].tracks.indices
+                where replaced.contains(store.musicFileURL(store.playlists[p].tracks[t]).path) {
+                    store.playlists[p].tracks[t].loudness = nil
+                }
+            }
+            for b in store.boards.indices {
+                for i in store.boards[b].pads.indices {
+                    if let url = store.soundFileURL(store.boards[b].pads[i]), replaced.contains(url.path) {
+                        store.boards[b].pads[i].soundLoudness = nil
+                    }
+                }
+            }
+        }
+        store.measureLevelsIfNeeded()
         if onlyPlaylist == nil { missingCount = missing }
         store.removeUnusedLocalFiles()
         store.objectWillChange.send()

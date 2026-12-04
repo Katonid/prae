@@ -22,7 +22,7 @@
   zwischen Geräten läuft stattdessen über den **gemeinsamen Ordner** (1.0.2).
 - **Versionierung:** Patch + Build je +1 bei jeder neuen Fassung
   (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
-  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.4 (5).
+  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.5 (6).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist` (dort auch
   `UIBackgroundModes = audio`). **Keine Entitlements** (kein iCloud-Container):
@@ -115,6 +115,25 @@
   `perform` ist `nonisolated static`). Knöpfe: gelber Streifen „n Titel
   fehlen · Alle laden“ über der Titelfolge (nur wenn etwas fehlt) und
   „Alle Titel aufs Gerät laden“ im Playlisten-Editor.
+- **Gleiche Lautstärke** (1.0.5, Wunsch des Nutzers: alle Titel und
+  Geräusche auf gleichem Ausgabepegel): `Model/LoudnessMeter.swift` misst
+  die integrierte Lautheit nach **ITU-R BS.1770** (K-Filter mit
+  Koeffizienten je Abtastrate nach libebur128, 400-ms-Blöcke mit 75 %
+  Überlappung, Schwellen −70 LUFS / −10 LU) — gegengeprüft: 997-Hz-Sinus
+  voll ausgesteuert auf einem Kanal = −3,01 LUFS. Ergebnis in
+  `Track.loudness` / `SoundPad.soundLoudness` (nil = ungemessen,
+  −99 = nicht messbar), **wandert mit dem Stand**, gemessen wird also nur
+  einmal. Messung im Hintergrund, eins nach dem anderen
+  (`measureLevelsIfNeeded`: beim Start, nach Import, Geräusch-Zuweisung,
+  Abgleich und übernommenem Stand; `levelTried` verhindert Endlosschleifen
+  bei unlesbaren Dateien). Im Ordner ersetzte Dateien verlieren ihren Wert.
+  Wiedergabe: Faktor `10^((Ziel − Lautheit)/20)`, **höchstens 1** —
+  `AVAudioPlayer` kann nicht lauter als das Original; leisere Dateien
+  laufen voll, die Einstellungen zählen sie („n Dateien leiser als der
+  Zielpegel“). Deshalb Zielpegel wählbar (−23/−20/−16 LUFS, Vorgabe −20).
+  Anheben ginge nur mit Umbau auf `AVAudioEngine` + Verstärker — bewusst
+  nicht gemacht. Faktor steckt in `targetMusicVolume` und
+  `effectVolume(_:)`; `applyLevels()` zieht laufende Player nach.
 - **Zufall je Playliste** (1.0.2, Wunsch des Nutzers): `Playlist.shuffle`;
   `PlaybackSettings.shuffle` (bis 1.0.1 global) bleibt nur zum Dekodieren
   stehen und wird nicht mehr gelesen. Reihenfolge schnell festlegen:

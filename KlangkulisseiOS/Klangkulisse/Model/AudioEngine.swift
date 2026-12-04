@@ -117,8 +117,22 @@ final class AudioEngine: NSObject, ObservableObject {
         return currentTrack?.duration ?? 0
     }
 
+    /// Musiklautstärke samt Angleichung an den Zielpegel (1.0.5).
     private var targetMusicVolume: Float {
-        Float(store?.settings.musicVolume ?? 0.8)
+        Float((store?.settings.musicVolume ?? 0.8) * (store?.levelGain(for: currentTrack) ?? 1))
+    }
+
+    /// Lautstärke eines Felds samt Angleichung an den Zielpegel (1.0.5).
+    private func effectVolume(_ pad: SoundPad?) -> Float {
+        Float((pad?.volume ?? 1) * (store?.levelGain(for: pad) ?? 1))
+    }
+
+    /// Nach neuen Messwerten oder geändertem Zielpegel: laufende Player nachziehen.
+    func applyLevels() {
+        applyMusicVolume()
+        for (padID, player) in effectPlayers where effectFadeTasks[padID] == nil {
+            player.volume = effectVolume(store?.pad(padID))
+        }
     }
 
     private var duckedMusicVolume: Float {
@@ -528,7 +542,7 @@ final class AudioEngine: NSObject, ObservableObject {
         for (padID, player) in effectPlayers {
             player.pause()
             player.currentTime = 0
-            player.volume = Float(store?.pad(padID)?.volume ?? 1)
+            player.volume = effectVolume(store?.pad(padID))
         }
         effectsChanged()
         changed()
@@ -558,7 +572,7 @@ final class AudioEngine: NSObject, ObservableObject {
     /// Lautstärke/Schleife eines geladenen Players live anpassen.
     func applyPadSettings(_ pad: SoundPad) {
         guard let player = effectPlayers[pad.id] else { return }
-        if effectFadeTasks[pad.id] == nil { player.volume = Float(pad.volume) }
+        if effectFadeTasks[pad.id] == nil { player.volume = effectVolume(pad) }
         player.numberOfLoops = pad.loops ? -1 : 0
         effectsChanged()
     }
@@ -567,7 +581,7 @@ final class AudioEngine: NSObject, ObservableObject {
         cancelEffectFade(pad.id)
         try? AVAudioSession.sharedInstance().setActive(true)
         guard let player = effectPlayer(for: pad) else { return }
-        player.volume = Float(pad.volume)
+        player.volume = effectVolume(pad)
         player.numberOfLoops = pad.loops ? -1 : 0
         if fromStart { player.currentTime = 0 }
         if !player.play() {
@@ -581,7 +595,7 @@ final class AudioEngine: NSObject, ObservableObject {
         cancelEffectFade(pad.id)
         guard let player = effectPlayers[pad.id] else { return }
         let seconds = fade ? pad.fadeOutSeconds : 0
-        let volume = Float(pad.volume)
+        let volume = effectVolume(pad)
         guard seconds > 0.05, player.isPlaying else {
             player.pause()
             player.currentTime = 0
