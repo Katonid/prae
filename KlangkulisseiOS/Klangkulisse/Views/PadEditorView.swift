@@ -230,6 +230,7 @@ struct PadEditorView: View {
         store.deleteSoundFile(of: pad)
         update { pad in
             pad.soundPath = nil
+            pad.soundLoudness = nil
             pad.soundFileName = nil
         }
     }

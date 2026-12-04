@@ -46,6 +46,9 @@ Hintergrundmusik und Geräusche für einen Krimi-Dinner-Abend – für iPhone un
   Ordner hinzufügen“ entstand (oder unter „Playliste bearbeiten → Ordner
   verfolgen“ verknüpft ist), bekommt beim Abgleich alle neuen Dateien aus
   diesem Ordner hinten angehängt
+- **Gleiche Lautstärke:** Die App misst jeden Titel und jedes Geräusch und
+  spielt lautere leiser (Einstellungen → „Gleiche Lautstärke“, Zielpegel
+  wählbar)
 - Fehlen Titel auf dem Gerät, holt **„Alle laden“** über der Titelfolge
   (oder im Playlisten-Editor) die ganze Playliste auf einmal
 

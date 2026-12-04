@@ -28,6 +28,9 @@ struct KlangkulisseApp: App {
         store.folderConnected = { [weak folder] in
             folder?.isConnected ?? false
         }
+        store.onLevelsChanged = { [weak engine] in
+            engine?.applyLevels()
+        }
         _store = StateObject(wrappedValue: store)
         _engine = StateObject(wrappedValue: engine)
         _folder = StateObject(wrappedValue: folder)
@@ -43,6 +46,7 @@ struct KlangkulisseApp: App {
                     // Bildschirm während des Abends wach halten.
                     UIApplication.shared.isIdleTimerDisabled = true
                     folder.start()
+                    store.measureLevelsIfNeeded()
                 }
                 .onChange(of: scenePhase) {
                     switch scenePhase {
