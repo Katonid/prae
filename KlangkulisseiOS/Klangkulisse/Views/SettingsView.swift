@@ -69,6 +69,9 @@ struct SettingsView: View {
         Section {
             if let name = folder.folderName {
                 LabeledContent("Verbunden mit", value: name)
+                if let info = folder.remoteInfo {
+                    LabeledContent("Im Ordner", value: info)
+                }
                 if let last = folder.lastSync {
                     LabeledContent("Letzter Abgleich",
                                    value: last.formatted(date: .omitted, time: .shortened))

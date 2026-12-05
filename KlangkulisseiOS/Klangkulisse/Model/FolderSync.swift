@@ -184,28 +184,55 @@ final class FolderSync: ObservableObject {
     /// Während eines Abgleichs kam ein weiterer Wunsch dazu – danach nochmal.
     private var syncAgain = false
 
-    /// Erster Abgleich nach dem Verbinden: zusammenführen; leere Vorgaben
-    /// dieses Geräts (Playliste ohne Titel, Board ohne Geräusch) kommen nicht
-    /// dazu, wenn im Ordner schon ein Stand liegt.
-    private func firstSync() async {
-        guard let store, let url = stateFileURL else { return }
-        syncing = true
-        defer { syncing = false }
-        store.flushPendingSave()
-        let local = store.snapshot
-        let result = await Task.detached(priority: .userInitiated) {
-            Self.mergeFile(at: url, with: local, dropEmptyLocal: true)
-        }.value
-        if let result {
-            store.adopt(remote: result.merged)
-            store.showStatus(result.hadRemote
-                             ? "Mit „\(folderName ?? "Ordner")“ verbunden – Stand übernommen."
-                             : "Mit „\(folderName ?? "Ordner")“ verbunden.")
-        } else {
-            store.showStatus("Der Ordner ließ sich gerade nicht lesen – es wird gleich erneut versucht.")
+    /// Hat dieses Gerät schon einmal erfolgreich mit dem Ordner abgeglichen?
+    /// Bis dahin kommen leere Vorgaben dieses Geräts (Playliste ohne Titel,
+    /// Board ohne Geräusch) nicht in den gemeinsamen Stand.
+    private var needsFirstMerge: Bool {
+        get { UserDefaults.standard.object(forKey: Self.firstMergeKey) as? Bool ?? true }
+        set { UserDefaults.standard.set(newValue, forKey: Self.firstMergeKey) }
+    }
+    private static let firstMergeKey = "gemeinsamerOrdnerErsterAbgleichOffen"
+
+    /// Was im Ordner liegt – zur Anzeige in den Einstellungen.
+    @Published private(set) var remoteInfo: String?
+
+    private func noteOutcome(_ outcome: MergeOutcome?) {
+        guard let outcome else {
+            remoteInfo = "wird noch von iCloud geladen …"
+            return
         }
-        lastSync = Date()
-        await refreshLocalCopies()
+        needsFirstMerge = false
+        remoteInfo = outcome.hadRemote
+            ? "\(outcome.remotePlaylists) Playliste(n), \(outcome.remoteBoards) Board(s)"
+            : "noch leer – dieses Gerät hat den Stand angelegt"
+    }
+
+    /// Erster Abgleich nach dem Verbinden.
+    private func firstSync() async {
+        guard let store else { return }
+        needsFirstMerge = true
+        await syncNow(refreshFiles: true)
+        if needsFirstMerge {
+            store.showStatus("Mit „\(folderName ?? "Ordner")“ verbunden – iCloud lädt den Stand noch, die Playlisten erscheinen gleich von selbst.")
+            retryFirstMerge()
+        } else {
+            store.showStatus("Mit „\(folderName ?? "Ordner")“ verbunden – Playlisten und Felder übernommen.")
+        }
+    }
+
+    /// Solange iCloud den Stand noch lädt: alle 5 s nachsehen (höchstens 2 min).
+    private func retryFirstMerge() {
+        Task { [weak self] in
+            for _ in 0..<24 {
+                try? await Task.sleep(for: .seconds(5))
+                guard let self, self.isConnected else { return }
+                await self.syncNow(refreshFiles: true)
+                if self.needsFirstMerge == false {
+                    self.store?.showStatus("Stand aus dem Ordner übernommen.")
+                    return
+                }
+            }
+        }
     }
 
     /// Führt den eigenen Stand mit dem im Ordner zusammen (1.0.7): je
@@ -221,15 +248,22 @@ final class FolderSync: ObservableObject {
         defer { syncing = false }
 
         var adopted = false
+        var unavailable = false
         var rounds = 0
         repeat {
             syncAgain = false
             rounds += 1
             store.flushPendingSave()
             let local = store.snapshot
-            guard let result = await Task.detached(priority: .utility, operation: {
-                Self.mergeFile(at: url, with: local, dropEmptyLocal: false)
-            }).value else { break }
+            let dropEmpty = needsFirstMerge
+            let outcome = await Task.detached(priority: .utility, operation: {
+                Self.mergeFile(at: url, with: local, dropEmptyLocal: dropEmpty)
+            }).value
+            noteOutcome(outcome)
+            guard let result = outcome else {
+                unavailable = true
+                break
+            }
             if !Self.sameContent(result.merged, local) {
                 if Self.sameContent(store.snapshot, local) {
                     store.adopt(remote: result.merged)
@@ -246,7 +280,9 @@ final class FolderSync: ObservableObject {
         if refreshFiles || adopted {
             await refreshLocalCopies()
         }
-        if manual {
+        if manual && unavailable {
+            store.showStatus("iCloud lädt den Stand im Ordner noch – bitte gleich noch einmal abgleichen.")
+        } else if manual {
             var message = missingCount > 0
                 ? "Abgeglichen – \(missingCount) Datei(en) im Ordner nicht gefunden."
                 : (adopted ? "Abgeglichen – Änderungen der anderen Geräte übernommen."
@@ -273,19 +309,40 @@ final class FolderSync: ObservableObject {
     /// `local` zusammen und schreibt das Ergebnis zurück, wenn es sich vom
     /// Inhalt der Datei unterscheidet – in **einem** koordinierten Zugriff,
     /// damit kein anderes Gerät dazwischenschreibt. nil = nicht lesbar.
+    struct MergeOutcome: Sendable {
+        var merged: AppData
+        var hadRemote: Bool
+        var remotePlaylists: Int
+        var remoteBoards: Int
+    }
+
     nonisolated static func mergeFile(at url: URL, with local: AppData,
-                                      dropEmptyLocal: Bool) -> (merged: AppData, hadRemote: Bool)? {
+                                      dropEmptyLocal: Bool) -> MergeOutcome? {
         waitUntilDownloaded(url)
-        var result: (merged: AppData, hadRemote: Bool)?
+        let placeholder = url.deletingLastPathComponent()
+            .appendingPathComponent("." + url.lastPathComponent + ".icloud")
+        var result: MergeOutcome?
         var coordError: NSError?
-        NSFileCoordinator().coordinate(writingItemAt: url, options: .forMerging, error: &coordError) { fileURL in
+        // Lesen UND Schreiben koordiniert: Das Lesen lässt iCloud die Datei
+        // erst herunterladen (1.0.10 – vorher galt eine nur als Platzhalter
+        // vorhandene Datei als „nicht da“, und ein neues Gerät schrieb seinen
+        // leeren Stand hinein).
+        NSFileCoordinator().coordinate(readingItemAt: url, options: [],
+                                       writingItemAt: url, options: .forMerging,
+                                       error: &coordError) { readURL, fileURL in
+            let fm = FileManager.default
             let decoder = JSONDecoder()
             var remote: AppData?
-            if let data = try? Data(contentsOf: fileURL) {
-                remote = try? decoder.decode(AppData.self, from: data)
-                // Datei da, aber nicht lesbar (halb geschrieben?) – nicht
-                // überschreiben, beim nächsten Mal erneut versuchen.
-                if remote == nil { return }
+            if fm.fileExists(atPath: readURL.path) {
+                guard let data = try? Data(contentsOf: readURL),
+                      let decoded = try? decoder.decode(AppData.self, from: data) else {
+                    // Da, aber (noch) nicht lesbar – nichts schreiben, später erneut.
+                    return
+                }
+                remote = decoded
+            } else if fm.fileExists(atPath: placeholder.path) {
+                // Liegt in iCloud, ist aber noch nicht auf dem Gerät.
+                return
             }
             let conflicts = NSFileVersion.unresolvedConflictVersionsOfItem(at: fileURL) ?? []
 
@@ -312,16 +369,18 @@ final class FolderSync: ObservableObject {
             }
             for version in conflicts { version.isResolved = true }
             if !conflicts.isEmpty { try? NSFileVersion.removeOtherVersionsOfItem(at: fileURL) }
-            result = (merged, remote != nil)
+            result = MergeOutcome(merged: merged, hadRemote: remote != nil,
+                                  remotePlaylists: remote?.playlists.count ?? 0,
+                                  remoteBoards: remote?.boards.count ?? 0)
         }
         return result
     }
 
-    /// Wartet kurz (bis 5 s), bis iCloud die neueste Fassung der Datei
+    /// Wartet kurz (bis 10 s), bis iCloud die neueste Fassung der Datei
     /// heruntergeladen hat – sonst läse man einen veralteten Stand.
     private nonisolated static func waitUntilDownloaded(_ url: URL) {
         try? FileManager.default.startDownloadingUbiquitousItem(at: url)
-        for _ in 0..<20 {
+        for _ in 0..<40 {
             var fresh = url
             fresh.removeAllCachedResourceValues()
             guard let values = try? fresh.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]),
