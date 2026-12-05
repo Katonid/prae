@@ -22,7 +22,7 @@
   zwischen Geräten läuft stattdessen über den **gemeinsamen Ordner** (1.0.2).
 - **Versionierung:** Patch + Build je +1 bei jeder neuen Fassung
   (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
-  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.11 (12).
+  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.12 (13).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist` (dort auch
   `UIBackgroundModes = audio`). **Keine Entitlements** (kein iCloud-Container):
@@ -205,6 +205,14 @@
   Eintrag fällt weg statt den Stand zu kippen. Knopf „Stand aus dem Ordner
   übernehmen …“ (`replaceWithFolderState`) ersetzt den Gerätestand ohne
   Zusammenführen.
+- **Titelbild je Playliste** (1.0.12, Frage des Nutzers): `Playlist.cover`
+  = JPEG (600 px) **im Stand selbst** (base64 in der JSON) — so wandert es
+  ohne eigene Datei mit dem Abgleich, und `stampChanges` stempelt es wie
+  jede Änderung. Wahl im Playlisten-Editor (`CoverPicker`: `PhotosPicker`,
+  braucht keine Fotos-Berechtigung, oder eigener `fileImporter` für
+  Bilddateien). Angezeigt im Player, solange kein Titel läuft, und als
+  Ersatz bei Titeln ohne eigenes Bild (`artwork(for:in:)`, auch
+  Sperrbildschirm und Titelfolge).
 - **Alle Titel einer Playliste laden** (1.0.4, Wunsch des Nutzers):
   `FolderSync.loadPlaylist(_:)` = `refreshLocalCopies(onlyPlaylist:)`
   (ohne Geräuschfelder, setzt `missingCount` nicht) unter dem

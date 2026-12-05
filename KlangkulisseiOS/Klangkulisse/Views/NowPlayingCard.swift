@@ -19,7 +19,9 @@ struct NowPlayingCard: View {
 
     var body: some View {
         VStack(spacing: 16) {
-            ArtworkView(image: store.artwork(for: track), color: color, cornerRadius: 22)
+            ArtworkView(image: track == nil ? store.cover(for: playlist)
+                                            : store.artwork(for: track, in: engine.currentPlaylist ?? playlist),
+                        color: color, cornerRadius: 22)
                 .frame(maxWidth: 360)
                 .shadow(color: color.opacity(engine.isMusicPlaying ? 0.55 : 0.2), radius: 24, y: 10)
                 .scaleEffect(engine.isMusicPlaying ? 1 : 0.94)

@@ -144,7 +144,7 @@ struct TrackListView: View {
                 .font(.system(.footnote, design: .rounded, weight: .bold))
                 .frame(width: 28)
 
-                ArtworkView(image: store.artwork(for: track), color: color, cornerRadius: 8)
+                ArtworkView(image: store.artwork(for: track, in: playlist), color: color, cornerRadius: 8)
                     .frame(width: 44, height: 44)
 
                 VStack(alignment: .leading, spacing: 2) {
@@ -201,7 +201,9 @@ struct MiniPlayerBar: View {
         HStack(spacing: 10) {
             Button(action: onOpen) {
                 HStack(spacing: 10) {
-                    ArtworkView(image: store.artwork(for: track), color: color, cornerRadius: 8)
+                    ArtworkView(image: track == nil ? store.cover(for: playlist)
+                                                    : store.artwork(for: track, in: playlist),
+                                color: color, cornerRadius: 8)
                         .frame(width: 42, height: 42)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(track?.displayTitle ?? (playlist.map { "Playliste „\($0.name)“" } ?? "Keine Musik"))
