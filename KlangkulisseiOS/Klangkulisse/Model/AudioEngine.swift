@@ -57,6 +57,24 @@ final class AudioEngine: NSObject, ObservableObject {
         }
     }
     private static let masterKey = "gesamtlautstaerke"
+
+    /// Bildschirm wach halten (1.0.14, gerätelokal). Bis 1.0.13 blieb er an,
+    /// solange die App offen war – auch ohne Wiedergabe, stundenlang. Jetzt
+    /// nur, während Musik oder ein Geräusch läuft und die App sichtbar ist.
+    @Published var keepScreenAwake: Bool = UserDefaults.standard.object(forKey: AudioEngine.awakeKey) as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(keepScreenAwake, forKey: Self.awakeKey)
+            updateIdleTimer()
+        }
+    }
+    private static let awakeKey = "bildschirmWachHalten"
+
+    private func updateIdleTimer() {
+        let awake = keepScreenAwake && uiVisible && (anyActivity || musicHeldForEffect)
+        if UIApplication.shared.isIdleTimerDisabled != awake {
+            UIApplication.shared.isIdleTimerDisabled = awake
+        }
+    }
     private var volumeObservation: NSKeyValueObservation?
 
     override init() {
@@ -793,6 +811,7 @@ final class AudioEngine: NSObject, ObservableObject {
     private func changed() {
         tick &+= 1
         updateNowPlaying()
+        updateIdleTimer()
     }
 
     // MARK: - Takt für Fortschrittsanzeigen (1.0.13)
@@ -807,6 +826,7 @@ final class AudioEngine: NSObject, ObservableObject {
     /// Nur solange die App sichtbar ist, gibt es etwas zu zeichnen.
     func setUIVisible(_ visible: Bool) {
         uiVisible = visible
+        updateIdleTimer()
         if visible {
             startTicker()
             changed()
