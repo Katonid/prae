@@ -213,6 +213,43 @@ final class LibraryStore: ObservableObject {
         return image
     }
 
+    // MARK: - Titelbild der Playliste (1.0.12)
+
+    private let coverCache = NSCache<NSString, UIImage>()
+
+    func cover(for playlist: Playlist?) -> UIImage? {
+        guard let playlist, let data = playlist.cover else { return nil }
+        let key = "\(playlist.id.uuidString)-\(data.count)-\(data.hashValue)" as NSString
+        if let cached = coverCache.object(forKey: key) { return cached }
+        guard let image = UIImage(data: data) else { return nil }
+        coverCache.setObject(image, forKey: key)
+        return image
+    }
+
+    /// Bild verkleinern (600 px, JPEG) und als Titelbild setzen; nil entfernt es.
+    func setCover(_ data: Data?, for playlistID: UUID) {
+        guard let data else {
+            updatePlaylist(playlistID) { $0.cover = nil }
+            return
+        }
+        Task {
+            let jpeg = await Task.detached(priority: .userInitiated) {
+                MediaImporter.downscaledJPEG(from: data, maxDimension: 600)
+            }.value
+            guard let jpeg else {
+                showStatus("Das Bild ließ sich nicht lesen.")
+                return
+            }
+            updatePlaylist(playlistID) { $0.cover = jpeg }
+            showStatus("Titelbild gesetzt.")
+        }
+    }
+
+    /// Titelbild eines Titels, sonst das der Playliste.
+    func artwork(for track: Track?, in playlist: Playlist?) -> UIImage? {
+        artwork(for: track) ?? cover(for: playlist)
+    }
+
     // MARK: - Musik laden
 
     var isImporting: Bool { progress != nil }

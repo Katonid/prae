@@ -1,4 +1,6 @@
+import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Playliste bearbeiten als eigenes Fenster (aus der Musik-Ansicht).
 struct PlaylistEditorSheet: View {
@@ -51,6 +53,14 @@ struct PlaylistEditorForm: View {
                 }
             } header: {
                 Text("Symbol & Farbe")
+            }
+
+            Section {
+                CoverPicker(playlistID: playlistID)
+            } header: {
+                Text("Titelbild")
+            } footer: {
+                Text("Erscheint im Player, solange kein Titel läuft, und bei Titeln ohne eigenes Bild. Wird mit den anderen Geräten abgeglichen.")
             }
 
             Section {
@@ -203,6 +213,73 @@ struct PlaylistEditorForm: View {
             Text("„Alle Titel laden“ holt fehlende Dateien aus dem Ordner auf dieses Gerät, mehrere gleichzeitig. " + (playlist.linkedFolders.isEmpty
                  ? "Ist die Playliste mit einem Ordner verknüpft, werden Stücke, die dort später dazukommen, beim Abgleich automatisch hinten angehängt. „Ganzen Ordner hinzufügen“ verknüpft von selbst."
                  : "Neue Stücke in diesem Ordner (auch in Unterordnern) werden beim Abgleich hinten an die Playliste gehängt. Entfernte Titel kommen nicht von selbst wieder. Zum Lösen nach links wischen."))
+        }
+    }
+}
+
+/// Titelbild einer Playliste wählen: aus Fotos oder als Bilddatei (1.0.12).
+/// Eigene Ansicht, damit ihr `fileImporter` nicht mit dem der Musik-Knöpfe
+/// in derselben Ansicht hängt.
+struct CoverPicker: View {
+    let playlistID: UUID
+    @EnvironmentObject var store: LibraryStore
+
+    @State private var photoItem: PhotosPickerItem?
+    @State private var showFiles = false
+
+    private var playlist: Playlist? { store.playlist(playlistID) }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            ArtworkView(image: store.cover(for: playlist),
+                        color: Color(hex: playlist?.colorHex ?? "#9b5de5"), cornerRadius: 10)
+                .frame(width: 64, height: 64)
+            VStack(alignment: .leading, spacing: 10) {
+                PhotosPicker(selection: $photoItem, matching: .images) {
+                    Label("Aus Fotos wählen …", systemImage: "photo.on.rectangle")
+                }
+                Button {
+                    showFiles = true
+                } label: {
+                    Label("Bilddatei wählen …", systemImage: "doc.richtext")
+                }
+                .fileImporter(isPresented: $showFiles, allowedContentTypes: [.image],
+                              allowsMultipleSelection: false) { result in
+                    guard case .success(let urls) = result, let url = urls.first else { return }
+                    let secured = url.startAccessingSecurityScopedResource()
+                    defer { if secured { url.stopAccessingSecurityScopedResource() } }
+                    var data: Data?
+                    var coordError: NSError?
+                    NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordError) { readURL in
+                        data = try? Data(contentsOf: readURL)
+                    }
+                    if let data {
+                        store.setCover(data, for: playlistID)
+                    } else {
+                        store.showStatus("Die Bilddatei ließ sich nicht öffnen.")
+                    }
+                }
+                if playlist?.cover != nil {
+                    Button(role: .destructive) {
+                        store.setCover(nil, for: playlistID)
+                    } label: {
+                        Label("Titelbild entfernen", systemImage: "trash")
+                    }
+                }
+            }
+            .buttonStyle(.borderless)
+        }
+        .padding(.vertical, 4)
+        .onChange(of: photoItem) {
+            guard let item = photoItem else { return }
+            Task {
+                if let data = try? await item.loadTransferable(type: Data.self) {
+                    store.setCover(data, for: playlistID)
+                } else {
+                    store.showStatus("Das Foto ließ sich nicht laden.")
+                }
+                photoItem = nil
+            }
         }
     }
 }

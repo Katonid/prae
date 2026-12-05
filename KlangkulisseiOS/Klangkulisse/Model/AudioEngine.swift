@@ -782,7 +782,7 @@ final class AudioEngine: NSObject, ObservableObject {
         ]
         if !track.artist.isEmpty { info[MPMediaItemPropertyArtist] = track.artist }
         if !track.album.isEmpty { info[MPMediaItemPropertyAlbumTitle] = track.album }
-        if let image = store?.artwork(for: track) {
+        if let image = store?.artwork(for: track, in: currentPlaylist) {
             info[MPMediaItemPropertyArtwork] = Self.makeArtwork(image)
         }
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info

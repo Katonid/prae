@@ -90,6 +90,9 @@ struct Playlist: Codable, Identifiable, Equatable {
     /// Zeitpunkt der letzten Änderung durch den Nutzer (1.0.7) – beim
     /// Abgleich gewinnt je Playliste die jüngere Fassung.
     var modifiedAt: Date? = nil
+    /// Eigenes Titelbild der Playliste als kleines JPEG (1.0.12) – steht im
+    /// Stand selbst und kommt so ohne weitere Datei auf alle Geräte.
+    var cover: Data? = nil
 
     init(id: UUID = UUID(), name: String, colorHex: String, icon: String? = nil, tracks: [Track] = []) {
         self.id = id
@@ -110,6 +113,7 @@ struct Playlist: Codable, Identifiable, Equatable {
         linkedFolders = try c.decodeIfPresent([String].self, forKey: .linkedFolders) ?? []
         excludedPaths = try c.decodeIfPresent([String].self, forKey: .excludedPaths) ?? []
         modifiedAt = try c.decodeIfPresent(Date.self, forKey: .modifiedAt)
+        cover = try? c.decodeIfPresent(Data.self, forKey: .cover)
     }
 
     var displayIcon: String {
