@@ -1,5 +1,14 @@
 import Foundation
 
+/// Ein unlesbarer Eintrag in einer Liste soll nicht den ganzen Stand kippen
+/// (1.0.11): Er fällt einfach weg.
+struct Lenient<T: Decodable>: Decodable {
+    let value: T?
+    init(from decoder: Decoder) throws {
+        value = try? T(from: decoder)
+    }
+}
+
 // MARK: - Musik
 
 /// Ein Musiktitel einer Playliste. Die Datei liegt in der App unter
@@ -96,7 +105,7 @@ struct Playlist: Codable, Identifiable, Equatable {
         name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Playliste"
         colorHex = try c.decodeIfPresent(String.self, forKey: .colorHex) ?? "#7209b7"
         icon = try c.decodeIfPresent(String.self, forKey: .icon)
-        tracks = try c.decodeIfPresent([Track].self, forKey: .tracks) ?? []
+        tracks = (try c.decodeIfPresent([Lenient<Track>].self, forKey: .tracks) ?? []).compactMap(\.value)
         shuffle = try c.decodeIfPresent(Bool.self, forKey: .shuffle) ?? false
         linkedFolders = try c.decodeIfPresent([String].self, forKey: .linkedFolders) ?? []
         excludedPaths = try c.decodeIfPresent([String].self, forKey: .excludedPaths) ?? []
@@ -280,7 +289,7 @@ struct SoundBoard: Codable, Identifiable, Equatable {
         colorHex = try c.decodeIfPresent(String.self, forKey: .colorHex) ?? "#f7b32b"
         hidden = try c.decodeIfPresent(Bool.self, forKey: .hidden) ?? false
         icon = try c.decodeIfPresent(String.self, forKey: .icon)
-        pads = try c.decodeIfPresent([SoundPad].self, forKey: .pads) ?? []
+        pads = (try c.decodeIfPresent([Lenient<SoundPad>].self, forKey: .pads) ?? []).compactMap(\.value)
         modifiedAt = try c.decodeIfPresent(Date.self, forKey: .modifiedAt)
     }
 
@@ -405,9 +414,9 @@ struct AppData: Codable, Equatable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         version = try c.decodeIfPresent(Int.self, forKey: .version) ?? 1
-        playlists = try c.decodeIfPresent([Playlist].self, forKey: .playlists) ?? []
+        playlists = (try c.decodeIfPresent([Lenient<Playlist>].self, forKey: .playlists) ?? []).compactMap(\.value)
         selectedPlaylistID = try c.decodeIfPresent(UUID.self, forKey: .selectedPlaylistID)
-        boards = try c.decodeIfPresent([SoundBoard].self, forKey: .boards) ?? []
+        boards = (try c.decodeIfPresent([Lenient<SoundBoard>].self, forKey: .boards) ?? []).compactMap(\.value)
         activeBoardID = try c.decodeIfPresent(UUID.self, forKey: .activeBoardID)
         settings = (try? c.decodeIfPresent(PlaybackSettings.self, forKey: .settings)) ?? PlaybackSettings()
         savedAt = try c.decodeIfPresent(Date.self, forKey: .savedAt)
