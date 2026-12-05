@@ -1,5 +1,6 @@
 import AVKit
 import SwiftUI
+import MediaPlayer
 import UniformTypeIdentifiers
 
 // MARK: - Titelbild
@@ -220,5 +221,53 @@ struct MusicImportButtons: View {
             Label("Einzelne Musikdateien wählen …", systemImage: "music.note.list")
         }
         .disabled(store.isImporting)
+    }
+}
+
+/// Systemlautstärke als Regler (1.0.8). Bei AirPlay regelt er direkt den
+/// Lautsprecher (z. B. den HomePod) – dasselbe wie die Lautstärketasten.
+struct SystemVolumeSlider: UIViewRepresentable {
+    func makeUIView(context: Context) -> MPVolumeView {
+        let view = MPVolumeView(frame: .zero)
+        view.tintColor = .white
+        hideRouteButton(in: view)
+        return view
+    }
+
+    func updateUIView(_ uiView: MPVolumeView, context: Context) {
+        hideRouteButton(in: uiView)
+    }
+
+    /// Der eingebaute AirPlay-Knopf ist doppelt – den gibt es daneben schon.
+    private func hideRouteButton(in view: MPVolumeView) {
+        DispatchQueue.main.async {
+            for sub in view.subviews where !(sub is UISlider) {
+                sub.isHidden = true
+            }
+        }
+    }
+}
+
+/// „🔈 ——o—— 🔊 HomePod“ – nur bei AirPlay sichtbar.
+struct AirPlayVolumeRow: View {
+    @EnvironmentObject var engine: AudioEngine
+
+    var body: some View {
+        if engine.outputIsAirPlay {
+            HStack(spacing: 8) {
+                Image(systemName: "hifispeaker.fill")
+                    .font(.caption)
+                    .foregroundStyle(Color(hex: "#f7b32b"))
+                SystemVolumeSlider()
+                    .frame(height: 30)
+                Text(engine.outputName)
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.white.opacity(0.7))
+                    .lineLimit(1)
+                    .frame(maxWidth: 110, alignment: .trailing)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Lautstärke \(engine.outputName)")
+        }
     }
 }

@@ -197,6 +197,7 @@ struct MiniPlayerBar: View {
         let playlist = engine.currentPlaylist ?? store.selectedPlaylist
         let color = Color(hex: playlist?.colorHex ?? "#9b5de5")
 
+        VStack(spacing: 4) {
         HStack(spacing: 10) {
             Button(action: onOpen) {
                 HStack(spacing: 10) {
@@ -240,6 +241,9 @@ struct MiniPlayerBar: View {
             AirPlayButton()
                 .frame(width: 36, height: 44)
                 .accessibilityLabel("AirPlay – Lautsprecher wählen")
+        }
+            AirPlayVolumeRow()
+                .padding(.horizontal, 6)
         }
         .padding(8)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20, style: .continuous))

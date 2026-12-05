@@ -330,6 +330,9 @@ struct PlaybackSettings: Codable, Equatable {
     /// Zielpegel in LUFS. Lautere Dateien werden leiser gespielt; leisere
     /// laufen mit voller Lautstärke (lauter als das Original geht nicht).
     var levelTarget: Double = -20
+    /// Überlagernde Geräusche sind mindestens so viel lauter als die Musik
+    /// (dB, 1.0.8). Die Musik wird dafür so weit nötig abgesenkt.
+    var overlayHeadroom: Double = 8
 
     init() {}
 
@@ -346,6 +349,7 @@ struct PlaybackSettings: Codable, Equatable {
         stopFade = try c.decodeIfPresent(Double.self, forKey: .stopFade) ?? d.stopFade
         levelMatching = try c.decodeIfPresent(Bool.self, forKey: .levelMatching) ?? d.levelMatching
         levelTarget = try c.decodeIfPresent(Double.self, forKey: .levelTarget) ?? d.levelTarget
+        overlayHeadroom = try c.decodeIfPresent(Double.self, forKey: .overlayHeadroom) ?? d.overlayHeadroom
     }
 
     /// Lautstärkefaktor (0…1) für eine Datei mit dieser Lautheit.

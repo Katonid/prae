@@ -117,9 +117,57 @@ final class AudioEngine: NSObject, ObservableObject {
         return currentTrack?.duration ?? 0
     }
 
-    /// Musiklautstärke samt Angleichung an den Zielpegel (1.0.5).
+    /// Musiklautstärke samt Angleichung an den Zielpegel (1.0.5) und
+    /// Absenkung unter überlagernde Geräusche (1.0.8).
     private var targetMusicVolume: Float {
-        Float((store?.settings.musicVolume ?? 0.8) * (store?.levelGain(for: currentTrack) ?? 1))
+        Float((store?.settings.musicVolume ?? 0.8) * (store?.levelGain(for: currentTrack) ?? 1)) * overlayFactor
+    }
+
+    /// Absenkung der Musik, solange überlagernde Geräusche laufen (1 = keine).
+    private var overlayFactor: Float = 1
+
+    /// Wie weit die Musik herunter muss, damit jedes laufende überlagernde
+    /// Geräusch um `overlayHeadroom` dB lauter ist. Grundlage sind die
+    /// gemessenen Lautheiten samt Reglern; ohne Messwert wird pauschal um
+    /// den Abstand abgesenkt.
+    private func requiredOverlayFactor() -> Float {
+        guard let store else { return 1 }
+        let overlays = effectPlayers.compactMap { padID, player -> SoundPad? in
+            guard player.isPlaying, !stoppingPads.contains(padID),
+                  let pad = store.pad(padID), !pad.interruptsMusic else { return nil }
+            return pad
+        }
+        guard !overlays.isEmpty else { return 1 }
+        let headroom = store.settings.overlayHeadroom
+        let musicGain = store.settings.musicVolume * store.levelGain(for: currentTrack)
+        func measured(_ value: Double?) -> Double? {
+            guard let value, value > LoudnessMeter.unmeasurable + 1 else { return nil }
+            return value
+        }
+        var factor = 1.0
+        for pad in overlays {
+            let need: Double
+            if let music = measured(currentTrack?.loudness), let effect = measured(pad.soundLoudness), musicGain > 0 {
+                let musicLevel = music + 20 * log10(musicGain)
+                let effectLevel = effect + 20 * log10(max(0.001, pad.volume * store.levelGain(for: pad)))
+                need = pow(10, min(0, effectLevel - headroom - musicLevel) / 20)
+            } else {
+                need = pow(10, -headroom / 20)
+            }
+            factor = min(factor, need)
+        }
+        return Float(max(0.03, factor))
+    }
+
+    /// Musik unter überlagernde Geräusche absenken bzw. danach zurückholen.
+    private func updateOverlay() {
+        let factor = requiredOverlayFactor()
+        guard abs(factor - overlayFactor) > 0.002 else { return }
+        let lowering = factor < overlayFactor
+        overlayFactor = factor
+        guard let player = musicPlayer, player.isPlaying, !musicHeldForEffect else { return }
+        let back = min(2.0, store?.settings.musicFadeIn ?? 2.5)
+        fadeMusic(to: targetMusicVolume, duration: lowering ? 0.25 : back, completion: nil)
     }
 
     /// Lautstärke eines Felds samt Angleichung an den Zielpegel (1.0.5).
@@ -129,6 +177,7 @@ final class AudioEngine: NSObject, ObservableObject {
 
     /// Nach neuen Messwerten oder geändertem Zielpegel: laufende Player nachziehen.
     func applyLevels() {
+        overlayFactor = requiredOverlayFactor()
         applyMusicVolume()
         for (padID, player) in effectPlayers where effectFadeTasks[padID] == nil {
             player.volume = effectVolume(store?.pad(padID))
@@ -395,6 +444,7 @@ final class AudioEngine: NSObject, ObservableObject {
 
     /// Nach jeder Änderung an den Geräuschen: Musik aus- oder wieder einblenden.
     private func effectsChanged() {
+        defer { updateOverlay() }
         let settings = store?.settings ?? PlaybackSettings()
         if hasInterruptingEffect {
             restoreTask?.cancel()
