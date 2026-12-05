@@ -195,10 +195,13 @@ final class FolderSync: ObservableObject {
 
     /// Was im Ordner liegt – zur Anzeige in den Einstellungen.
     @Published private(set) var remoteInfo: String?
+    /// Warum der Stand im Ordner gerade nicht gelesen werden konnte (1.0.11).
+    @Published private(set) var problem: String?
 
-    private func noteOutcome(_ outcome: MergeOutcome?) {
+    private func noteOutcome(_ outcome: MergeOutcome?, problem: String?) {
+        self.problem = problem
         guard let outcome else {
-            remoteInfo = "wird noch von iCloud geladen …"
+            remoteInfo = problem == nil ? "wird noch von iCloud geladen …" : "nicht lesbar"
             return
         }
         needsFirstMerge = false
@@ -207,12 +210,54 @@ final class FolderSync: ObservableObject {
             : "noch leer – dieses Gerät hat den Stand angelegt"
     }
 
+    /// Ersetzt den Stand dieses Geräts durch den im Ordner (1.0.11, Knopf in
+    /// den Einstellungen) – ohne Zusammenführen.
+    func replaceWithFolderState() async {
+        guard let store, let url = stateFileURL else { return }
+        guard !syncing else {
+            store.showStatus("Der Abgleich läuft gerade – bitte kurz warten.")
+            return
+        }
+        syncing = true
+        defer { syncing = false }
+        let read = await Task.detached(priority: .userInitiated) { () -> StateRead in
+            Self.waitUntilDownloaded(url)
+            var result = StateRead.failed("Die Datei ließ sich nicht öffnen.")
+            var coordError: NSError?
+            NSFileCoordinator().coordinate(readingItemAt: url, options: [], error: &coordError) { readURL in
+                result = Self.readState(readURL, original: url)
+            }
+            if let coordError, case .failed = result {
+                result = .failed("Zugriff verweigert: \(coordError.localizedDescription)")
+            }
+            return result
+        }.value
+        switch read {
+        case .data(let remote):
+            store.adopt(remote: StateMerge.materialized(remote))
+            needsFirstMerge = false
+            problem = nil
+            remoteInfo = "\(remote.playlists.count) Playliste(n), \(remote.boards.count) Board(s)"
+            store.showStatus("Stand aus dem Ordner übernommen: \(remote.playlists.count) Playliste(n), \(remote.boards.count) Board(s).")
+            await refreshLocalCopies()
+        case .absent:
+            problem = "Im gewählten Ordner liegt keine „\(Self.stateFileName)“. Ist es derselbe Ordner wie auf den anderen Geräten?"
+            store.showStatus("Keine „\(Self.stateFileName)“ im Ordner gefunden.")
+        case .failed(let why):
+            problem = why
+            store.showStatus(why)
+        }
+    }
+
     /// Erster Abgleich nach dem Verbinden.
     private func firstSync() async {
         guard let store else { return }
         needsFirstMerge = true
         await syncNow(refreshFiles: true)
-        if needsFirstMerge {
+        if let problem {
+            store.showStatus("Verbunden, aber der Stand im Ordner ist nicht lesbar: \(problem)")
+            retryFirstMerge()
+        } else if needsFirstMerge {
             store.showStatus("Mit „\(folderName ?? "Ordner")“ verbunden – iCloud lädt den Stand noch, die Playlisten erscheinen gleich von selbst.")
             retryFirstMerge()
         } else {
@@ -256,11 +301,11 @@ final class FolderSync: ObservableObject {
             store.flushPendingSave()
             let local = store.snapshot
             let dropEmpty = needsFirstMerge
-            let outcome = await Task.detached(priority: .utility, operation: {
+            let outcome: (outcome: MergeOutcome?, problem: String?) = await Task.detached(priority: .utility, operation: {
                 Self.mergeFile(at: url, with: local, dropEmptyLocal: dropEmpty)
             }).value
-            noteOutcome(outcome)
-            guard let result = outcome else {
+            noteOutcome(outcome.outcome, problem: outcome.problem)
+            guard let result = outcome.outcome else {
                 unavailable = true
                 break
             }
@@ -317,11 +362,10 @@ final class FolderSync: ObservableObject {
     }
 
     nonisolated static func mergeFile(at url: URL, with local: AppData,
-                                      dropEmptyLocal: Bool) -> MergeOutcome? {
+                                      dropEmptyLocal: Bool) -> (outcome: MergeOutcome?, problem: String?) {
         waitUntilDownloaded(url)
-        let placeholder = url.deletingLastPathComponent()
-            .appendingPathComponent("." + url.lastPathComponent + ".icloud")
         var result: MergeOutcome?
+        var problem: String?
         var coordError: NSError?
         // Lesen UND Schreiben koordiniert: Das Lesen lässt iCloud die Datei
         // erst herunterladen (1.0.10 – vorher galt eine nur als Platzhalter
@@ -330,18 +374,18 @@ final class FolderSync: ObservableObject {
         NSFileCoordinator().coordinate(readingItemAt: url, options: [],
                                        writingItemAt: url, options: .forMerging,
                                        error: &coordError) { readURL, fileURL in
-            let fm = FileManager.default
             let decoder = JSONDecoder()
             var remote: AppData?
-            if fm.fileExists(atPath: readURL.path) {
-                guard let data = try? Data(contentsOf: readURL),
-                      let decoded = try? decoder.decode(AppData.self, from: data) else {
-                    // Da, aber (noch) nicht lesbar – nichts schreiben, später erneut.
-                    return
-                }
+            switch readState(readURL, original: url) {
+            case .data(let decoded):
                 remote = decoded
-            } else if fm.fileExists(atPath: placeholder.path) {
-                // Liegt in iCloud, ist aber noch nicht auf dem Gerät.
+            case .absent:
+                remote = nil
+            case .failed(let why):
+                // Da, aber nicht lesbar – NIE überschreiben (1.0.11: sonst
+                // schrieb ein Gerät, das die Datei nicht lesen konnte, seinen
+                // leeren Stand hinein).
+                problem = why
                 return
             }
             let conflicts = NSFileVersion.unresolvedConflictVersionsOfItem(at: fileURL) ?? []
@@ -373,12 +417,73 @@ final class FolderSync: ObservableObject {
                                   remotePlaylists: remote?.playlists.count ?? 0,
                                   remoteBoards: remote?.boards.count ?? 0)
         }
-        return result
+        if result == nil, problem == nil, let coordError {
+            problem = "Zugriff auf „\(stateFileName)“ verweigert: \(coordError.localizedDescription)"
+        }
+        return (result, problem)
+    }
+
+    enum StateRead: Sendable {
+        case absent
+        case data(AppData)
+        case failed(String)
+    }
+
+    /// Liest den Stand. „Nicht da“ nur, wenn der Ordner sich lesen lässt und
+    /// weder die Datei noch ihr iCloud-Platzhalter darin steht – alles andere
+    /// ist ein Fehler, bei dem nichts geschrieben werden darf.
+    nonisolated static func readState(_ readURL: URL, original url: URL) -> StateRead {
+        let fm = FileManager.default
+        let name = url.lastPathComponent
+        let names: [String]
+        do {
+            names = try fm.contentsOfDirectory(atPath: url.deletingLastPathComponent().path)
+        } catch {
+            return .failed("Der Ordner lässt sich nicht lesen: \(error.localizedDescription)")
+        }
+        let listed = names.contains(name)
+        let placeholder = names.contains("." + name + ".icloud")
+
+        var readError: Error?
+        for candidate in [readURL, url] {
+            do {
+                let data = try Data(contentsOf: candidate)
+                do {
+                    return .data(try JSONDecoder().decode(AppData.self, from: data))
+                } catch {
+                    return .failed("„\(name)“ ist nicht lesbar (\(data.count) Bytes): \(describe(error))")
+                }
+            } catch {
+                readError = readError ?? error
+            }
+        }
+        if placeholder && !listed {
+            return .failed("iCloud hat „\(name)“ noch nicht auf dieses Gerät geladen.")
+        }
+        if listed || placeholder || fm.fileExists(atPath: url.path) {
+            return .failed("„\(name)“ liegt im Ordner, lässt sich aber nicht öffnen: \(readError?.localizedDescription ?? "unbekannter Fehler")")
+        }
+        return .absent
+    }
+
+    /// Lesbare Beschreibung eines Dekodierfehlers samt Stelle.
+    nonisolated static func describe(_ error: Error) -> String {
+        guard let error = error as? DecodingError else { return error.localizedDescription }
+        func path(_ context: DecodingError.Context) -> String {
+            context.codingPath.map { $0.intValue.map(String.init) ?? $0.stringValue }.joined(separator: ".")
+        }
+        switch error {
+        case .typeMismatch(_, let c): return "falscher Typ bei \(path(c)): \(c.debugDescription)"
+        case .valueNotFound(_, let c): return "Wert fehlt bei \(path(c))"
+        case .keyNotFound(let key, let c): return "Schlüssel \(key.stringValue) fehlt bei \(path(c))"
+        case .dataCorrupted(let c): return "beschädigt bei \(path(c)): \(c.debugDescription)"
+        @unknown default: return error.localizedDescription
+        }
     }
 
     /// Wartet kurz (bis 10 s), bis iCloud die neueste Fassung der Datei
     /// heruntergeladen hat – sonst läse man einen veralteten Stand.
-    private nonisolated static func waitUntilDownloaded(_ url: URL) {
+    nonisolated static func waitUntilDownloaded(_ url: URL) {
         try? FileManager.default.startDownloadingUbiquitousItem(at: url)
         for _ in 0..<40 {
             var fresh = url

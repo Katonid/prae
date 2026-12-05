@@ -22,7 +22,7 @@
   zwischen Geräten läuft stattdessen über den **gemeinsamen Ordner** (1.0.2).
 - **Versionierung:** Patch + Build je +1 bei jeder neuen Fassung
   (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
-  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.10 (11).
+  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.11 (12).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist` (dort auch
   `UIBackgroundModes = audio`). **Keine Entitlements** (kein iCloud-Container):
@@ -190,6 +190,21 @@
   heraus (`dropEmptyLocal`). Nach dem Verbinden bei „lädt noch“ alle 5 s
   erneut (2 min). Einstellungen zeigen „Im Ordner: n Playlisten, m Boards“
   bzw. „wird noch von iCloud geladen …“ (`remoteInfo`).
+- **Nie über eine unlesbare Datei schreiben** (1.0.11, Nutzer: neues Gerät
+  zeigt trotz 1.0.10 nichts, JSON liegt im Ordner). Vermutete Ursache:
+  Das Gerät sah die Datei, konnte sie aber nicht lesen — bis 1.0.10 galt
+  „`fileExists` falsch, kein Platzhalter“ als „nicht da“, und es schrieb
+  alle 30 s seinen leeren Stand hinein (die alten Geräte stellten ihn
+  wieder her: Pingpong). Ohne Swift hier nicht nachstellbar (Laden einer
+  Toolchain wurde in der Sitzung abgelehnt). Jetzt `readState`: „nicht da“
+  NUR, wenn `contentsOfDirectory` gelingt und weder Datei noch Platzhalter
+  darin stehen; liest `readURL` und die Original-URL; jeder andere Fall ist
+  `.failed(Grund)` → nichts schreiben, Grund in `FolderSync.problem` und
+  in den Einstellungen (orange, markierbar), Dekodierfehler mit Pfad
+  (`describe`). Listen dekodieren tolerant (`Lenient<T>`): ein kaputter
+  Eintrag fällt weg statt den Stand zu kippen. Knopf „Stand aus dem Ordner
+  übernehmen …“ (`replaceWithFolderState`) ersetzt den Gerätestand ohne
+  Zusammenführen.
 - **Alle Titel einer Playliste laden** (1.0.4, Wunsch des Nutzers):
   `FolderSync.loadPlaylist(_:)` = `refreshLocalCopies(onlyPlaylist:)`
   (ohne Geräuschfelder, setzt `missingCount` nicht) unter dem

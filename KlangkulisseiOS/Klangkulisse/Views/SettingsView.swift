@@ -10,6 +10,7 @@ struct SettingsView: View {
 
     @State private var pendingDeleteBoardID: UUID?
     @State private var pendingDeletePlaylistID: UUID?
+    @State private var confirmReplace = false
 
     var body: some View {
         NavigationStack {
@@ -72,6 +73,12 @@ struct SettingsView: View {
                 if let info = folder.remoteInfo {
                     LabeledContent("Im Ordner", value: info)
                 }
+                if let problem = folder.problem {
+                    Label(problem, systemImage: "exclamationmark.triangle.fill")
+                        .font(.footnote)
+                        .foregroundStyle(.orange)
+                        .textSelection(.enabled)
+                }
                 if let last = folder.lastSync {
                     LabeledContent("Letzter Abgleich",
                                    value: last.formatted(date: .omitted, time: .shortened))
@@ -94,6 +101,20 @@ struct SettingsView: View {
                     }
                 }
                 .disabled(folder.syncing || store.isImporting)
+                Button {
+                    confirmReplace = true
+                } label: {
+                    Label("Stand aus dem Ordner übernehmen …", systemImage: "square.and.arrow.down.on.square")
+                }
+                .disabled(folder.syncing)
+                .alert("Stand aus dem Ordner übernehmen?", isPresented: $confirmReplace) {
+                    Button("Übernehmen", role: .destructive) {
+                        Task { await folder.replaceWithFolderState() }
+                    }
+                    Button("Abbrechen", role: .cancel) {}
+                } message: {
+                    Text("Playlisten, Felder und Einstellungen dieses Geräts werden durch den Stand in „Klangkulisse.json“ ersetzt. Gedacht für ein neues Gerät, das nichts anzeigt.")
+                }
                 folderPickerButton("Anderen Ordner wählen …", symbol: "folder")
                 Button(role: .destructive) {
                     folder.disconnect()
