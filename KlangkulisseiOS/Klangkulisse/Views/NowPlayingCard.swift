@@ -8,8 +8,6 @@ struct NowPlayingCard: View {
     @EnvironmentObject var store: LibraryStore
     @EnvironmentObject var engine: AudioEngine
 
-    @State private var scrubPosition: Double?
-
     /// Liegt ein Titel im Player? Sonst zeigt die Karte die gewählte Playliste.
     private var track: Track? { engine.currentTrack }
 
@@ -93,34 +91,7 @@ struct NowPlayingCard: View {
     // MARK: - Fortschritt
 
     private var progressBlock: some View {
-        let duration = max(engine.musicDuration, 0.1)
-        let position = scrubPosition ?? min(engine.musicPosition, duration)
-        return VStack(spacing: 2) {
-            Slider(
-                value: Binding(
-                    get: { position },
-                    set: { scrubPosition = $0 }
-                ),
-                in: 0...duration,
-                onEditingChanged: { editing in
-                    if !editing, let target = scrubPosition {
-                        engine.seek(to: target)
-                        scrubPosition = nil
-                    }
-                }
-            )
-            .tint(color)
-            .disabled(track == nil)
-
-            HStack {
-                Text(formatTime(position))
-                Spacer()
-                Text("−" + formatTime(max(0, duration - position)))
-            }
-            .font(.caption2.weight(.semibold))
-            .monospacedDigit()
-            .foregroundStyle(.white.opacity(0.6))
-        }
+        MusicProgress(clock: engine.clock, color: color, enabled: track != nil)
     }
 
     // MARK: - Knöpfe
@@ -267,4 +238,44 @@ func formatLongTime(_ seconds: TimeInterval) -> String {
         return "\(minutes / 60) Std. \(minutes % 60) Min."
     }
     return "\(max(1, minutes)) Min."
+}
+
+/// Fortschritt der Musik – beobachtet als einzige Ansicht den Takt.
+private struct MusicProgress: View {
+    @ObservedObject var clock: PlaybackClock
+    let color: Color
+    let enabled: Bool
+    @EnvironmentObject var engine: AudioEngine
+    @State private var scrubPosition: Double?
+
+    var body: some View {
+        let duration = max(engine.musicDuration, 0.1)
+        let position = scrubPosition ?? min(engine.musicPosition, duration)
+        VStack(spacing: 2) {
+            Slider(
+                value: Binding(
+                    get: { position },
+                    set: { scrubPosition = $0 }
+                ),
+                in: 0...duration,
+                onEditingChanged: { editing in
+                    if !editing, let target = scrubPosition {
+                        engine.seek(to: target)
+                        scrubPosition = nil
+                    }
+                }
+            )
+            .tint(color)
+            .disabled(!enabled)
+
+            HStack {
+                Text(formatTime(position))
+                Spacer()
+                Text("−" + formatTime(max(0, duration - position)))
+            }
+            .font(.caption2.weight(.semibold))
+            .monospacedDigit()
+            .foregroundStyle(.white.opacity(0.6))
+        }
+    }
 }

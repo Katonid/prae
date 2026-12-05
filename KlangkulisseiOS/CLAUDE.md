@@ -22,7 +22,7 @@
   zwischen Geräten läuft stattdessen über den **gemeinsamen Ordner** (1.0.2).
 - **Versionierung:** Patch + Build je +1 bei jeder neuen Fassung
   (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
-  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.12 (13).
+  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.13 (14).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist` (dort auch
   `UIBackgroundModes = audio`). **Keine Entitlements** (kein iCloud-Container):
@@ -138,7 +138,10 @@
   Änderungsstellen. Was zählt, legt `StateMerge.signature` fest: Lautheit
   und Ordnerpfade NICHT (die füllt `StateMerge.filled` beim Zusammenführen
   von der anderen Seite auf). `StateMerge.merge`: je Eintrag gewinnt der
-  jüngere Stempel, Gleichstand = lokal; Reihenfolge von der Seite mit der
+  jüngere Stempel, Gleichstand mit verschiedenem Inhalt entscheidet seit
+  1.0.13 der Inhalt (`prefersFirst`, kleinere sortierte JSON gewinnt –
+  auf allen Geräten gleich; vorher „lokal“ = mögliches ewiges
+  Gegenseitig-Überschreiben); Reihenfolge von der Seite mit der
   jüngeren Anordnung, Fremdes hinter seinen Vorgänger. Alte Stände bekommen
   beim Laden/Zusammenführen einmalig `savedAt` als Stempel
   (`materialized`) — danach ist `savedAt` bedeutungslos.
@@ -252,6 +255,21 @@
   `Components` (Titelbild, Farbwahl, Emoji-Feld, Musik-Laden-Knöpfe, Toast).
 
 ## Fallen
+
+- **Kein Takt an der Engine** (1.0.13, Nutzer: Akku leer, Gerät heiß, auch
+  im Hintergrund). Bis 1.0.12 zählte ein 4-Hz-Timer `AudioEngine.tick`
+  hoch — ein `@Published` der Engine, also zeichnete sich viermal pro
+  Sekunde JEDE Ansicht neu, die die Engine beobachtet: die Titelfolge mit
+  allen Zeilen, und jede Zeile prüfte per `fileExists`, ob ihre Datei da
+  ist (plus der Streifen „n fehlen“) — Hunderte Dateizugriffe pro Sekunde,
+  auch im Hintergrund. Jetzt: `PlaybackClock` (eigenes Objekt
+  `engine.clock`), beobachtet NUR von `MusicProgress`, `MiniStatusText`
+  und `PadProgress`; Timer läuft nur bei sichtbarer App
+  (`setUIVisible` über `scenePhase`), Toleranz 0,1 s. `engine.tick` zählt
+  nur noch echte Zustandswechsel (`changed()`). `isAvailable`
+  zwischengespeichert (`availability`, geleert beim Kopieren/Aufräumen).
+  `sameContent` ignoriert `savedAt`. Neue Fortschrittsanzeigen immer an
+  `clock` hängen, nie an die Engine.
 
 - **`MPMediaItemArtwork` nur in `nonisolated` Funktion bauen**
   (`AudioEngine.makeArtwork`). Das System ruft den Bild-Block auf einem

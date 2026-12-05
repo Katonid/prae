@@ -50,8 +50,12 @@ struct KlangkulisseApp: App {
                 }
                 .onChange(of: scenePhase) {
                     switch scenePhase {
-                    case .active:     folder.appBecameActive()
-                    case .background: folder.appWentToBackground()
+                    case .active:
+                        engine.setUIVisible(true)
+                        folder.appBecameActive()
+                    case .background:
+                        engine.setUIVisible(false)
+                        folder.appWentToBackground()
                     default:          break
                     }
                 }

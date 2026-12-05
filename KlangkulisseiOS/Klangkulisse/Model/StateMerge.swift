@@ -62,7 +62,7 @@ enum StateMerge {
             let chosen: Playlist
             switch (localPlaylists[id], remotePlaylists[id]) {
             case let (l?, r?):
-                chosen = (l.modifiedAt ?? epoch) >= (r.modifiedAt ?? epoch) ? filled(l, from: r) : filled(r, from: l)
+                chosen = prefersFirst(l, r, l.modifiedAt, r.modifiedAt) ? filled(l, from: r) : filled(r, from: l)
             case let (l?, nil): chosen = l
             case let (nil, r?): chosen = r
             default: return nil
@@ -100,7 +100,7 @@ enum StateMerge {
                                           remote.boardOrderModifiedAt ?? epoch)
 
         // Einstellungen
-        if (remote.settingsModifiedAt ?? epoch) > (local.settingsModifiedAt ?? epoch) {
+        if !prefersFirst(local.settings, remote.settings, local.settingsModifiedAt, remote.settingsModifiedAt) {
             result.settings = remote.settings
             result.settingsModifiedAt = remote.settingsModifiedAt
         }
@@ -110,6 +110,21 @@ enum StateMerge {
         result.selectedPlaylistID = rawLocal.selectedPlaylistID
         result.activeBoardID = rawLocal.activeBoardID
         return result
+    }
+
+    /// Welche Fassung gewinnt? Die jüngere. Bei gleichem Zeitstempel und
+    /// verschiedenem Inhalt entscheidet der Inhalt selbst (1.0.13) – auf jedem
+    /// Gerät gleich. Bis 1.0.12 gewann bei Gleichstand „lokal“: Zwei Geräte
+    /// hätten sich dann gegenseitig ewig überschrieben.
+    static func prefersFirst<T: Encodable & Equatable>(_ a: T, _ b: T, _ aStamp: Date?, _ bStamp: Date?) -> Bool {
+        let sa = aStamp ?? epoch, sb = bStamp ?? epoch
+        if sa != sb { return sa > sb }
+        if a == b { return true }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.sortedKeys]
+        let da = (try? encoder.encode(a)) ?? Data()
+        let db = (try? encoder.encode(b)) ?? Data()
+        return !db.lexicographicallyPrecedes(da)
     }
 
     /// Reihenfolge der Seite mit der jüngeren Anordnung; was nur die andere
@@ -132,7 +147,7 @@ enum StateMerge {
 
     /// Board: Name/Farbe/Anordnung von der jüngeren Fassung, jedes Feld einzeln.
     private static func mergedBoard(_ l: SoundBoard, _ r: SoundBoard) -> SoundBoard {
-        let localNewer = (l.modifiedAt ?? epoch) >= (r.modifiedAt ?? epoch)
+        let localNewer = prefersFirst(signature(l), signature(r), l.modifiedAt, r.modifiedAt)
         var board = localNewer ? l : r
         let other = localNewer ? r : l
         let otherPads = Dictionary(other.pads.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -142,7 +157,7 @@ enum StateMerge {
             let padIsLocal = localNewer
             let mine = padIsLocal ? pad : twin
             let theirs = padIsLocal ? twin : pad
-            return (mine.modifiedAt ?? epoch) >= (theirs.modifiedAt ?? epoch)
+            return prefersFirst(mine, theirs, mine.modifiedAt, theirs.modifiedAt)
                 ? filled(mine, from: theirs) : filled(theirs, from: mine)
         }
         return board

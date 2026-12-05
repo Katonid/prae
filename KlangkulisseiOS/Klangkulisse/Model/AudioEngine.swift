@@ -65,12 +65,7 @@ final class AudioEngine: NSObject, ObservableObject {
         try? session.setCategory(.playback, mode: .default, options: [])
         try? session.setActive(true)
 
-        ticker = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                guard let self, self.anyActivity else { return }
-                self.tick &+= 1
-            }
-        }
+        startTicker()
 
         observers.append(NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification,
@@ -799,6 +794,38 @@ final class AudioEngine: NSObject, ObservableObject {
         tick &+= 1
         updateNowPlaying()
     }
+
+    // MARK: - Takt für Fortschrittsanzeigen (1.0.13)
+
+    /// Der Takt für Fortschrittsbalken liegt in einem EIGENEN Objekt: Bis
+    /// 1.0.12 war er `tick` der Engine, und viermal pro Sekunde zeichnete
+    /// sich jede Ansicht neu, die die Engine beobachtet – die Titelfolge mit
+    /// allen Zeilen samt Dateiprüfung, auch im Hintergrund. Akku und Wärme.
+    let clock = PlaybackClock()
+    private var uiVisible = true
+
+    /// Nur solange die App sichtbar ist, gibt es etwas zu zeichnen.
+    func setUIVisible(_ visible: Bool) {
+        uiVisible = visible
+        if visible {
+            startTicker()
+            changed()
+        } else {
+            ticker?.invalidate()
+            ticker = nil
+        }
+    }
+
+    private func startTicker() {
+        guard ticker == nil, uiVisible else { return }
+        ticker = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: true) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self, self.anyActivity else { return }
+                self.clock.tick &+= 1
+            }
+        }
+        ticker?.tolerance = 0.1
+    }
 }
 
 // MARK: - AVAudioPlayerDelegate
@@ -816,4 +843,10 @@ extension AudioEngine: AVAudioPlayerDelegate {
             }
         }
     }
+}
+
+/// Takt für Fortschrittsanzeigen – nur die Anzeigen selbst beobachten ihn.
+@MainActor
+final class PlaybackClock: ObservableObject {
+    @Published var tick: Int = 0
 }
