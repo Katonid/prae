@@ -47,6 +47,18 @@ final class AudioEngine: NSObject, ObservableObject {
     private var ticker: Timer?
     private var observers: [NSObjectProtocol] = []
 
+    /// Gesamtlautstärke der App für Musik und Geräusche (1.0.9), gerätelokal.
+    /// Bei AirPlay regeln die Lautstärketasten diesen Wert – die
+    /// Systemlautstärke erreicht den Lautsprecher dort nicht.
+    @Published var masterVolume: Double = UserDefaults.standard.object(forKey: AudioEngine.masterKey) as? Double ?? 1 {
+        didSet {
+            UserDefaults.standard.set(masterVolume, forKey: Self.masterKey)
+            applyLevels()
+        }
+    }
+    private static let masterKey = "gesamtlautstaerke"
+    private var volumeObservation: NSKeyValueObservation?
+
     override init() {
         super.init()
         let session = AVAudioSession.sharedInstance()
@@ -81,7 +93,23 @@ final class AudioEngine: NSObject, ObservableObject {
         })
         updateOutput()
 
+        // Lautstärketasten: Jede Änderung der Systemlautstärke kommt hier an.
+        volumeObservation = session.observe(\.outputVolume, options: [.old, .new]) { [weak self] _, change in
+            guard let old = change.oldValue, let new = change.newValue else { return }
+            Task { @MainActor [weak self] in self?.systemVolumeChanged(from: old, to: new) }
+        }
+
         setupRemoteCommands()
+    }
+
+    /// Bei AirPlay: Tastendruck → Gesamtlautstärke in Sechzehntel-Schritten
+    /// (wie die Systemanzeige). Nähert sich die Systemlautstärke einem Ende,
+    /// wird sie auf die Mitte gesetzt, damit weitere Tastendrücke ankommen.
+    private func systemVolumeChanged(from old: Float, to new: Float) {
+        guard outputIsAirPlay, Date() > SystemVolume.shared.ignoreUntil, abs(new - old) > 0.001 else { return }
+        let step = 1.0 / 16
+        masterVolume = min(1, max(0, masterVolume + (new > old ? step : -step)))
+        if new < 0.2 || new > 0.8 { SystemVolume.shared.set(0.5) }
     }
 
     /// Liest das aktuelle Ausgabegerät (AirPlay, Bluetooth, Lautsprecher …).
@@ -120,7 +148,7 @@ final class AudioEngine: NSObject, ObservableObject {
     /// Musiklautstärke samt Angleichung an den Zielpegel (1.0.5) und
     /// Absenkung unter überlagernde Geräusche (1.0.8).
     private var targetMusicVolume: Float {
-        Float((store?.settings.musicVolume ?? 0.8) * (store?.levelGain(for: currentTrack) ?? 1)) * overlayFactor
+        Float((store?.settings.musicVolume ?? 0.8) * (store?.levelGain(for: currentTrack) ?? 1) * masterVolume) * overlayFactor
     }
 
     /// Absenkung der Musik, solange überlagernde Geräusche laufen (1 = keine).
@@ -172,7 +200,7 @@ final class AudioEngine: NSObject, ObservableObject {
 
     /// Lautstärke eines Felds samt Angleichung an den Zielpegel (1.0.5).
     private func effectVolume(_ pad: SoundPad?) -> Float {
-        Float((pad?.volume ?? 1) * (store?.levelGain(for: pad) ?? 1))
+        Float((pad?.volume ?? 1) * (store?.levelGain(for: pad) ?? 1) * masterVolume)
     }
 
     /// Nach neuen Messwerten oder geändertem Zielpegel: laufende Player nachziehen.

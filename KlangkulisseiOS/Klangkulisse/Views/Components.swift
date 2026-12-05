@@ -224,31 +224,49 @@ struct MusicImportButtons: View {
     }
 }
 
-/// Systemlautstärke als Regler (1.0.8). Bei AirPlay regelt er direkt den
-/// Lautsprecher (z. B. den HomePod) – dasselbe wie die Lautstärketasten.
-struct SystemVolumeSlider: UIViewRepresentable {
+/// Unsichtbarer Systemlautstärke-Regler (1.0.9). Er hält die Systemanzeige
+/// beim Tastendruck fern und erlaubt `SystemVolume.set`, die
+/// Systemlautstärke zurückzusetzen, damit die Tasten weiter ankommen.
+struct HiddenSystemVolume: UIViewRepresentable {
     func makeUIView(context: Context) -> MPVolumeView {
-        let view = MPVolumeView(frame: .zero)
-        view.tintColor = .white
-        hideRouteButton(in: view)
+        let view = MPVolumeView(frame: CGRect(x: 0, y: 0, width: 40, height: 20))
+        register(view)
         return view
     }
 
     func updateUIView(_ uiView: MPVolumeView, context: Context) {
-        hideRouteButton(in: uiView)
+        register(uiView)
     }
 
-    /// Der eingebaute AirPlay-Knopf ist doppelt – den gibt es daneben schon.
-    private func hideRouteButton(in view: MPVolumeView) {
+    private func register(_ view: MPVolumeView) {
         DispatchQueue.main.async {
-            for sub in view.subviews where !(sub is UISlider) {
-                sub.isHidden = true
+            if let slider = view.subviews.compactMap({ $0 as? UISlider }).first {
+                SystemVolume.shared.slider = slider
+                // Am Anschlag käme ein Tastendruck in diese Richtung nicht an.
+                let current = AVAudioSession.sharedInstance().outputVolume
+                if current < 0.2 || current > 0.8 { SystemVolume.shared.set(0.5) }
             }
         }
     }
 }
 
-/// „🔈 ——o—— 🔊 HomePod“ – nur bei AirPlay sichtbar.
+@MainActor
+final class SystemVolume {
+    static let shared = SystemVolume()
+    weak var slider: UISlider?
+    /// Bis dahin sind Änderungen der Systemlautstärke eigene, keine Tasten.
+    private(set) var ignoreUntil = Date.distantPast
+
+    func set(_ value: Float) {
+        guard let slider else { return }
+        ignoreUntil = Date().addingTimeInterval(0.6)
+        slider.setValue(value, animated: false)
+        slider.sendActions(for: .valueChanged)
+    }
+}
+
+/// Gesamtlautstärke (Musik + Geräusche) – bei AirPlay sichtbar, die
+/// Lautstärketasten bewegen diesen Regler.
 struct AirPlayVolumeRow: View {
     @EnvironmentObject var engine: AudioEngine
 
@@ -258,16 +276,16 @@ struct AirPlayVolumeRow: View {
                 Image(systemName: "hifispeaker.fill")
                     .font(.caption)
                     .foregroundStyle(Color(hex: "#f7b32b"))
-                SystemVolumeSlider()
-                    .frame(height: 30)
-                Text(engine.outputName)
+                Slider(value: $engine.masterVolume, in: 0...1)
+                    .tint(Color(hex: "#f7b32b"))
+                Text("Gesamt \(Int((engine.masterVolume * 100).rounded())) %")
                     .font(.caption2.weight(.semibold))
+                    .monospacedDigit()
                     .foregroundStyle(.white.opacity(0.7))
-                    .lineLimit(1)
-                    .frame(maxWidth: 110, alignment: .trailing)
+                    .frame(width: 78, alignment: .trailing)
             }
             .accessibilityElement(children: .contain)
-            .accessibilityLabel("Lautstärke \(engine.outputName)")
+            .accessibilityLabel("Gesamtlautstärke, auch mit den Lautstärketasten")
         }
     }
 }
