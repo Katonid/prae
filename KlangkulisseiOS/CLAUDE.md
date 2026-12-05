@@ -22,7 +22,7 @@
   zwischen Geräten läuft stattdessen über den **gemeinsamen Ordner** (1.0.2).
 - **Versionierung:** Patch + Build je +1 bei jeder neuen Fassung
   (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
-  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.9 (10).
+  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.10 (11).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist` (dort auch
   `UIBackgroundModes = audio`). **Keine Entitlements** (kein iCloud-Container):
@@ -176,6 +176,20 @@
   zählt. Sichtbar: `AirPlayVolumeRow` = Regler „Gesamt n %“ statt des
   wirkungslosen Systemreglers. Der Regler im Player bleibt die
   Musiklautstärke im Verhältnis zu den Geräuschen.
+- **Neues Gerät bekommt den Stand** (1.0.10, Meldung des Nutzers: drittes
+  Gerät verbunden, keine Playlisten). Ursache: Liegt `Klangkulisse.json`
+  auf dem neuen Gerät nur als iCloud-Platzhalter (`.Klangkulisse.json.icloud`),
+  scheiterte `Data(contentsOf:)` im reinen Schreib-Koordinator, die Datei
+  galt als „nicht da“ — und das Gerät schrieb seinen LEEREN Stand hinein
+  (die alten Geräte stellen ihn beim nächsten Abgleich wieder her, weil
+  ohne Löschvermerk nichts verloren geht). Jetzt: `coordinate(readingItemAt:
+  …, writingItemAt: …)` (das Lesen lässt iCloud erst herunterladen);
+  Platzhalter da, Datei nicht → nichts schreiben, `nil`; unlesbar → nichts
+  schreiben. `needsFirstMerge` (UserDefaults, fehlt = true) bleibt gesetzt,
+  bis ein Abgleich gelingt; solange fallen leere Vorgaben dieses Geräts
+  heraus (`dropEmptyLocal`). Nach dem Verbinden bei „lädt noch“ alle 5 s
+  erneut (2 min). Einstellungen zeigen „Im Ordner: n Playlisten, m Boards“
+  bzw. „wird noch von iCloud geladen …“ (`remoteInfo`).
 - **Alle Titel einer Playliste laden** (1.0.4, Wunsch des Nutzers):
   `FolderSync.loadPlaylist(_:)` = `refreshLocalCopies(onlyPlaylist:)`
   (ohne Geräuschfelder, setzt `missingCount` nicht) unter dem
