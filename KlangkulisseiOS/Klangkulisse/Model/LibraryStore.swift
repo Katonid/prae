@@ -183,6 +183,7 @@ final class LibraryStore: ObservableObject {
     }
 
     private func deleteFiles(of track: Track) {
+        availability[track.relativePath] = nil
         try? FileManager.default.removeItem(at: musicFileURL(track))
         if let art = track.artworkPath {
             try? FileManager.default.removeItem(at: Self.artworkDirURL.appendingPathComponent(art))
@@ -199,8 +200,20 @@ final class LibraryStore: ObservableObject {
     }
 
     /// Liegt die Datei des Titels auf diesem Gerät?
+    /// Liegt die Kopie auf dem Gerät? Zwischengespeichert (1.0.13) – die
+    /// Titelfolge fragt das für jede Zeile bei jedem Neuzeichnen.
     func isAvailable(_ track: Track) -> Bool {
-        FileManager.default.fileExists(atPath: musicFileURL(track).path)
+        if let known = availability[track.relativePath] { return known }
+        let exists = FileManager.default.fileExists(atPath: musicFileURL(track).path)
+        availability[track.relativePath] = exists
+        return exists
+    }
+
+    private var availability: [String: Bool] = [:]
+
+    /// Nach Kopieren/Löschen von Dateien neu nachsehen lassen.
+    func invalidateAvailability() {
+        availability.removeAll()
     }
 
     /// Titelbild eines Titels (einmal geladen, dann aus dem Zwischenspeicher).
@@ -747,6 +760,7 @@ final class LibraryStore: ObservableObject {
 
     /// Löscht Kopien auf dem Gerät, die kein Titel und kein Feld mehr braucht.
     func removeUnusedLocalFiles() {
+        invalidateAvailability()
         let music = Set(playlists.flatMap { $0.tracks.map(\.relativePath) })
         let art = Set(playlists.flatMap { $0.tracks.compactMap(\.artworkPath) })
         let sounds = Set(boards.flatMap { $0.pads.compactMap(\.soundPath) })

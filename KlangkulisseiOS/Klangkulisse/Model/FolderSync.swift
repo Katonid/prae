@@ -347,6 +347,9 @@ final class FolderSync: ObservableObject {
         var a = a, b = b
         a.selectedPlaylistID = nil; a.activeBoardID = nil
         b.selectedPlaylistID = nil; b.activeBoardID = nil
+        // `savedAt` ist seit 1.0.7 bedeutungslos – ein Unterschied allein
+        // soll weder Schreiben noch Übernehmen auslösen (1.0.13).
+        a.savedAt = nil; b.savedAt = nil
         return a == b
     }
 
@@ -598,6 +601,7 @@ final class FolderSync: ObservableObject {
                 }
                 while await group.next() != nil {
                     done += 1
+                    store.invalidateAvailability()
                     store.progress = BusyProgress(title: title, done: done, total: jobs.count)
                     if next < jobs.count {
                         let job = jobs[next]

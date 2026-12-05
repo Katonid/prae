@@ -210,10 +210,8 @@ struct MiniPlayerBar: View {
                             .font(.system(.subheadline, design: .rounded, weight: .semibold))
                             .foregroundStyle(.white)
                             .lineLimit(1)
-                        Text(statusText(track: track))
-                            .font(.caption2.weight(.medium))
+                        MiniStatusText(clock: engine.clock, text: { statusText(track: track) })
                             .foregroundStyle(engine.musicHeldForEffect ? Color(hex: "#f7b32b") : .white.opacity(0.6))
-                            .lineLimit(1)
                     }
                     Spacer(minLength: 0)
                 }
@@ -279,5 +277,18 @@ struct MiniPlayerBar: View {
                 .frame(width: 38, height: 44)
                 .foregroundStyle(.white.opacity(0.9))
         }
+    }
+}
+
+/// Zeit in der Musik-Leiste – beobachtet den Takt, damit nicht die ganze
+/// Leiste viermal pro Sekunde neu gezeichnet wird.
+private struct MiniStatusText: View {
+    @ObservedObject var clock: PlaybackClock
+    let text: () -> String
+
+    var body: some View {
+        Text(text())
+            .font(.caption2.weight(.medium))
+            .lineLimit(1)
     }
 }

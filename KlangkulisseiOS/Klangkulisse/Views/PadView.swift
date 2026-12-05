@@ -13,7 +13,6 @@ struct PadView: View {
 
     private var padColor: Color { Color(hex: pad.colorHex) }
     private var playing: Bool { engine.isPlaying(pad) }
-    private var progress: (current: TimeInterval, duration: TimeInterval)? { engine.progress(pad) }
 
     var body: some View {
         tile
@@ -90,12 +89,12 @@ struct PadView: View {
                     .multilineTextAlignment(.leading)
                     .shadow(color: .black.opacity(0.4), radius: 2, y: 1)
 
-                statusLine
+                PadProgress(clock: engine.clock, pad: pad, engine: engine, part: .status)
             }
             .padding(12)
             .padding(.bottom, 8)
 
-            progressBar
+            PadProgress(clock: engine.clock, pad: pad, engine: engine, part: .bar)
 
             // Feine Kontur; leuchtet beim Abspielen.
             RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -113,50 +112,6 @@ struct PadView: View {
                     .foregroundStyle(.black.opacity(0.7), .white.opacity(0.95))
                     .padding(6)
             }
-        }
-    }
-
-    @ViewBuilder
-    private var statusLine: some View {
-        if let progress {
-            HStack(spacing: 5) {
-                if playing {
-                    Image(systemName: "waveform")
-                        .symbolEffect(.variableColor.iterative, isActive: true)
-                } else if progress.current > 0.05 {
-                    Image(systemName: "pause.fill")
-                } else {
-                    Image(systemName: "play.fill")
-                }
-                Text("\(formatTime(progress.current)) / \(formatTime(progress.duration))")
-                    .monospacedDigit()
-            }
-            .font(.caption2.weight(.semibold))
-            .foregroundStyle(.white.opacity(0.9))
-        } else if !pad.isEmpty {
-            Image(systemName: "play.fill")
-                .font(.caption2)
-                .foregroundStyle(.white.opacity(0.8))
-        }
-    }
-
-    @ViewBuilder
-    private var progressBar: some View {
-        if let progress, progress.duration > 0 {
-            GeometryReader { geo in
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(.white.opacity(0.18))
-                    Capsule()
-                        .fill(.white.opacity(0.95))
-                        .frame(width: max(4, geo.size.width * min(1, progress.current / progress.duration)))
-                }
-                .frame(height: 4)
-                .frame(maxHeight: .infinity, alignment: .bottom)
-            }
-            .padding(.horizontal, 12)
-            .padding(.bottom, 8)
-            .allowsHitTesting(false)
         }
     }
 
@@ -227,4 +182,68 @@ private struct PadGestures: ViewModifier {
                 }
         }
     }
+}
+
+/// Laufzeit und Balken eines Felds – beobachten den Takt (1.0.13).
+private struct PadProgress: View {
+    enum Part { case status, bar }
+    @ObservedObject var clock: PlaybackClock
+    let pad: SoundPad
+    @ObservedObject var engine: AudioEngine
+    let part: Part
+
+    private var playing: Bool { engine.isPlaying(pad) }
+    private var progress: (current: TimeInterval, duration: TimeInterval)? { engine.progress(pad) }
+
+    var body: some View {
+        switch part {
+        case .status: statusLine
+        case .bar: progressBar
+        }
+    }
+
+    @ViewBuilder
+    private var statusLine: some View {
+        if let progress {
+            HStack(spacing: 5) {
+                if playing {
+                    Image(systemName: "waveform")
+                        .symbolEffect(.variableColor.iterative, isActive: true)
+                } else if progress.current > 0.05 {
+                    Image(systemName: "pause.fill")
+                } else {
+                    Image(systemName: "play.fill")
+                }
+                Text("\(formatTime(progress.current)) / \(formatTime(progress.duration))")
+                    .monospacedDigit()
+            }
+            .font(.caption2.weight(.semibold))
+            .foregroundStyle(.white.opacity(0.9))
+        } else if !pad.isEmpty {
+            Image(systemName: "play.fill")
+                .font(.caption2)
+                .foregroundStyle(.white.opacity(0.8))
+        }
+    }
+
+    @ViewBuilder
+    private var progressBar: some View {
+        if let progress, progress.duration > 0 {
+            GeometryReader { geo in
+                ZStack(alignment: .leading) {
+                    Capsule()
+                        .fill(.white.opacity(0.18))
+                    Capsule()
+                        .fill(.white.opacity(0.95))
+                        .frame(width: max(4, geo.size.width * min(1, progress.current / progress.duration)))
+                }
+                .frame(height: 4)
+                .frame(maxHeight: .infinity, alignment: .bottom)
+            }
+            .padding(.horizontal, 12)
+            .padding(.bottom, 8)
+            .allowsHitTesting(false)
+        }
+    }
+
 }
