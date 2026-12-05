@@ -22,7 +22,7 @@
   zwischen Geräten läuft stattdessen über den **gemeinsamen Ordner** (1.0.2).
 - **Versionierung:** Patch + Build je +1 bei jeder neuen Fassung
   (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
-  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.8 (9).
+  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.9 (10).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist` (dort auch
   `UIBackgroundModes = audio`). **Keine Entitlements** (kein iCloud-Container):
@@ -161,13 +161,21 @@
   um den Abstand. `updateOverlay()` läuft am Ende jedes `effectsChanged`
   (absenken in 0,25 s, zurück in ≤ 2 s); nichts, solange die Musik für ein
   unterbrechendes Geräusch gehalten wird. Untergrenze 0,03.
-  **AirPlay-Lautstärke** (1.0.8, Wunsch des Nutzers: mit den Tasten am iPad
-  regeln): Die Tasten steuert iOS, nicht die App — ob sie bei AirPlay den
-  HomePod oder das iPad regeln, entscheidet das System. Deshalb
-  `SystemVolumeSlider` (= `MPVolumeView`, eingebauter Routenknopf
-  ausgeblendet) in `AirPlayVolumeRow`, nur bei AirPlay sichtbar, im Player
-  und in der Musik-Leiste der Geräusche-Ansicht. Regelt direkt den
-  Lautsprecher.
+  **AirPlay-Lautstärke / Lautstärketasten** (1.0.8 → 1.0.9, Wunsch des
+  Nutzers): Beim Nutzer erreicht die **Systemlautstärke** den AirPlay-
+  Lautsprecher nicht (Tasten wirkungslos, `MPVolumeView` aus 1.0.8 ohne
+  Funktion — Bildschirmfoto 12/2026); nur die Player-Lautstärke
+  (`AVAudioPlayer.volume`) kommt an. Deshalb seit 1.0.9:
+  `AudioEngine.masterVolume` (UserDefaults, gerätelokal) wirkt auf Musik
+  UND Geräusche; KVO auf `AVAudioSession.outputVolume` → bei AirPlay je
+  Tastendruck ±1/16. Nähert sich die Systemlautstärke einem Ende (< 0,2 /
+  > 0,8), setzt `SystemVolume.set(0.5)` sie über den Regler eines
+  unsichtbaren `MPVolumeView` (`HiddenSystemVolume`, nur bei AirPlay im
+  Fenster; unterdrückt zugleich die Systemanzeige) zurück, damit weitere
+  Drücke ankommen; `ignoreUntil` verhindert, dass das als Tastendruck
+  zählt. Sichtbar: `AirPlayVolumeRow` = Regler „Gesamt n %“ statt des
+  wirkungslosen Systemreglers. Der Regler im Player bleibt die
+  Musiklautstärke im Verhältnis zu den Geräuschen.
 - **Alle Titel einer Playliste laden** (1.0.4, Wunsch des Nutzers):
   `FolderSync.loadPlaylist(_:)` = `refreshLocalCopies(onlyPlaylist:)`
   (ohne Geräuschfelder, setzt `missingCount` nicht) unter dem

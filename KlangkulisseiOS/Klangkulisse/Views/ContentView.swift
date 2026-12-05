@@ -49,6 +49,16 @@ struct ContentView: View {
             .overlay(alignment: .top) { importBanner }
             .overlay(alignment: .bottom) { toast }
         }
+        .background(alignment: .topLeading) {
+            // Bei AirPlay: Lautstärketasten abfangen (siehe AudioEngine.masterVolume).
+            if engine.outputIsAirPlay {
+                HiddenSystemVolume()
+                    .frame(width: 40, height: 20)
+                    .opacity(0.02)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
         .preferredColorScheme(.dark)
         .sheet(isPresented: $showSettings) {
             SettingsView()
