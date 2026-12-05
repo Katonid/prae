@@ -27,7 +27,7 @@ final class FolderSync: ObservableObject {
     private var pushTask: Task<Void, Never>?
     private var pollTask: Task<Void, Never>?
 
-    static let stateFileName = "Klangkulisse.json"
+    nonisolated static let stateFileName = "Klangkulisse.json"
     private static let bookmarkKey = "gemeinsamerOrdnerLesezeichen"
 
     var isConnected: Bool { rootURL != nil }
