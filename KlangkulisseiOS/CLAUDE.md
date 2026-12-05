@@ -22,7 +22,7 @@
   zwischen Geräten läuft stattdessen über den **gemeinsamen Ordner** (1.0.2).
 - **Versionierung:** Patch + Build je +1 bei jeder neuen Fassung
   (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
-  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.7 (8).
+  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.8 (9).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist` (dort auch
   `UIBackgroundModes = audio`). **Keine Entitlements** (kein iCloud-Container):
@@ -151,6 +151,23 @@
   Stand inzwischen nicht geändert hat (sonst bis zu 3 Runden), und
   `pushSoon` ist jetzt ein Abgleich. Auswahl (Playliste/Board) bleibt
   immer gerätelokal.
+- **Überlagern mit Garantie** (1.0.8, Wunsch des Nutzers): Je Feld
+  „Musik unterbrechen / Überlagern“ (Segment; Modell weiterhin
+  `interruptsMusic`). Überlagernde Felder senken die Musik über
+  `overlayFactor` (steckt in `targetMusicVolume`, damit jeder Rückweg ihn
+  beachtet) so weit, dass das Geräusch um `settings.overlayHeadroom` dB
+  (Vorgabe 8, Regler 3–20) lauter ist: aus den gemessenen Lautheiten samt
+  Musikregler, Feldregler und Angleichungsfaktor; ohne Messwert pauschal
+  um den Abstand. `updateOverlay()` läuft am Ende jedes `effectsChanged`
+  (absenken in 0,25 s, zurück in ≤ 2 s); nichts, solange die Musik für ein
+  unterbrechendes Geräusch gehalten wird. Untergrenze 0,03.
+  **AirPlay-Lautstärke** (1.0.8, Wunsch des Nutzers: mit den Tasten am iPad
+  regeln): Die Tasten steuert iOS, nicht die App — ob sie bei AirPlay den
+  HomePod oder das iPad regeln, entscheidet das System. Deshalb
+  `SystemVolumeSlider` (= `MPVolumeView`, eingebauter Routenknopf
+  ausgeblendet) in `AirPlayVolumeRow`, nur bei AirPlay sichtbar, im Player
+  und in der Musik-Leiste der Geräusche-Ansicht. Regelt direkt den
+  Lautsprecher.
 - **Alle Titel einer Playliste laden** (1.0.4, Wunsch des Nutzers):
   `FolderSync.loadPlaylist(_:)` = `refreshLocalCopies(onlyPlaylist:)`
   (ohne Geräuschfelder, setzt `missingCount` nicht) unter dem

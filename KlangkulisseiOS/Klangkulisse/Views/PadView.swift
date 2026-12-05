@@ -65,7 +65,7 @@ struct PadView: View {
                         PadBadge(symbol: "repeat", text: "Schleife")
                     }
                     if !pad.isEmpty && !pad.interruptsMusic {
-                        PadBadge(symbol: "music.note", text: "mit Musik")
+                        PadBadge(symbol: "square.stack.fill", text: "überlagert")
                     }
                     if !pad.isEmpty && pad.interruptsMusic && pad.afterEffect == .nothing {
                         PadBadge(symbol: "speaker.slash.fill", text: "danach Stille")

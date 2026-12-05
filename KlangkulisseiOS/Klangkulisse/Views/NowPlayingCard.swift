@@ -32,6 +32,7 @@ struct NowPlayingCard: View {
             controls
             optionsRow
             outputRow
+            AirPlayVolumeRow()
         }
         .padding(18)
         .background(.white.opacity(0.05), in: RoundedRectangle(cornerRadius: 26, style: .continuous))

@@ -129,10 +129,12 @@ struct SettingsView: View {
                       value: $store.settings.musicFadeIn, range: 0...8, step: 0.5)
             sliderRow("Ausblenden beim Stopp-Knopf: \(formatSeconds(store.settings.stopFade))",
                       value: $store.settings.stopFade, range: 0...6, step: 0.5)
+            sliderRow("Überlagernde Geräusche lauter als die Musik um: \(Int(store.settings.overlayHeadroom)) dB",
+                      value: $store.settings.overlayHeadroom, range: 3...20, step: 1)
         } header: {
             Text("Musik und Geräusche")
         } footer: {
-            Text("Startet ein Geräusch, blendet die Musik aus. Ist das Geräusch zu Ende oder gestoppt, kommt die Musik an derselben Stelle zurück. Ob ein Feld die Musik unterbricht, lässt sich je Feld einstellen.")
+            Text("Startet ein Geräusch, blendet die Musik aus. Ist das Geräusch zu Ende oder gestoppt, kommt die Musik an derselben Stelle zurück. Je Feld lässt sich stattdessen „Überlagern“ wählen: Dann läuft die Musik weiter, aber so viel leiser, dass das Geräusch um den eingestellten Abstand lauter ist (6 dB = deutlich, 10 dB = etwa doppelt so laut empfunden).")
         }
     }
 

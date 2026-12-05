@@ -126,13 +126,17 @@ struct PadEditorView: View {
 
     private var musicSection: some View {
         Section {
-            Toggle("Musik währenddessen ausblenden", isOn: Binding(
+            Picker("Während des Geräuschs", selection: Binding(
                 get: { pad.interruptsMusic },
                 set: { value in
                     update { $0.interruptsMusic = value }
                     if let fresh = store.pad(padID) { engine.applyPadSettings(fresh) }
                 }
-            ))
+            )) {
+                Text("Musik unterbrechen").tag(true)
+                Text("Überlagern").tag(false)
+            }
+            .pickerStyle(.segmented)
             if pad.interruptsMusic {
                 Picker("Nach dem Geräusch", selection: Binding(
                     get: { pad.afterEffect },
@@ -169,7 +173,9 @@ struct PadEditorView: View {
         } header: {
             Text("Zusammenspiel mit der Musik")
         } footer: {
-            Text("Eingeschaltet: Beim Start des Geräuschs blendet die Musik aus. Ist das Geräusch zu Ende oder gestoppt, passiert, was unter „Nach dem Geräusch“ steht: die bisherige Musik an derselben Stelle weiter, eine andere Playliste von vorn – oder die Musik bleibt aus. Ausgeschaltet: Das Geräusch läuft über der Musik (z. B. leiser Regen). Wie lange und wie stark ausgeblendet wird, steht in den Einstellungen.")
+            Text(pad.interruptsMusic
+                 ? "Unterbrechen: Beim Start des Geräuschs blendet die Musik aus. Ist das Geräusch zu Ende oder gestoppt, passiert, was unter „Nach dem Geräusch“ steht: die bisherige Musik an derselben Stelle weiter, eine andere Playliste von vorn – oder die Musik bleibt aus."
+                 : "Überlagern: Die Musik läuft weiter, wird aber so weit leiser, dass das Geräusch immer deutlich lauter ist (Abstand in den Einstellungen unter „Musik und Geräusche“). Danach kommt die Musik von selbst wieder auf ihre Lautstärke.")
         }
     }
 
