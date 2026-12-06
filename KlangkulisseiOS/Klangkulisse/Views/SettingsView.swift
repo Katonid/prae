@@ -316,8 +316,13 @@ struct SettingsView: View {
     private var infoSection: some View {
         Section {
             LabeledContent("Fassung", value: appVersion)
+            NavigationLink {
+                PlaybackLogView()
+            } label: {
+                Label("Wiedergabe-Protokoll", systemImage: "list.bullet.rectangle")
+            }
         } footer: {
-            Text("Tipp für den Abend: Gerät per Kabel oder Bluetooth an die Anlage, „Nicht stören“ einschalten. Der Bildschirm bleibt an, solange die App offen ist; die Musik läuft auch im Hintergrund und lässt sich im Kontrollzentrum steuern.")
+            Text("Tipp für den Abend: Gerät per Kabel oder Bluetooth an die Anlage, „Nicht stören“ einschalten. Die Musik läuft auch im Hintergrund und lässt sich im Kontrollzentrum steuern. Das Protokoll zeigt mit Uhrzeit, was die App beim Abspielen getan hat – hilfreich, wenn Störgeräusche auftreten.")
         }
     }
 

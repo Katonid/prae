@@ -315,6 +315,7 @@ final class FolderSync: ObservableObject {
                     if Self.fileKey(result.merged) != Self.fileKey(local) { filesChanged = true }
                     store.adopt(remote: result.merged)
                     adopted = true
+                    PlaybackLog.shared.add("Abgleich: Stand eines anderen Geräts übernommen\(filesChanged ? " (mit Dateiänderungen)" : "")")
                 } else {
                     // Während des Abgleichs wurde hier etwas geändert –
                     // nicht überschreiben, sondern gleich nochmal zusammenführen.
@@ -571,6 +572,7 @@ final class FolderSync: ObservableObject {
         var replaced = Set<String>()
         var missing = 0
         let fm = FileManager.default
+        let inUse = store.filesInUse?() ?? []
 
         func plan(sourcePath: String, target: URL, artworkTarget: URL?) {
             let source = rootURL.appendingPathComponent(sourcePath)
@@ -584,6 +586,10 @@ final class FolderSync: ObservableObject {
             }
             if !localExists {
                 jobs.append(Job(source: source, target: target, artworkTarget: artworkTarget))
+            } else if inUse.contains(target.standardizedFileURL.path) {
+                // Läuft gerade – nicht unter dem Player austauschen (1.0.15);
+                // der nächste Abgleich holt die neue Fassung.
+                return
             } else if let sourceDate = MediaImporter.modificationDate(source),
                       let localDate = MediaImporter.modificationDate(target),
                       sourceDate.timeIntervalSince(localDate) > 2 {
@@ -618,9 +624,13 @@ final class FolderSync: ObservableObject {
             store.progress = BusyProgress(title: title, done: 0, total: jobs.count)
             var done = 0
             // Bis zu vier Dateien gleichzeitig – iCloud lädt dann parallel.
+            // Läuft gerade etwas, nur eine (1.0.15): Über AirPlay teilen sich
+            // Musik und Downloads dasselbe WLAN.
+            let parallel = (store.isPlaybackActive?() == true && onlyPlaylist == nil) ? 1 : 4
+            PlaybackLog.shared.add("Kopiere \(jobs.count) Datei(en) aus dem Ordner (\(parallel) gleichzeitig)")
             await withTaskGroup(of: Void.self) { group in
                 var next = 0
-                while next < min(4, jobs.count) {
+                while next < min(parallel, jobs.count) {
                     let job = jobs[next]
                     next += 1
                     group.addTask(priority: .utility) { await Self.perform(job) }
