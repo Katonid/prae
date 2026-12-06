@@ -31,6 +31,12 @@ struct KlangkulisseApp: App {
         store.onLevelsChanged = { [weak engine] in
             engine?.applyLevels()
         }
+        store.isPlaybackActive = { [weak engine] in
+            engine?.isPlayingAnything ?? false
+        }
+        store.filesInUse = { [weak engine] in
+            engine?.filesInUse ?? []
+        }
         _store = StateObject(wrappedValue: store)
         _engine = StateObject(wrappedValue: engine)
         _folder = StateObject(wrappedValue: folder)
@@ -43,8 +49,6 @@ struct KlangkulisseApp: App {
                 .environmentObject(engine)
                 .environmentObject(folder)
                 .onAppear {
-                    // Bildschirm während des Abends wach halten.
-                    UIApplication.shared.isIdleTimerDisabled = true
                     folder.start()
                     store.measureLevelsIfNeeded()
                 }
@@ -55,6 +59,7 @@ struct KlangkulisseApp: App {
                         folder.appBecameActive()
                     case .background:
                         engine.setUIVisible(false)
+                        PlaybackLog.shared.save()
                         folder.appWentToBackground()
                     default:          break
                     }
