@@ -88,7 +88,14 @@ final class Reisewerk: ObservableObject, Identifiable {
     // Muster wie die Stufenprobe bei Schulalarm und der Kartenmesser der
     // Abfahrtstafel: Wo sich eine Ursache nicht erschließen lässt, muss
     // eine Probe entscheiden.
-    @Published var letzterGriff: String?
+    //
+    // NICHT MEHR `@Published` (ab 1.0.59). Geschrieben wird sie bei JEDEM
+    // Tipp, beim Aufsetzen und beim Loslassen jeder Geste, und jedes
+    // Schreiben in ein `@Published` des Werks zeichnet alles neu, was am
+    // Werk hängt: die ganze Bühne, die Kapitelliste, den Inspektor. Bei
+    // 340 Seiten ist das das Haken nach jedem Antippen. Die Zeile wird
+    // gelesen, wenn „Bedienung prüfen" ohnehin neu zeichnet.
+    var letzterGriff: String?
     // Was beim letzten Zoomen der BUEHNE gerechnet wurde (ab 1.0.22).
     //
     // Eine eigene Zeile neben `letzterGriff`, weil es zwei verschiedene
@@ -98,7 +105,7 @@ final class Reisewerk: ObservableObject, Identifiable {
     // zoome, dann springt sie immer in irgendeine offenbar vorgerasterte
     // Position." Geschrieben wird EINMAL je Geste und nie je Bildpunkt —
     // ein `@Published` im Sekundentakt waere der Fehler aus 1.0.16.
-    @Published var letzteBuehne: String?
+    var letzteBuehne: String?
     @Published var zeigeGriffprobe = false
 
     // WO DIE BILDER DIESES BUCHES LIEGEN (ab 1.0.71).
@@ -539,6 +546,11 @@ final class Reisewerk: ObservableObject, Identifiable {
     // und die Seitenfolge (die ihn für die Titelseite braucht) hätte einen
     // anderen als die Tagesseiten.
     var automat: Layoutautomat { reise.automat }
+
+    // Ob das Buch im Stil Lebensbuch steht — OHNE den Automaten zu bauen
+    // (ab 1.0.59). `automat.istLebensbuch` stand im Körper der Bühne und
+    // baute bei jedem Zeichnen ein Verzeichnis aller Fotos und Einträge.
+    var istLebensbuch: Bool { reise.buchstil.id == Buchstil.lebensbuch.id }
 
     // WER ENTSCHEIDET, OB HANDARBEIT STEHEN BLEIBT, IST DER NUTZER (ab 1.0.32).
     //
