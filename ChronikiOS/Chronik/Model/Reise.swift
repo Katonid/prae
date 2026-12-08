@@ -482,9 +482,33 @@ struct Reise: Identifiable, Codable {
     }
 
     /// Der Beginn des Kapitels, in das ein Datum fällt.
+    // GEMERKT JE TAG (ab 1.0.61). Gemessen vom Nutzer 12/2026 unter Tempo:
+    // „Hänger (längster): 16.3 s · 779× über 0,2 s, zusammen 2280.2 s".
+    // Diese Frage („in welches Kapitel gehört dieser Tag?") rechnet mit dem
+    // Kalender — Monatsdifferenz, dann zwei Prüfschleifen mit je mehreren
+    // Datumsrechnungen — und sie wird je TEXTEINTRAG gestellt
+    // (`eintragKapitel` → `kapiteleintraege`), und das bei jedem Zeichnen:
+    // 19-mal in der Kapitelliste (Zähler je Zeile), zweimal im Kapitel-Menü,
+    // im Automaten. Mit jedem geschriebenen Text wurde jede Bewegung
+    // teurer. Die Antwort hängt nur am Raster und am Tag, also wird sie je
+    // Tag einmal gerechnet; ändert sich das Raster, fängt der Vorrat neu an.
     func kapitelbeginn(_ datum: Tagesdatum) -> Tagesdatum {
+        Kapitelvorrat.sperre.lock()
+        if Kapitelvorrat.raster != zeitraster {
+            Kapitelvorrat.raster = zeitraster
+            Kapitelvorrat.beginn.removeAll()
+        }
+        if let da = Kapitelvorrat.beginn[datum] {
+            Kapitelvorrat.sperre.unlock()
+            return da
+        }
+        Kapitelvorrat.sperre.unlock()
         let k = zeitraster.kapitel(zeitraster.index(fuer: datum.mittag))
-        return Tagesdatum(k.beginn)
+        let ergebnis = Tagesdatum(k.beginn)
+        Kapitelvorrat.sperre.lock()
+        if Kapitelvorrat.raster == zeitraster { Kapitelvorrat.beginn[datum] = ergebnis }
+        Kapitelvorrat.sperre.unlock()
+        return ergebnis
     }
 
     func kapitel(_ datum: Tagesdatum) -> Kapitel {
@@ -643,4 +667,12 @@ struct Reise: Identifiable, Codable {
     // Ausgabeblatt stand damit eine andere Zahl, als die Datei hinterher
     // Seiten hatte.
     var seitenzahl: Int { blockseiten + (hatRueckseite ? 2 : 0) }
+}
+
+// Der Vorrat zu `Reise.kapitelbeginn` (ab 1.0.61). Gesperrt, weil der
+// Automat auch abseits des Hauptfadens rechnen kann.
+enum Kapitelvorrat {
+    static let sperre = NSLock()
+    nonisolated(unsafe) static var raster: Zeitraster?
+    nonisolated(unsafe) static var beginn: [Tagesdatum: Tagesdatum] = [:]
 }

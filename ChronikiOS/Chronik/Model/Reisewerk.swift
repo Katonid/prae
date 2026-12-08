@@ -14,6 +14,14 @@ final class Reisewerk: ObservableObject, Identifiable {
 
     @Published var reise: Reise { didSet { geplantSichern() } }
     @Published var gewaehlterTag: UUID?
+    // WOHIN DIE BÜHNE ROLLEN SOLL — ausdrücklich, und NUR das (ab 1.0.61).
+    // Bis 1.0.60 rollte jede Änderung von `gewaehlterTag` an den Anfang des
+    // Kapitels; gesetzt wird der aber auch beim Sichern eines Textes, beim
+    // Verschieben ins Nachbarkapitel und von der Bühne selbst. Gemessen vom
+    // Nutzer 12/2026: „Sprung der Seite: 6× · zuletzt 15913 pt nach: Sprung
+    // an den Kapitelanfang (Kapitelwahl)". Jetzt rollt nur, wer hier etwas
+    // hineinschreibt: die Kapitelliste und ein neu angelegtes Kapitel.
+    @Published var kapitelsprung: UUID?
     @Published var gewaehlterBlock: UUID?
     // AUF WELCHER SEITE ETWAS EINGESETZT WIRD (ab 1.0.61).
     //
@@ -532,6 +540,7 @@ final class Reisewerk: ObservableObject, Identifiable {
         let stelle = reise.tagIndex(fuer: datum)
         neuAnordnen(reise.tage[stelle].id, erzwingen: true)
         gewaehlterTag = reise.tage.first { $0.datum == datum }?.id
+        kapitelsprung = gewaehlterTag
     }
 
     func tagLoeschen(_ id: UUID) {

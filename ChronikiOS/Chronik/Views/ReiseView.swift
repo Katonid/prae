@@ -532,7 +532,13 @@ struct ReiseView: View {
                 buehnenhoehe = groesse.height
             }
             // Ein Tipp in der Tagesliste ROLLT zu diesem Tag (ab 1.0.28).
-            .onChange(of: werk.gewaehlterTag) { _, _ in springeZuGewaehltem() }
+            // Nur ein AUSDRÜCKLICHER Sprung rollt (ab 1.0.61) — nicht jede
+            // Änderung des gewählten Kapitels.
+            .onChange(of: werk.kapitelsprung) { _, ziel in
+                guard ziel != nil else { return }
+                springeZuGewaehltem()
+                werk.kapitelsprung = nil
+            }
             // Ein Sprung zu einem Befund der Druckprüfung (ab 1.0.93).
             .onChange(of: werk.sprungZuSeite) { _, _ in springeZuBefund() }
             // Passt ein Textkasten nach dem Ziehen wieder, gehört seine
@@ -842,7 +848,7 @@ struct ReiseView: View {
     private func springeZuGewaehltem() {
         // Nur eine Wahl von AUSSEN rollt (Kapitelliste, Sprung aus einem
         // Blatt) — nie die, die die Bühne selbst getroffen hat (ab 1.0.60).
-        guard let tag = werk.gewaehlterTag, tag != tagVonDerBuehne, tag != tagImBlick,
+        guard let tag = werk.kapitelsprung ?? werk.gewaehlterTag, tag != tagImBlick,
               let kennung = ersteKennung(fuer: tag) else { return }
         werk.letzterGriff = "Sprung an den Kapitelanfang (Kapitelwahl)"
         rollnummer += 1
