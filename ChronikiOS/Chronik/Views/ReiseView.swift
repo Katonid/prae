@@ -37,6 +37,8 @@ struct ReiseView: View {
     // `Zweifingerlupe`). Solange nicht, bleibt die SwiftUI-Geste die Lupe —
     // nie beide zugleich, sonst zöge jede Bewegung doppelt.
     @State private var lupeAngebracht = false
+    // Welches Kapitel zuletzt die Bühne selbst gewählt hat (ab 1.0.60).
+    @State private var tagVonDerBuehne: UUID?
     @State private var lupengriff = Lupengriff()
     // Wie breit die Bühne ist. GEMESSEN und gemerkt, nicht geschätzt:
     // Daran hängt der eingepasste Maßstab, und den brauchen die Lupen und
@@ -542,6 +544,14 @@ struct ReiseView: View {
             // Und umgekehrt: Was oben im Bild steht, ist der gewählte Tag.
             .onChange(of: tagImBlick) { _, neu in
                 guard let neu, neu != werk.gewaehlterTag else { return }
+                // Gemerkt, dass DIE BÜHNE gewählt hat (ab 1.0.60): Diese Wahl
+                // darf nie selbst rollen. Bis 1.0.59 lief sie über
+                // `onChange(of: gewaehlterTag)` in `springeZuGewaehltem`, und
+                // stand `tagImBlick` dort schon wieder anders (Kapitelgrenze
+                // in der Mitte des Bildes, die Lage gerade nachgerechnet),
+                // rollte die Bühne an den ANFANG des Kapitels — für den
+                // Menschen davor ein Sprung auf eine Nachbarseite.
+                tagVonDerBuehne = neu
                 werk.gewaehlterTag = neu
             }
             // Einzelseiten und Doppelseiten zählen ihre Reihen VERSCHIEDEN
@@ -824,13 +834,17 @@ struct ReiseView: View {
         guard let seite = werk.sprungZuSeite else { return }
         werk.sprungZuSeite = nil
         guard let kennung = kennung(fuerSeite: seite) else { return }
+        werk.letzterGriff = "Sprung zu einer Seite (Befund/Foto zeigen)"
         rollnummer += 1
         rollwunsch = Rollwunsch(kennung: kennung, anker: .top, nummer: rollnummer)
     }
 
     private func springeZuGewaehltem() {
-        guard let tag = werk.gewaehlterTag, tag != tagImBlick,
+        // Nur eine Wahl von AUSSEN rollt (Kapitelliste, Sprung aus einem
+        // Blatt) — nie die, die die Bühne selbst getroffen hat (ab 1.0.60).
+        guard let tag = werk.gewaehlterTag, tag != tagVonDerBuehne, tag != tagImBlick,
               let kennung = ersteKennung(fuer: tag) else { return }
+        werk.letzterGriff = "Sprung an den Kapitelanfang (Kapitelwahl)"
         rollnummer += 1
         rollwunsch = Rollwunsch(kennung: kennung, anker: .top, nummer: rollnummer)
     }
@@ -1019,6 +1033,7 @@ struct ReiseView: View {
             lupe = gedeckelt(anfang * faktor) / anfang
         case .endet:
             guard zoomAnfang != nil else { return }
+            werk.letzterGriff = "Zoom mit zwei Fingern"
             let anfang = zoomAnfang ?? massstabJetzt
             let neu = gedeckelt(anfang * faktor)
             lupe = 1
