@@ -31,6 +31,7 @@ struct Zweifingerlupe: UIViewRepresentable {
     // verworfen statt geschrieben.
     static var zoomzaehler = 0
     static var zoomLaeuft = false
+    static var spruenge = 0
 
     /// Ob gezoomt werden darf (über einem gewählten Foto gehören zwei Finger
     /// dem Bildausschnitt).
@@ -146,10 +147,36 @@ struct Zweifingerlupe: UIViewRepresentable {
             gefunden.addGestureRecognizer(neu)
             erkenner = neu
             rolle = gefunden
+            // SPRUNGWACHE (ab 1.0.60, gemeldet 12/2026: „Die App springt …
+            // grundsätzlich immer auf benachbarte Seiten, wenn ich eine
+            // Aktion auf einer Seite ausgeführt habe."). Jede Bewegung der
+            // Rolle um mehr als eine halbe Bildschirmhöhe in EINEM Schritt,
+            // die weder ein Finger noch ein Zoom verursacht hat, wird mit dem
+            // letzten Handgriff unter Einstellungen → Tempo vermerkt
+            // („Sprung der Seite"). Damit lässt sich beim nächsten Befund
+            // sagen, welcher Handgriff springt, statt es zu vermuten.
+            beobachtung = gefunden.observe(\.contentOffset, options: [.old, .new]) { rolle, wert in
+                guard let alt = wert.oldValue, let neu = wert.newValue else { return }
+                let weg = hypot(neu.x - alt.x, neu.y - alt.y)
+                guard weg > rolle.bounds.height * 0.5, !rolle.isDragging, !rolle.isDecelerating,
+                      !Zweifingerlupe.zoomLaeuft else { return }
+                DispatchQueue.main.async {
+                    let was = MainActor.assumeIsolated { Haengerwache.notiz() }
+                    Zweifingerlupe.spruenge += 1
+                    var zusatz = "\(Zweifingerlupe.spruenge)× · zuletzt "
+                        + String(format: "%.0f pt", Double(neu.y - alt.y))
+                    if !was.isEmpty { zusatz += " nach: " + was }
+                    Tempomesser.melde("Sprung der Seite", dauer: 0, zusatz: zusatz)
+                }
+            }
             DispatchQueue.main.async { self.angebracht(true) }
         }
 
+        private var beobachtung: NSKeyValueObservation?
+
         func abnehmen() {
+            beobachtung?.invalidate()
+            beobachtung = nil
             if let erkenner { erkenner.view?.removeGestureRecognizer(erkenner) }
             erkenner = nil
             rolle?.panGestureRecognizer.isEnabled = true
