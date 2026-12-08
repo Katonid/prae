@@ -755,7 +755,15 @@ struct SeitenflaecheView: View, Equatable {
         // EINMAL je Änderung, nicht bei jedem Neuzeichnen: Dahinter steckt
         // ein voller CoreText-Satz. Der Schlüssel nennt nur, was den
         // Befund ändern kann — Block, Rahmenmaße, Textlänge.
-        .task(id: ueberlaufschluessel) { werk.textUeberlauf = ueberlaufMessen() }
+        // NUR BEI ECHTER ÄNDERUNG geschrieben (ab 1.0.59). Jede Seite, die
+        // beim Blättern ins Bild kommt, startet diese Aufgabe — und schrieb
+        // bis 1.0.58 `nil` in ein `@Published` des Werks, auch wenn dort
+        // schon `nil` stand. Jedes solche Schreiben zeichnet die ganze
+        // Bühne neu: beim Blättern durch ein langes Buch ein Haken je Seite.
+        .task(id: ueberlaufschluessel) {
+            let neu = ueberlaufMessen()
+            if werk.textUeberlauf != neu { werk.textUeberlauf = neu }
+        }
     }
 
     private var ueberlaufschluessel: String {
@@ -918,12 +926,14 @@ struct SeitenflaecheView: View, Equatable {
 
     private func einfachtipp(_ punkt: CGPoint) {
         guard bearbeitbar else { return }
-        werk.textBearbeitung = nil
+        if werk.textBearbeitung != nil { werk.textBearbeitung = nil }
         // EIN TIPP WÄHLT AUCH DIE SEITE (ab 1.0.61). Er tut es als
         // Erstes und unabhängig davon, ob ein Block getroffen wurde: Wer
         // ins Leere tippt, meint genau dieses Blatt — und danach sagt die
         // Umrandung, dass er es bekommen hat.
-        if seitenwahlMoeglich { werk.gewaehlteSeite = buchseite.seite.id }
+        if seitenwahlMoeglich, werk.gewaehlteSeite != buchseite.seite.id {
+            werk.gewaehlteSeite = buchseite.seite.id
+        }
         let treffer = blockUnter(punkt)
         werk.letzterGriff = treffer.map { "Tipp auf \($0.inhalt.name)" } ?? "Tipp ins Leere"
         guard let treffer else {

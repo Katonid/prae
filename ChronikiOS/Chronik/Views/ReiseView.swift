@@ -1423,7 +1423,7 @@ struct ReiseView: View {
             // geboten bekomme, ab hier neu aufbauen"). Steht beim gewählten
             // Foto oder Text eines Kapitels im Lebensbuch.
             if let block = gewaehlterBlock, block.fotoID != nil || block.inhalt.istText,
-               werk.automat.istLebensbuch, werk.tag?.vorwort == false {
+               werk.istLebensbuch, werk.tag?.vorwort == false {
                 Button {
                     werk.abHierNeuAufbauen(block: block.id)
                 } label: {

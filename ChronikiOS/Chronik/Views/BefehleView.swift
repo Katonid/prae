@@ -127,7 +127,7 @@ struct BefehleView: View {
 
         // Kapitel und Neu verteilen
         let k = "Kapitel und Neu verteilen"
-        if let id = block, werk.automat.istLebensbuch {
+        if let id = block, werk.istLebensbuch {
             dazu(k, "Ab hier neu aufbauen (Fotos rücken auf)", "Foto oder Text antippen \u{2192} unten \u{201E}Ab hier neu aufbauen\u{201C}",
                  "aufrücken hochziehen lücke gelöscht nachrücken ab hier", "arrow.down.to.line.compact",
                  .tun { werk.abHierNeuAufbauen(block: id) })

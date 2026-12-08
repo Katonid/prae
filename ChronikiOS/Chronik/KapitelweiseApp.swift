@@ -160,6 +160,9 @@ final class Regal: ObservableObject {
         let werk = Reisewerk(reise: reise)
         werk.fehlendeSeitenNachholen()
         offen = werk
+        // Die Wache, die jedes Stocken des Hauptfadens zählt (ab 1.0.59).
+        Haengerwache.notiz = { [weak werk] in werk?.letzterGriff ?? "" }
+        Haengerwache.starten()
         // Die Vorschaudateien aller Fotos im Hintergrund anlegen (ab 1.0.57).
         Vorschaudateien.vorbereiten(reise)
         Tempomesser.melde("Buch öffnen", dauer: Date().timeIntervalSince(anfang),

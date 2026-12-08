@@ -569,7 +569,11 @@ extension Reise {
         // bringt den Block auf eine gerade Zahl und muss deshalb zuletzt
         // rechnen.
         if schlussseite {
-            let blatt = automat.schlussseite()
+            // NICHT über `automat` (ab 1.0.59): Der baut bei jedem Aufruf
+            // ein Verzeichnis ALLER Fotos und ordnet ALLE Einträge — und
+            // `seitenfolge` läuft bei jedem Zeichnen der Bühne, mehrmals.
+            // Die Schlussseite ist ohnehin immer dieselbe leere Seite.
+            let blatt = Reise.leereSchlussseite
             folge.append(Buchseite(seite: mitEigenen(blatt, schlussbloecke),
                                    tag: nil, teil: .innen, nummer: nummer))
             nummer += 1
