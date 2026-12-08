@@ -69,7 +69,12 @@ struct TagListeView: View {
     }
 
     private var auswahl: Binding<UUID?> {
-        Binding(get: { werk.gewaehlterTag }, set: { werk.gewaehlterTag = $0 })
+        // Ein Tipp in der Liste ist eine AUSDRÜCKLICHE Wahl — nur sie rollt
+        // die Bühne (ab 1.0.61, `Reisewerk.kapitelsprung`).
+        Binding(get: { werk.gewaehlterTag }, set: { neu in
+            werk.gewaehlterTag = neu
+            werk.kapitelsprung = neu
+        })
     }
 }
 

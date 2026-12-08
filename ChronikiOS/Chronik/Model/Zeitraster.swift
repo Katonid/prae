@@ -15,7 +15,7 @@ import Foundation
 // vom BEGINN aus gezählt (`date(byAdding:)`), nicht vom Vorgänger aus —
 // sonst wanderte ein Raster ab dem 31. Januar über den 28. Februar hinweg
 // dauerhaft auf den 28.
-struct Zeitraster: Codable, Equatable {
+struct Zeitraster: Codable, Hashable {
     enum Vorgabe: String, Codable, CaseIterable, Identifiable {
         case kalenderjahr, lebensjahr, schuljahr, halbjahr, quartal, monat, woche, eigene
         var id: String { rawValue }
