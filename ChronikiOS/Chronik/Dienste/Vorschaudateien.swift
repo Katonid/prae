@@ -33,6 +33,13 @@ import UniformTypeIdentifiers
 enum Vorschaudateien {
     /// Bis zu dieser Kante (Bildpunkte) kommt das Bild aus der Vorschau.
     static let kante = 1600
+    // DIE ZWEITE, GRÖSSERE STUFE (ab 1.0.64, auf Wunsch des Nutzers 12/2026
+    // nach dem Befund „Bild von Platte: 171× · zusammen 12.6 s" — beim
+    // starken Hineinzoomen reichten 1600 Bildpunkte nicht, und das Original
+    // wurde jedes Mal entpackt, ~74 ms je Bild). Sie wird NICHT im Voraus
+    // für alle Fotos angelegt, sondern erst, wenn ein Bild wirklich so groß
+    // gebraucht wird — nur gezoomte Bilder kosten den Platz (~1 MB je Bild).
+    static let grosseKante = 2400
 
     private static let dateien = FileManager.default
 
@@ -44,23 +51,28 @@ enum Vorschaudateien {
         return basis
     }
 
-    private static func pfade(_ reise: UUID, datei: String) -> (jpg: URL, png: URL) {
+    private static func pfade(_ reise: UUID, datei: String, gross: Bool = false) -> (jpg: URL, png: URL) {
         let ort = ordner(reise)
-        return (ort.appendingPathComponent(datei + ".vorschau.jpg"),
-                ort.appendingPathComponent(datei + ".vorschau.png"))
+        let art = gross ? ".gross" : ".vorschau"
+        return (ort.appendingPathComponent(datei + art + ".jpg"),
+                ort.appendingPathComponent(datei + art + ".png"))
     }
 
     /// Woraus ein Bild der Kante `kante` gelesen wird: aus der Vorschau,
     /// wenn sie reicht (und angelegt werden kann), sonst aus dem Original.
     static func quelle(reise: UUID, datei: String, kante wunsch: Int) -> URL {
         let original = Bildarchiv.shared.pfad(reise, datei: datei)
-        guard wunsch <= kante else { return original }
-        if let da = vorhanden(reise, datei: datei) { return da }
-        return anlegen(reise: reise, datei: datei) ?? original
+        if wunsch <= kante {
+            if let da = vorhanden(reise, datei: datei) { return da }
+            return anlegen(reise: reise, datei: datei) ?? original
+        }
+        guard wunsch <= grosseKante else { return original }
+        if let da = vorhanden(reise, datei: datei, gross: true) { return da }
+        return anlegen(reise: reise, datei: datei, gross: true) ?? original
     }
 
-    private static func vorhanden(_ reise: UUID, datei: String) -> URL? {
-        let p = pfade(reise, datei: datei)
+    private static func vorhanden(_ reise: UUID, datei: String, gross: Bool = false) -> URL? {
+        let p = pfade(reise, datei: datei, gross: gross)
         if dateien.fileExists(atPath: p.jpg.path) { return p.jpg }
         if dateien.fileExists(atPath: p.png.path) { return p.png }
         return nil
@@ -69,13 +81,13 @@ enum Vorschaudateien {
     /// Legt die Vorschau aus dem Original an. `nil`, wenn das Original
     /// nicht lesbar ist (etwa noch in iCloud) — dann bleibt es beim alten Weg.
     @discardableResult
-    static func anlegen(reise: UUID, datei: String) -> URL? {
+    static func anlegen(reise: UUID, datei: String, gross: Bool = false) -> URL? {
         let original = Bildarchiv.shared.pfad(reise, datei: datei)
         guard let quelle = CGImageSourceCreateWithURL(original as CFURL, nil) else { return nil }
         let wunsch: [CFString: Any] = [
             kCGImageSourceCreateThumbnailFromImageAlways: true,
             kCGImageSourceCreateThumbnailWithTransform: true,
-            kCGImageSourceThumbnailMaxPixelSize: kante,
+            kCGImageSourceThumbnailMaxPixelSize: gross ? grosseKante : kante,
         ]
         guard let bild = CGImageSourceCreateThumbnailAtIndex(quelle, 0, wunsch as CFDictionary)
         else { return nil }
@@ -84,7 +96,7 @@ enum Vorschaudateien {
         case .none, .noneSkipFirst, .noneSkipLast: durchsichtig = false
         default: durchsichtig = true
         }
-        let p = pfade(reise, datei: datei)
+        let p = pfade(reise, datei: datei, gross: gross)
         let ziel = durchsichtig ? p.png : p.jpg
         let zwischen = ziel.appendingPathExtension("neu")
         let art = (durchsichtig ? UTType.png : UTType.jpeg).identifier as CFString
