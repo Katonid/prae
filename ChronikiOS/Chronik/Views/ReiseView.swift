@@ -40,6 +40,11 @@ struct ReiseView: View {
     // Welches Kapitel zuletzt die Bühne selbst gewählt hat (ab 1.0.60).
     @State private var tagVonDerBuehne: UUID?
     @State private var lupengriff = Lupengriff()
+    // Die gemessene Lage der gebauten Reihen (ab 1.0.65, `Reihenlage`).
+    @State private var reihenlage = Reihenlage()
+    // Die Reihe unter den Fingern beim Aufsetzen: Kennung, Rahmen, Punkt.
+    @State private var zoomReihe: (kennung: String, rahmen: CGRect, punkt: CGPoint)?
+    static let inhaltsraum = "buehneninhalt"
     // Wie breit die Bühne ist. GEMESSEN und gemerkt, nicht geschätzt:
     // Daran hängt der eingepasste Maßstab, und den brauchen die Lupen und
     // die Geste auch außerhalb des `GeometryReader`.
@@ -402,6 +407,9 @@ struct ReiseView: View {
                     // senkrechte Zentrierung verschöbe jede davon.
                     .frame(minHeight: buehnenhoehe > 0 ? CGFloat(buehnenhoehe) : nil,
                            alignment: .top)
+                    // Der Raum, in dem die Reihen ihre Lage melden — derselbe,
+                    // in dem die Zweifinger-Lupe den Aufsetzpunkt liefert.
+                    .coordinateSpace(.named(Self.inhaltsraum))
                     // Wo der Inhalt steht und wie groß er ist. Gelesen im
                     // KÖRPER des `GeometryReader`s und in ein Merkfeld
                     // geschrieben — nicht über `@State` und nicht über eine
@@ -507,6 +515,9 @@ struct ReiseView: View {
                 .onChange(of: rollwunsch) { _, wunsch in
                     guard let wunsch else { return }
                     rollwunsch = nil
+                    // Was jetzt rollt, ist GEWOLLT — die Sprungwache zählt es
+                    // als Nachstellen, nicht als Sprung (ab 1.0.65).
+                    Zweifingerlupe.erwartetBis = Date().addingTimeInterval(0.8)
                     DispatchQueue.main.async {
                         leser.scrollTo(wunsch.kennung, anchor: wunsch.anker)
                         // Noch einmal, sobald der `LazyVStack` die Seiten um
@@ -615,6 +626,7 @@ struct ReiseView: View {
                     .foregroundStyle(seitenfarbe(buchseite))
                     .frame(height: Buehnenmasse.beschriftung)
             }
+            .background(reihenmelder("blatt-\(buchseite.id)"))
             // Die Kennung, auf die `scrollTo` zielt.
             .id("blatt-\(buchseite.id)")
             .onAppear {
@@ -630,10 +642,20 @@ struct ReiseView: View {
     }
 
     @ViewBuilder
+    // Jede gebaute Reihe meldet ihre Lage (ab 1.0.65). Im KÖRPER des
+    // `GeometryReader`s in ein Merkfeld — kein Zustand, kein Neuzeichnen.
+    private func reihenmelder(_ kennung: String) -> some View {
+        GeometryReader { g in
+            let _ = reihenlage.merken(kennung, g.frame(in: .named(Self.inhaltsraum)))
+            Color.clear
+        }
+    }
+
     private var bogenliste: some View {
         let bogen = werk.sichtbareDoppelseiten
         ForEach(bogen) { einer in
             DoppelseiteView(werk: werk, bogen: einer, massstab: massstabJetzt)
+                .background(reihenmelder("bogen-\(einer.bogen)"))
                 .id("bogen-\(einer.bogen)")
                 // Gemeldet wird die SPÄTERE der beiden Seiten. Beginnt ein
                 // Tag auf der rechten Seite eines Bogens, sieht man seinen
@@ -1056,6 +1078,7 @@ struct ReiseView: View {
 
     private func gesteBeginnen(_ startpunkt: CGPoint) {
         let anfang = massstabJetzt
+        zoomReihe = reihenlage.reihe(bei: startpunkt).map { ($0.kennung, $0.rahmen, startpunkt) }
         zoomAnfang = anfang
         let inhalt = lage.groesse
         zoomgriff = massstaebe.griff(bei: startpunkt, inhalt: inhalt,
@@ -1102,8 +1125,39 @@ struct ReiseView: View {
         // unter dieselbe Stelle des Bildschirms. Fester Rand, Fugen und
         // Beschriftungen wachsen nicht mit — der Fehler daraus bleibt unter
         // einer Beschriftungshöhe, statt mit der Seitenzahl zu wachsen.
-        if vonFingern, lupeAngebracht, lupengriff.nachZoomRollen() {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { sollIstNachtragen() }
+        // AB 1.0.65 WIEDER ÜBER SWIFTUI (`scrollTo`), aber auf die GEMESSENE
+        // Reihe unter den Fingern (`Reihenlage`) statt auf die aus dem
+        // Reihenmodell. Der Anker wird so gerechnet, dass der Punkt unter den
+        // Fingern wieder an derselben Bildschirmstelle steht:
+        //   Anker a stellt den Reihenpunkt a·h' an die Sichtfeldstelle a·V;
+        //   gewünscht ist Reihenpunkt y' an Fingerstelle f ⇒
+        //   a = (y' − f) / (h' − V).
+        // Das Blatt wächst mit, die Beschriftung darunter nicht.
+        if vonFingern, let r = zoomReihe, alt > 0 {
+            zoomReihe = nil
+            let q = neu / alt
+            let fest = Double(Buehnenmasse.beiwerk)
+            let hAlt = Double(r.rahmen.height)
+            let blattAlt = max(hAlt - fest, 1)
+            let yIn = Double(r.punkt.y - r.rahmen.minY)
+            let yNeu = min(yIn, blattAlt) * q + max(0, yIn - blattAlt)
+            let hNeu = blattAlt * q + fest
+            let xNeu = Double(r.punkt.x - r.rahmen.minX) * q
+            let wNeu = Double(r.rahmen.width) * q
+            // Die Fingerstelle im Sichtfeld: Ursprung des Inhalts beim
+            // Aufsetzen plus Punkt im Inhalt.
+            let fingerY = Double(zoomversatz.y) + Double(r.punkt.y)
+            let fingerX = Double(zoomversatz.x) + Double(r.punkt.x)
+            func anker(_ wert: Double, _ finger: Double, _ groesse: Double, _ sicht: Double) -> Double {
+                guard abs(groesse - sicht) > 1 else { return 0.5 }
+                return min(max((wert - finger) / (groesse - sicht), 0), 1)
+            }
+            let ay = anker(yNeu, fingerY, hNeu, buehnenhoehe)
+            let ax = wNeu > buehnenbreite ? anker(xNeu, fingerX, wNeu, buehnenbreite) : 0.5
+            rollnummer += 1
+            rollwunsch = Rollwunsch(kennung: r.kennung, anker: UnitPoint(x: ax, y: ay),
+                                    nummer: rollnummer)
+            reihenlage.leeren()
             return
         }
         // IMMER rollen (ab 1.0.24). Bis 1.0.23 stand hier ein
@@ -2208,11 +2262,15 @@ struct ReiseView: View {
                     // mit Handarbeit) noch auf keiner Seite stehen.
                     // Ab 1.0.33 zusammen mit veralteten Texten: was gespeichert
                     // ist, aber so nicht auf der Seite steht.
-                    let fehlen = werk.fehlendeTexte(tag.id).count + werk.veralteteTexte(tag.id).count
-                    if fehlen > 0 {
-                        Button("Texte auf den Seiten auffrischen (\(fehlen))", systemImage: "text.badge.checkmark") {
-                            werk.texteAufSeitenAuffrischen(tag.id)
-                        }
+                    // OHNE ZAHL (ab 1.0.65): Die Zahl kostete bei JEDEM
+                    // Zeichnen zwei Durchläufe über alle Texte des Kapitels
+                    // gegen alle Kästen seiner Seiten (Textvergleich) — das
+                    // Menü wird mit der Leiste gebaut, auch wenn es zu ist.
+                    // Gemessen 12/2026: „Hänger (längster): 1.5 s … beim
+                    // längsten: Tipp ins Leere". Gezählt wird jetzt beim
+                    // Antippen; ist nichts zu tun, sagt es die Meldung.
+                    Button("Texte auf den Seiten auffrischen", systemImage: "text.badge.checkmark") {
+                        werk.texteAufSeitenAuffrischen(tag.id)
                     }
                 }
                 Section(tag.gesperrt ? "Neu verteilen \u{2014} gesperrt" : "Neu verteilen") {
