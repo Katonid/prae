@@ -32,6 +32,10 @@ struct Zweifingerlupe: UIViewRepresentable {
     static var zoomzaehler = 0
     static var zoomLaeuft = false
     static var spruenge = 0
+    // Bis wann ein Rollen GEWOLLT ist (ab 1.0.65): gesetzt direkt vor einem
+    // `scrollTo` der Bühne.
+    static var erwartetBis = Date.distantPast
+    static var nachgestellt = 0
 
     /// Ob gezoomt werden darf (über einem gewählten Foto gehören zwei Finger
     /// dem Bildausschnitt).
@@ -234,6 +238,15 @@ struct Zweifingerlupe: UIViewRepresentable {
                 // es HÄLT die Stelle (ab 1.0.62). Gezählt wird nur, was
                 // danach noch woandershin rollt.
                 guard self?.eigenerSchritt != true else { return }
+                if Zweifingerlupe.erwartetBis > Date() {
+                    DispatchQueue.main.async {
+                        Zweifingerlupe.nachgestellt += 1
+                        Tempomesser.melde("Nachstellen nach Zoom", dauer: 0,
+                                          zusatz: "\(Zweifingerlupe.nachgestellt)× · zuletzt "
+                                              + String(format: "%.0f pt", Double(neu.y - alt.y)))
+                    }
+                    return
+                }
                 // Verschiebt in der Zeit des Nachstellens jemand anderes die
                 // Rolle (SwiftUI, das seine eigene Lage wiederherstellt),
                 // wird sofort wieder an den gemerkten Punkt gestellt — und

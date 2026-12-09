@@ -1298,6 +1298,32 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
   Bedarf (nicht in `vorbereiten`) — nur gezoomte Bilder kosten Platz
   (~1 MB). Über 2400 (Hintergrund über die Doppelseite bis 2800) und PDF
   weiter aus dem Original. **Nicht gemessen:** auf einem Gerät.
+- **Nach dem Zoom nur SwiftUI rollen lassen, auf die GEMESSENE Reihe
+  (1.0.65,** gemessen 12/2026 mit 1.0.64: „Sprung der Seite: 16× · zuletzt
+  109567 pt nach: Zoom mit zwei Fingern (während des Nachstellens,
+  zurückgestellt)", „Hänger (längster): 1.5 s … beim längsten: Tipp ins
+  Leere" — „Die Sprünge nerven mich wirklich.").
+  - **Lehre: Den `contentOffset` der UIKit-Rollfläche unter einem
+    SwiftUI-`ScrollView` NIE von außen setzen.** SwiftUI stellt danach seine
+    eigene gemerkte Lage wieder her (hier fast die ganze Buchlänge), und
+    jedes Gegenstellen wird ein Ringen. 1.0.62–1.0.64 (`Lupengriff`,
+    anteiliges Nachstellen) sind damit gescheitert; der Code steht noch,
+    wird aber nicht mehr gerufen.
+  - Jetzt: `Reihenlage` (Zoomanker.swift) — jede gebaute Reihe meldet ihren
+    Rahmen im Raum `buehneninhalt` (`reihenmelder`, `GeometryReader` ins
+    Merkfeld, kein Zustand). Beim Aufsetzen merkt `gesteBeginnen` die Reihe
+    unter den Fingern (`zoomReihe`). Nach dem Zoom `scrollTo(diese Kennung,
+    anchor:)` mit a = (y' − f)/(h' − V) je Achse (Blatt wächst mit,
+    Beschriftung `Buehnenmasse.beiwerk` nicht), dazu das zweite `scrollTo`
+    nach 120 ms. Damit ist die Reihe GEMESSEN statt aus dem Modell
+    geschätzt (der Fehler von 1.0.55), und gerollt wird nur von SwiftUI.
+    Nach dem Zoom `reihenlage.leeren()`.
+  - Sprungwache: Rollen bis 0,8 s nach einem `scrollTo` der Bühne zählt als
+    „Nachstellen nach Zoom" (`Zweifingerlupe.erwartetBis`), nicht als Sprung.
+  - Hänger beim Tippen: Das Kapitel-Menü zählte bei JEDEM Zeichnen
+    `fehlendeTexte` + `veralteteTexte` (alle Texte gegen alle Kästen,
+    Textvergleich). Jetzt Knopf ohne Zahl; gezählt wird beim Antippen.
+  - **Nicht gemessen:** auf einem Gerät.
 - **Handarbeit zurücksetzen, je Abschnitt** (ab 1.0.20 nur umbenannt;
   Frage des Nutzers 11/2026: „dass es tatsächlich eine Funktion gibt,
   manuelle Verschiebungen quasi wieder zurückzusetzen … nicht nur global …
@@ -1348,7 +1374,7 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
   das des Reisebuchs, zwei Apps dürfen keinen Typ gemeinsam exportieren.
 - Versionierung: `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` je zweimal im
   pbxproj, je Arbeitseinheit Patch UND Build +1. Verlauf: 1.0.0 (1), 1.0.1 (2),
-  1.0.2 (3), 1.0.3 (4), 1.0.4 (5), 1.0.5 (6), 1.0.6 (7), 1.0.7 (8), 1.0.8 (9), 1.0.9 (10), 1.0.10 (11), 1.0.11 (12), 1.0.12 (13), 1.0.13 (14), 1.0.14 (15), 1.0.15 (16), 1.0.16 (17), 1.0.17 (18), 1.0.18 (19), 1.0.19 (20), 1.0.20 (21), 1.0.21 (22), 1.0.22 (23), 1.0.23 (24), 1.0.24 (25), 1.0.25 (26), 1.0.26 (27), 1.0.27 (28), 1.0.28 (29), 1.0.29 (30), 1.0.30 (31), 1.0.31 (32), 1.0.32 (33), 1.0.33 (34), 1.0.34 (35), 1.0.35 (36), 1.0.36 (37), 1.0.37 (38), 1.0.38 (39), 1.0.39 (40), 1.0.40 (41), 1.0.41 (42), 1.0.42 (43), 1.0.43 (44), 1.0.44 (45), 1.0.45 (46), 1.0.46 (47), 1.0.47 (48), 1.0.48 (49), 1.0.49 (50), 1.0.50 (51), 1.0.51 (52), 1.0.52 (53), 1.0.53 (54), 1.0.54 (55), 1.0.55 (56), 1.0.56 (57), 1.0.57 (58), 1.0.58 (59), 1.0.59 (60), 1.0.60 (61), 1.0.61 (62), 1.0.62 (63), 1.0.63 (64), 1.0.64 (65). `DEVELOPMENT_TEAM = F4989GSTWS`,
+  1.0.2 (3), 1.0.3 (4), 1.0.4 (5), 1.0.5 (6), 1.0.6 (7), 1.0.7 (8), 1.0.8 (9), 1.0.9 (10), 1.0.10 (11), 1.0.11 (12), 1.0.12 (13), 1.0.13 (14), 1.0.14 (15), 1.0.15 (16), 1.0.16 (17), 1.0.17 (18), 1.0.18 (19), 1.0.19 (20), 1.0.20 (21), 1.0.21 (22), 1.0.22 (23), 1.0.23 (24), 1.0.24 (25), 1.0.25 (26), 1.0.26 (27), 1.0.27 (28), 1.0.28 (29), 1.0.29 (30), 1.0.30 (31), 1.0.31 (32), 1.0.32 (33), 1.0.33 (34), 1.0.34 (35), 1.0.35 (36), 1.0.36 (37), 1.0.37 (38), 1.0.38 (39), 1.0.39 (40), 1.0.40 (41), 1.0.41 (42), 1.0.42 (43), 1.0.43 (44), 1.0.44 (45), 1.0.45 (46), 1.0.46 (47), 1.0.47 (48), 1.0.48 (49), 1.0.49 (50), 1.0.50 (51), 1.0.51 (52), 1.0.52 (53), 1.0.53 (54), 1.0.54 (55), 1.0.55 (56), 1.0.56 (57), 1.0.57 (58), 1.0.58 (59), 1.0.59 (60), 1.0.60 (61), 1.0.61 (62), 1.0.62 (63), 1.0.63 (64), 1.0.64 (65), 1.0.65 (66). `DEVELOPMENT_TEAM = F4989GSTWS`,
   `ITSAppUsesNonExemptEncryption = NO` (Info.plist UND Build-Einstellung).
   Mac Catalyst wie im Reisebuch.
 
@@ -1542,3 +1568,6 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
   gemessen:** auf einem Gerät.
 - **1.0.64 (Build 65)**, 12/2026: zweite Vorschaustufe (2400 px) für stark
   gezoomte Bilder. **Nicht gemessen:** auf einem Gerät.
+- **1.0.65 (Build 66)**, 12/2026: nach dem Zoom rollt nur noch SwiftUI, auf
+  die gemessene Reihe unter den Fingern; Kapitel-Menü ohne Textzählung je
+  Zeichnen. **Nicht gemessen:** auf einem Gerät.

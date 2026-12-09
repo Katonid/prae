@@ -300,3 +300,38 @@ final class Inhaltslage {
         return CGSize(width: groessteX - kleinsteX, height: groessteY - kleinsteY)
     }
 }
+
+// WO DIE REIHEN DER BÜHNE WIRKLICH STEHEN (ab 1.0.65).
+//
+// Gemessen vom Nutzer 12/2026 mit 1.0.64: „Sprung der Seite … zuletzt
+// 109567 pt nach: Zoom mit zwei Fingern (während des Nachstellens,
+// zurückgestellt)" — „Die Sprünge nerven mich wirklich." Seit 1.0.62 stellte
+// die App die UIKit-Rollfläche am SwiftUI-`ScrollView` vorbei; SwiftUI stellte
+// danach seine eigene, gemerkte Lage wieder her (über fast die ganze
+// Buchlänge), und beide stellten gegeneinander. Rollen darf also nur SwiftUI
+// (`scrollTo`). Was bis 1.0.55 daran falsch war, war allein, WELCHE Reihe
+// unter den Fingern lag — gerechnet aus dem Reihenmodell, das tief im Buch
+// danebenliegt. Hier steht deshalb die GEMESSENE Lage jeder Reihe, die
+// gerade gebaut ist (jede Reihe meldet sich über einen `GeometryReader`).
+// Keine Veröffentlichung: Ein Merkfeld, das beim Rollen geschrieben wird,
+// darf die Bühne nicht neu zeichnen (die Lehre aus 1.0.16).
+final class Reihenlage {
+    private(set) var rahmen: [String: CGRect] = [:]
+
+    func merken(_ kennung: String, _ wo: CGRect) {
+        if rahmen[kennung] != wo { rahmen[kennung] = wo }
+    }
+
+    func vergessen(_ kennung: String) { rahmen[kennung] = nil }
+
+    func leeren() { rahmen.removeAll() }
+
+    /// Die Reihe, in der der Punkt liegt — sonst die nächste.
+    func reihe(bei punkt: CGPoint) -> (kennung: String, rahmen: CGRect)? {
+        if let treffer = rahmen.first(where: { $0.value.minY <= punkt.y && punkt.y <= $0.value.maxY }) {
+            return (treffer.key, treffer.value)
+        }
+        return rahmen.min { abs($0.value.midY - punkt.y) < abs($1.value.midY - punkt.y) }
+            .map { ($0.key, $0.value) }
+    }
+}
