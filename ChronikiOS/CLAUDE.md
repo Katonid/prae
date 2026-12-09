@@ -1277,6 +1277,27 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
   zählt dieses eigene Nachstellen nicht (`eigenesRollenBis`). Der
   Prozent-Knopf rollt weiter per `scrollTo`. **Nicht gemessen:** auf einem
   Gerät.
+- **Sprungwache sieht auch nach dem Zoom hin (1.0.63,** gemeldet 12/2026 mit
+  1.0.62: Nach dem Zoom keine Sprünge mehr gezählt, aber „danach habe ich
+  einen Text unter ein Foto gesetzt und es größer gezoomt … Dabei ist die
+  App zweimal um mehrere Seiten versprungen" — „Dann wundert mich, dass das
+  nicht aufgezeichnet ist."). 1.0.62 nahm nach jedem Zoom 0,8 s lang ALLES
+  von der Wache aus (`eigenesRollenBis`) und verschluckte so die Sprünge.
+  Jetzt ist nur der eigene `setContentOffset` ausgenommen (`eigenerSchritt`,
+  synchron um den Aufruf); was in der Nachstellzeit (1,2 s) sonst verschiebt
+  (vermutlich SwiftUI, das seine Lage wiederherstellt), wird gezählt
+  („… während des Nachstellens, zurückgestellt") UND sofort wieder an den
+  gemerkten Punkt gestellt. Nachreichen jetzt bis 1,0 s. Eigene große
+  Schritte stehen unter Tempo „Nachstellen nach Zoom". **Nicht gemessen:**
+  auf einem Gerät; die Ursache der beiden Sprünge — der nächste Befund
+  sagt, ob sie aus der Nachstellzeit stammen.
+- **Zweite Vorschaustufe 2400 px (1.0.64,** auf Wunsch des Nutzers 12/2026
+  nach „Bild von Platte: 171× · zusammen 12.6 s" ≈ 74 ms je Bild beim
+  starken Hineinzoomen). `Vorschaudateien.grosseKante = 2400`: Kanten
+  1601–2400 kommen aus `<datei>.gross.jpg|png`, angelegt erst beim ersten
+  Bedarf (nicht in `vorbereiten`) — nur gezoomte Bilder kosten Platz
+  (~1 MB). Über 2400 (Hintergrund über die Doppelseite bis 2800) und PDF
+  weiter aus dem Original. **Nicht gemessen:** auf einem Gerät.
 - **Handarbeit zurücksetzen, je Abschnitt** (ab 1.0.20 nur umbenannt;
   Frage des Nutzers 11/2026: „dass es tatsächlich eine Funktion gibt,
   manuelle Verschiebungen quasi wieder zurückzusetzen … nicht nur global …
@@ -1327,7 +1348,7 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
   das des Reisebuchs, zwei Apps dürfen keinen Typ gemeinsam exportieren.
 - Versionierung: `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` je zweimal im
   pbxproj, je Arbeitseinheit Patch UND Build +1. Verlauf: 1.0.0 (1), 1.0.1 (2),
-  1.0.2 (3), 1.0.3 (4), 1.0.4 (5), 1.0.5 (6), 1.0.6 (7), 1.0.7 (8), 1.0.8 (9), 1.0.9 (10), 1.0.10 (11), 1.0.11 (12), 1.0.12 (13), 1.0.13 (14), 1.0.14 (15), 1.0.15 (16), 1.0.16 (17), 1.0.17 (18), 1.0.18 (19), 1.0.19 (20), 1.0.20 (21), 1.0.21 (22), 1.0.22 (23), 1.0.23 (24), 1.0.24 (25), 1.0.25 (26), 1.0.26 (27), 1.0.27 (28), 1.0.28 (29), 1.0.29 (30), 1.0.30 (31), 1.0.31 (32), 1.0.32 (33), 1.0.33 (34), 1.0.34 (35), 1.0.35 (36), 1.0.36 (37), 1.0.37 (38), 1.0.38 (39), 1.0.39 (40), 1.0.40 (41), 1.0.41 (42), 1.0.42 (43), 1.0.43 (44), 1.0.44 (45), 1.0.45 (46), 1.0.46 (47), 1.0.47 (48), 1.0.48 (49), 1.0.49 (50), 1.0.50 (51), 1.0.51 (52), 1.0.52 (53), 1.0.53 (54), 1.0.54 (55), 1.0.55 (56), 1.0.56 (57), 1.0.57 (58), 1.0.58 (59), 1.0.59 (60), 1.0.60 (61), 1.0.61 (62), 1.0.62 (63). `DEVELOPMENT_TEAM = F4989GSTWS`,
+  1.0.2 (3), 1.0.3 (4), 1.0.4 (5), 1.0.5 (6), 1.0.6 (7), 1.0.7 (8), 1.0.8 (9), 1.0.9 (10), 1.0.10 (11), 1.0.11 (12), 1.0.12 (13), 1.0.13 (14), 1.0.14 (15), 1.0.15 (16), 1.0.16 (17), 1.0.17 (18), 1.0.18 (19), 1.0.19 (20), 1.0.20 (21), 1.0.21 (22), 1.0.22 (23), 1.0.23 (24), 1.0.24 (25), 1.0.25 (26), 1.0.26 (27), 1.0.27 (28), 1.0.28 (29), 1.0.29 (30), 1.0.30 (31), 1.0.31 (32), 1.0.32 (33), 1.0.33 (34), 1.0.34 (35), 1.0.35 (36), 1.0.36 (37), 1.0.37 (38), 1.0.38 (39), 1.0.39 (40), 1.0.40 (41), 1.0.41 (42), 1.0.42 (43), 1.0.43 (44), 1.0.44 (45), 1.0.45 (46), 1.0.46 (47), 1.0.47 (48), 1.0.48 (49), 1.0.49 (50), 1.0.50 (51), 1.0.51 (52), 1.0.52 (53), 1.0.53 (54), 1.0.54 (55), 1.0.55 (56), 1.0.56 (57), 1.0.57 (58), 1.0.58 (59), 1.0.59 (60), 1.0.60 (61), 1.0.61 (62), 1.0.62 (63), 1.0.63 (64), 1.0.64 (65). `DEVELOPMENT_TEAM = F4989GSTWS`,
   `ITSAppUsesNonExemptEncryption = NO` (Info.plist UND Build-Einstellung).
   Mac Catalyst wie im Reisebuch.
 
@@ -1516,3 +1537,8 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
 - **1.0.62 (Build 63)**, 12/2026: nach dem Zweifinger-Zoom bleibt die Stelle
   unter den Fingern stehen (anteilig statt über das Reihenmodell). **Nicht
   gemessen:** auf einem Gerät.
+- **1.0.63 (Build 64)**, 12/2026: Sprungwache auch direkt nach dem Zoom,
+  fremdes Verschieben in der Nachstellzeit wird zurückgestellt. **Nicht
+  gemessen:** auf einem Gerät.
+- **1.0.64 (Build 65)**, 12/2026: zweite Vorschaustufe (2400 px) für stark
+  gezoomte Bilder. **Nicht gemessen:** auf einem Gerät.
