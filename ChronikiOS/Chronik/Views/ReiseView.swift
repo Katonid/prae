@@ -641,7 +641,6 @@ struct ReiseView: View {
         if seiten.isEmpty { hinweisLeer }
     }
 
-    @ViewBuilder
     // Jede gebaute Reihe meldet ihre Lage (ab 1.0.65). Im KÖRPER des
     // `GeometryReader`s in ein Merkfeld — kein Zustand, kein Neuzeichnen.
     private func reihenmelder(_ kennung: String) -> some View {
@@ -651,6 +650,7 @@ struct ReiseView: View {
         }
     }
 
+    @ViewBuilder
     private var bogenliste: some View {
         let bogen = werk.sichtbareDoppelseiten
         ForEach(bogen) { einer in
