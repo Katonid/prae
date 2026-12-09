@@ -131,12 +131,12 @@ struct Zweifingerlupe: UIViewRepresentable {
             ausstehend = nil
             anteilAusstehend = true
             groesseVorZoom = traeger.bounds.size
-            eigenesRollenBis = Date().addingTimeInterval(0.8)
-            for verzug in [0.0, 0.05, 0.15, 0.35] {
+            eigenesRollenBis = Date().addingTimeInterval(1.2)
+            for verzug in [0.0, 0.05, 0.15, 0.35, 0.6, 1.0] {
                 DispatchQueue.main.asyncAfter(deadline: .now() + verzug) { [weak self] in
                     guard let self, self.wunschnummer == nummer else { return }
                     self.anteilAnwenden(nurBeiNeuerGroesse: verzug < 0.3)
-                    if verzug >= 0.3 { self.anteilAusstehend = false }
+                    if verzug >= 1.0 { self.anteilAusstehend = false }
                 }
             }
             return true
@@ -163,10 +163,25 @@ struct Zweifingerlupe: UIViewRepresentable {
             let ziel = CGPoint(x: min(max(wunsch.x, -rand.left), maxX),
                                y: min(max(wunsch.y, -rand.top), maxY))
             if abs(rolle.contentOffset.x - ziel.x) > 0.5 || abs(rolle.contentOffset.y - ziel.y) > 0.5 {
-                eigenesRollenBis = max(eigenesRollenBis, Date().addingTimeInterval(0.3))
+                // NUR DIESER EINE SCHRITT ist ausgenommen (ab 1.0.63). 1.0.62
+                // sah nach jedem Zoom 0,8 s lang ganz weg — und verschluckte
+                // damit genau die Sprünge, die der Nutzer danach meldete
+                // („Dann wundert mich, dass das nicht aufgezeichnet ist").
+                let vorher = rolle.contentOffset
+                eigenerSchritt = true
                 rolle.setContentOffset(ziel, animated: false)
+                eigenerSchritt = false
+                let weg = Double(ziel.y - vorher.y)
+                if abs(weg) > Double(rolle.bounds.height) * 0.5 {
+                    nachstellzaehler += 1
+                    Tempomesser.melde("Nachstellen nach Zoom", dauer: 0,
+                                      zusatz: "\(nachstellzaehler)× über ½ Bildschirm · zuletzt "
+                                          + String(format: "%.0f pt", weg))
+                }
             }
         }
+        private var eigenerSchritt = false
+        private var nachstellzaehler = 0
 
         func ausstehendAnwenden(nurBeiNeuerGroesse: Bool) {
             if anteilAusstehend { anteilAnwenden(nurBeiNeuerGroesse: nurBeiNeuerGroesse) }
@@ -218,14 +233,22 @@ struct Zweifingerlupe: UIViewRepresentable {
                 // Das eigene Nachstellen nach einem Zoom ist kein Sprung —
                 // es HÄLT die Stelle (ab 1.0.62). Gezählt wird nur, was
                 // danach noch woandershin rollt.
-                let eigen = (self?.eigenesRollenBis ?? .distantPast) > Date()
-                guard !eigen else { return }
+                guard self?.eigenerSchritt != true else { return }
+                // Verschiebt in der Zeit des Nachstellens jemand anderes die
+                // Rolle (SwiftUI, das seine eigene Lage wiederherstellt),
+                // wird sofort wieder an den gemerkten Punkt gestellt — und
+                // der Sprung trotzdem gezählt, mit Vermerk.
+                let imNachstellen = (self?.eigenesRollenBis ?? .distantPast) > Date()
+                if imNachstellen {
+                    DispatchQueue.main.async { self?.anteilAnwenden(nurBeiNeuerGroesse: false) }
+                }
                 DispatchQueue.main.async {
                     let was = MainActor.assumeIsolated { Haengerwache.notiz() }
                     Zweifingerlupe.spruenge += 1
                     var zusatz = "\(Zweifingerlupe.spruenge)× · zuletzt "
                         + String(format: "%.0f pt", Double(neu.y - alt.y))
                     if !was.isEmpty { zusatz += " nach: " + was }
+                    if imNachstellen { zusatz += " (während des Nachstellens, zurückgestellt)" }
                     Tempomesser.melde("Sprung der Seite", dauer: 0, zusatz: zusatz)
                 }
             }
