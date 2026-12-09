@@ -114,7 +114,62 @@ struct Zweifingerlupe: UIViewRepresentable {
             }
         }
 
+        // ANTEILIG NACH DEM ZOOM (ab 1.0.62). Beim Aufsetzen gemerkt: wo der
+        // Punkt unter den Fingern im Inhalt lag (Anteil der Breite/Höhe) und
+        // wo auf dem Bildschirm. Nach dem Zoom kommt derselbe Anteil der
+        // NEUEN Inhaltsgröße wieder an dieselbe Bildschirmstelle.
+        private var zoomAnteil: CGPoint?
+        private var zoomFinger: CGPoint = .zero
+        private var anteilAusstehend = false
+        private var groesseVorZoom: CGSize = .zero
+        private var eigenesRollenBis = Date.distantPast
+
+        func nachZoomRollen() -> Bool {
+            guard rolle != nil, let traeger, zoomAnteil != nil else { return false }
+            wunschnummer += 1
+            let nummer = wunschnummer
+            ausstehend = nil
+            anteilAusstehend = true
+            groesseVorZoom = traeger.bounds.size
+            eigenesRollenBis = Date().addingTimeInterval(0.8)
+            for verzug in [0.0, 0.05, 0.15, 0.35] {
+                DispatchQueue.main.asyncAfter(deadline: .now() + verzug) { [weak self] in
+                    guard let self, self.wunschnummer == nummer else { return }
+                    self.anteilAnwenden(nurBeiNeuerGroesse: verzug < 0.3)
+                    if verzug >= 0.3 { self.anteilAusstehend = false }
+                }
+            }
+            return true
+        }
+
+        private func anteilAnwenden(nurBeiNeuerGroesse: Bool) {
+            guard anteilAusstehend, let anteil = zoomAnteil, let rolle, let traeger else { return }
+            let groesse = traeger.bounds.size
+            if nurBeiNeuerGroesse, groesse == groesseVorZoom { return }
+            if rolle.isDragging || rolle.isDecelerating { anteilAusstehend = false; return }
+            let lage = traeger.convert(CGPoint.zero, to: rolle)
+            let punkt = CGPoint(x: lage.x + anteil.x * groesse.width,
+                                y: lage.y + anteil.y * groesse.height)
+            stellen(rolle, auf: CGPoint(x: punkt.x - zoomFinger.x, y: punkt.y - zoomFinger.y),
+                    inhalt: CGSize(width: lage.x + groesse.width, height: lage.y + groesse.height))
+        }
+
+        private func stellen(_ rolle: UIScrollView, auf wunsch: CGPoint, inhalt: CGSize) {
+            let rand = rolle.adjustedContentInset
+            let breite = max(rolle.contentSize.width, inhalt.width)
+            let hoehe = max(rolle.contentSize.height, inhalt.height)
+            let maxX = max(-rand.left, breite - rolle.bounds.width + rand.right)
+            let maxY = max(-rand.top, hoehe - rolle.bounds.height + rand.bottom)
+            let ziel = CGPoint(x: min(max(wunsch.x, -rand.left), maxX),
+                               y: min(max(wunsch.y, -rand.top), maxY))
+            if abs(rolle.contentOffset.x - ziel.x) > 0.5 || abs(rolle.contentOffset.y - ziel.y) > 0.5 {
+                eigenesRollenBis = max(eigenesRollenBis, Date().addingTimeInterval(0.3))
+                rolle.setContentOffset(ziel, animated: false)
+            }
+        }
+
         func ausstehendAnwenden(nurBeiNeuerGroesse: Bool) {
+            if anteilAusstehend { anteilAnwenden(nurBeiNeuerGroesse: nurBeiNeuerGroesse) }
             guard let soll = ausstehend, let rolle, let traeger else { return }
             if nurBeiNeuerGroesse, traeger.bounds.size == groesseBeimWunsch { return }
             // Wer inzwischen selbst schiebt, hat das letzte Wort.
@@ -155,11 +210,16 @@ struct Zweifingerlupe: UIViewRepresentable {
             // letzten Handgriff unter Einstellungen → Tempo vermerkt
             // („Sprung der Seite"). Damit lässt sich beim nächsten Befund
             // sagen, welcher Handgriff springt, statt es zu vermuten.
-            beobachtung = gefunden.observe(\.contentOffset, options: [.old, .new]) { rolle, wert in
+            beobachtung = gefunden.observe(\.contentOffset, options: [.old, .new]) { [weak self] rolle, wert in
                 guard let alt = wert.oldValue, let neu = wert.newValue else { return }
                 let weg = hypot(neu.x - alt.x, neu.y - alt.y)
                 guard weg > rolle.bounds.height * 0.5, !rolle.isDragging, !rolle.isDecelerating,
                       !Zweifingerlupe.zoomLaeuft else { return }
+                // Das eigene Nachstellen nach einem Zoom ist kein Sprung —
+                // es HÄLT die Stelle (ab 1.0.62). Gezählt wird nur, was
+                // danach noch woandershin rollt.
+                let eigen = (self?.eigenesRollenBis ?? .distantPast) > Date()
+                guard !eigen else { return }
                 DispatchQueue.main.async {
                     let was = MainActor.assumeIsolated { Haengerwache.notiz() }
                     Zweifingerlupe.spruenge += 1
@@ -190,6 +250,17 @@ struct Zweifingerlupe: UIViewRepresentable {
                 Zweifingerlupe.zoomzaehler += 1
                 Zweifingerlupe.zoomLaeuft = true
                 start = g.location(in: traeger)
+                // Für das anteilige Nachstellen (ab 1.0.62): Lage im Inhalt
+                // als Anteil, Lage auf dem Bildschirm in Punkten.
+                let groesse = traeger.bounds.size
+                if groesse.width > 1, groesse.height > 1, let rolle {
+                    zoomAnteil = CGPoint(x: start.x / groesse.width, y: start.y / groesse.height)
+                    let imInhalt = g.location(in: rolle)
+                    zoomFinger = CGPoint(x: imInhalt.x - rolle.contentOffset.x,
+                                         y: imInhalt.y - rolle.contentOffset.y)
+                } else {
+                    zoomAnteil = nil
+                }
                 // Das Schieben ruht, solange gezoomt wird: Sonst wanderte
                 // der Inhalt unter den Fingern weg, und der Brennpunkt,
                 // um den skaliert wird, stimmte nicht mehr.
@@ -232,5 +303,12 @@ final class Lupengriff {
         guard let lenker else { return false }
         lenker.rollen(soll: soll)
         return true
+    }
+
+    /// Nach einem Zweifinger-Zoom (ab 1.0.62): den Punkt, der beim Aufsetzen
+    /// unter den Fingern lag, anteilig wieder dorthin stellen.
+    func nachZoomRollen() -> Bool {
+        guard let lenker else { return false }
+        return lenker.nachZoomRollen()
     }
 }

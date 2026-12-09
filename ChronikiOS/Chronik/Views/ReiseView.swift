@@ -1046,7 +1046,7 @@ struct ReiseView: View {
             lupenanker = .center
             zoomAnfang = nil
             if let gegriffen = zoomgriff {
-                zoomAuf(neu, griff: gegriffen, brennpunkt: brennpunkt)
+                zoomAuf(neu, griff: gegriffen, brennpunkt: brennpunkt, vonFingern: true)
             } else {
                 zoom = neu
             }
@@ -1076,7 +1076,8 @@ struct ReiseView: View {
     private func gedeckelt(_ wert: Double) -> Double { min(max(wert, 0.12), 4) }
 
     // Den Maßstab setzen UND den Brennpunkt halten.
-    private func zoomAuf(_ wunsch: Double, griff: Zoomanker.Griff, brennpunkt: CGPoint) {
+    private func zoomAuf(_ wunsch: Double, griff: Zoomanker.Griff, brennpunkt: CGPoint,
+                         vonFingern: Bool = false) {
         let alt = massstabJetzt
         let neu = gedeckelt(wunsch)
         let ziel = massstaebe.rollziel(
@@ -1091,6 +1092,20 @@ struct ReiseView: View {
         zoomsoll = soll
         werk.letzteBuehne = zoomprobe(griff: griff, brennpunkt: brennpunkt,
                                       ziel: ziel, soll: soll, alt: alt, neu: neu)
+        // NACH DEM ZWEIFINGER-ZOOM: ANTEILIG, NICHT ÜBER DAS MODELL (ab
+        // 1.0.62). Gemeldet 12/2026 mit Tempo: „Sprung der Seite … zuletzt
+        // 3369 pt nach: Zoom mit zwei Fingern" — „Schon wieder ein heftiger
+        // Sprung." `scrollTo` auf die Reihe aus `Zoomanker` trifft nur so gut,
+        // wie das Reihenmodell die WIRKLICHE Bühne kennt. Die Rollfläche
+        // weiß es genau: Wo lag der Punkt unter den Fingern, als Anteil der
+        // ganzen Inhaltshöhe? Derselbe Anteil der neuen Höhe kommt wieder
+        // unter dieselbe Stelle des Bildschirms. Fester Rand, Fugen und
+        // Beschriftungen wachsen nicht mit — der Fehler daraus bleibt unter
+        // einer Beschriftungshöhe, statt mit der Seitenzahl zu wachsen.
+        if vonFingern, lupeAngebracht, lupengriff.nachZoomRollen() {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { sollIstNachtragen() }
+            return
+        }
         // IMMER rollen (ab 1.0.24). Bis 1.0.23 stand hier ein
         // `guard griff.imBlatt` — und wo nicht gerollt wird, behält die
         // Rolle ihren Versatz, während der Inhalt wächst: der gemeldete
