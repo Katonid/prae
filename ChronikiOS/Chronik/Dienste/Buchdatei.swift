@@ -234,11 +234,25 @@ enum Buchdatei {
             var fuerDiesesBild = 0
             // Stückweise: Ein einzelnes Foto ist harmlos, zweihundert auf
             // einmal sind es nicht.
-            while let stueck = try lesen.read(upToCount: 4 << 20), !stueck.isEmpty {
-                try Task.checkCancellation()
-                try feder.write(contentsOf: stueck)
-                fuerDiesesBild += stueck.count
-                geschrieben += Int64(stueck.count)
+            // JE STÜCK EIN EIGENER AUTORELEASE-POOL (ab 1.0.66, gemeldet
+            // 12/2026: „Das Buch ist mittlerweile 6 GB groß und wenn ich
+            // versuche, es als Buchdatei zu sichern, stürzt die App ab.").
+            // `read(upToCount:)` gibt jedes Stück als autoreleastes Objekt
+            // zurück; in einer Aufgabe abseits des Hauptfadens wird der Pool
+            // erst am Ende geleert. Bis dahin lag JEDES gelesene Stück noch
+            // im Speicher — das ganze Buch, 6 GB, und iOS beendete die App.
+            while true {
+                let weiter: Bool = try autoreleasepool {
+                    guard let stueck = try lesen.read(upToCount: 4 << 20), !stueck.isEmpty else {
+                        return false
+                    }
+                    try Task.checkCancellation()
+                    try feder.write(contentsOf: stueck)
+                    fuerDiesesBild += stueck.count
+                    geschrieben += Int64(stueck.count)
+                    return true
+                }
+                guard weiter else { break }
                 // Gedrosselt: Jede Meldung springt beim Aufrufer auf den
                 // Hauptfaden. Bei einem Gigabyte wären das sonst zweihundert
                 // Sprünge, und die Anzeige ist ohnehin nicht feiner.
@@ -277,14 +291,14 @@ enum Buchdatei {
     // erfahren, was darin steht und ob sie ein Buch überschreiben würde —
     // ein Einlesen, das gleich losschreibt, hat keinen Rückweg.
     static func pruefen(_ ort: URL) throws -> Befund {
-        let (kopf, daten, anfang) = try aufmachen(ort)
+        let (kopf, gesamt, anfang) = try aufmachen(ort)
         var fehlen = 0
         var stelle = anfang
         for eintrag in kopf.bilder {
-            if stelle + eintrag.laenge > daten.count { fehlen += 1 }
+            if stelle + eintrag.laenge > gesamt { fehlen += 1 }
             stelle += eintrag.laenge
         }
-        if stelle > daten.count { throw Fehler.abgeschnitten }
+        if stelle > gesamt { throw Fehler.abgeschnitten }
         let vorhanden = (try? Ablage.laden(kopf.reise.id)) != nil
         return Befund(reise: kopf.reise, bilder: kopf.bilder.count, fehlendeBilder: fehlen,
                       erzeugt: kopf.erzeugt, schonVorhanden: vorhanden)
@@ -297,7 +311,7 @@ enum Buchdatei {
     static func einlesen(_ ort: URL, alsKopie: Bool,
                          melden: (@Sendable (Fortschritt) -> Void)? = nil) throws -> Reise
     {
-        let (kopf, daten, anfang) = try aufmachen(ort)
+        let (kopf, gesamt, anfang) = try aufmachen(ort)
         var reise = kopf.reise
         if alsKopie {
             reise.id = UUID()
@@ -308,14 +322,44 @@ enum Buchdatei {
         }
         reise.geaendert = Date()
 
+        // Gelesen wird STÜCKWEISE aus der Datei (ab 1.0.66) — nicht mehr
+        // über eine Abbildung der ganzen Datei: Bei 6 GB verweigert iOS die
+        // Abbildung, und `mappedIfSafe` liest dann alles in den Speicher.
+        guard let quelle = try? FileHandle(forReadingFrom: ort) else {
+            throw Fehler.kaputt("Die Datei ließ sich nicht öffnen.")
+        }
+        defer { try? quelle.close() }
         var stelle = anfang
         for (nummer, eintrag) in kopf.bilder.enumerated() {
             try Task.checkCancellation()
             let ende = stelle + eintrag.laenge
-            guard ende <= daten.count else { throw Fehler.abgeschnitten }
-            let bild = daten.subdata(in: stelle..<ende)
-            try bild.write(to: Bildarchiv.shared.pfad(reise.id, datei: eintrag.datei),
-                           options: .atomic)
+            guard ende <= gesamt else { throw Fehler.abgeschnitten }
+            try quelle.seek(toOffset: UInt64(stelle))
+            let ziel = Bildarchiv.shared.pfad(reise.id, datei: eintrag.datei)
+            let zwischen = ziel.appendingPathExtension("neu")
+            try? FileManager.default.removeItem(at: zwischen)
+            FileManager.default.createFile(atPath: zwischen.path, contents: nil)
+            guard let feder = try? FileHandle(forWritingTo: zwischen) else {
+                throw Fehler.kaputt("Das Bild \(eintrag.datei) ließ sich nicht ablegen.")
+            }
+            var rest = eintrag.laenge
+            while rest > 0 {
+                let weiter: Bool = try autoreleasepool {
+                    guard let stueck = try quelle.read(upToCount: min(rest, 4 << 20)),
+                          !stueck.isEmpty else { return false }
+                    try feder.write(contentsOf: stueck)
+                    rest -= stueck.count
+                    return true
+                }
+                guard weiter else { break }
+            }
+            try? feder.close()
+            guard rest == 0 else {
+                try? FileManager.default.removeItem(at: zwischen)
+                throw Fehler.abgeschnitten
+            }
+            try? FileManager.default.removeItem(at: ziel)
+            try FileManager.default.moveItem(at: zwischen, to: ziel)
             stelle = ende
             melden?(Fortschritt(text: "Bilder werden abgelegt\u{2026}",
                                 getan: Int64(nummer + 1), gesamt: Int64(kopf.bilder.count)))
@@ -324,22 +368,32 @@ enum Buchdatei {
         return reise
     }
 
-    private static func aufmachen(_ ort: URL) throws -> (Kopf, Data, Int) {
-        // Speicherabgebildet: Ein Buch mit zweihundert Fotos wiegt ein
-        // Gigabyte, und das gehört nicht am Stück in den Arbeitsspeicher.
-        guard let daten = try? Data(contentsOf: ort, options: .mappedIfSafe) else {
+    // NUR DER KOPF WIRD GELESEN (ab 1.0.66). Bis 1.0.65 wurde die ganze
+    // Datei „speicherabgebildet" geöffnet. Bei einem Gigabyte ging das; bei
+    // 6 GB (gemeldet 12/2026) verweigert iOS die Abbildung, und
+    // `mappedIfSafe` liest dann ALLES in den Arbeitsspeicher — der Absturz
+    // beim Prüfen nach dem Sichern und beim Einlesen. Zurück geht die
+    // Gesamtlänge der Datei statt ihres Inhalts.
+    private static func aufmachen(_ ort: URL) throws -> (Kopf, Int, Int) {
+        guard let datei = try? FileHandle(forReadingFrom: ort) else {
             throw Fehler.kaputt("Die Datei ließ sich nicht öffnen.")
         }
-        guard daten.count > kennung.count + 4,
-              daten.prefix(kennung.count) == kennung
+        defer { try? datei.close() }
+        let gesamt = Int((try? datei.seekToEnd()) ?? 0)
+        try datei.seek(toOffset: 0)
+        guard gesamt > kennung.count + 4,
+              let vorn = try datei.read(upToCount: kennung.count + 4),
+              vorn.count == kennung.count + 4,
+              vorn.prefix(kennung.count) == kennung
         else { throw Fehler.keineBuchdatei }
 
-        let laengenfeld = daten.subdata(in: kennung.count..<(kennung.count + 4))
+        let laengenfeld = vorn.subdata(in: kennung.count..<(kennung.count + 4))
         let laenge = Int(laengenfeld.reduce(UInt32(0)) { $0 << 8 | UInt32($1) })
         let anfang = kennung.count + 4
-        guard laenge > 0, anfang + laenge <= daten.count else { throw Fehler.abgeschnitten }
+        guard laenge > 0, anfang + laenge <= gesamt else { throw Fehler.abgeschnitten }
 
-        let kopfdaten = daten.subdata(in: anfang..<(anfang + laenge))
+        guard let kopfdaten = try datei.read(upToCount: laenge), kopfdaten.count == laenge
+        else { throw Fehler.abgeschnitten }
         let kopf: Kopf
         do {
             kopf = try Ablage.leser().decode(Kopf.self, from: kopfdaten)
@@ -347,6 +401,6 @@ enum Buchdatei {
             throw Fehler.kaputt(error.localizedDescription)
         }
         guard kopf.fassung <= 1 else { throw Fehler.zuNeu(kopf.fassung) }
-        return (kopf, daten, anfang + laenge)
+        return (kopf, gesamt, anfang + laenge)
     }
 }
