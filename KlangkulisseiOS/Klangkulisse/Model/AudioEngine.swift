@@ -57,6 +57,24 @@ final class AudioEngine: NSObject, ObservableObject {
         }
     }
     private static let masterKey = "gesamtlautstaerke"
+
+    /// Bildschirm wach halten (1.0.14, gerätelokal). Bis 1.0.13 blieb er an,
+    /// solange die App offen war – auch ohne Wiedergabe, stundenlang. Jetzt
+    /// nur, während Musik oder ein Geräusch läuft und die App sichtbar ist.
+    @Published var keepScreenAwake: Bool = UserDefaults.standard.object(forKey: AudioEngine.awakeKey) as? Bool ?? true {
+        didSet {
+            UserDefaults.standard.set(keepScreenAwake, forKey: Self.awakeKey)
+            updateIdleTimer()
+        }
+    }
+    private static let awakeKey = "bildschirmWachHalten"
+
+    private func updateIdleTimer() {
+        let awake = keepScreenAwake && uiVisible && (anyActivity || musicHeldForEffect)
+        if UIApplication.shared.isIdleTimerDisabled != awake {
+            UIApplication.shared.isIdleTimerDisabled = awake
+        }
+    }
     private var volumeObservation: NSKeyValueObservation?
 
     override init() {
@@ -83,10 +101,25 @@ final class AudioEngine: NSObject, ObservableObject {
             forName: AVAudioSession.routeChangeNotification,
             object: session,
             queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in self?.updateOutput() }
+        ) { [weak self] note in
+            let reason = note.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt
+            Task { @MainActor [weak self] in
+                self?.updateOutput()
+                self?.logRouteChange(reason)
+            }
         })
         updateOutput()
+
+        // Mediendienste neu gestartet (selten, z. B. nach AirPlay-Abbrüchen):
+        // Alle Player sind danach unbrauchbar und können Störgeräusche oder
+        // Stille liefern – Sitzung und Player neu aufbauen (1.0.15).
+        observers.append(NotificationCenter.default.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in self?.rebuildAfterMediaReset() }
+        })
 
         // Lautstärketasten: Jede Änderung der Systemlautstärke kommt hier an.
         volumeObservation = session.observe(\.outputVolume, options: [.old, .new]) { [weak self] _, change in
@@ -113,6 +146,56 @@ final class AudioEngine: NSObject, ObservableObject {
         outputIsAirPlay = outputs.contains { $0.portType == .airPlay }
         outputName = outputs.map(\.portName).joined(separator: ", ")
     }
+
+    private func logRouteChange(_ reason: UInt?) {
+        let why: String
+        switch reason.flatMap(AVAudioSession.RouteChangeReason.init(rawValue:)) {
+        case .newDeviceAvailable: why = "neues Gerät"
+        case .oldDeviceUnavailable: why = "Gerät weg"
+        case .categoryChange: why = "Kategorie"
+        case .override: why = "umgeleitet"
+        case .wakeFromSleep: why = "aufgewacht"
+        case .noSuitableRouteForCategory: why = "keine Ausgabe"
+        case .routeConfigurationChange: why = "Konfiguration"
+        default: why = "sonstiges"
+        }
+        PlaybackLog.shared.add("Ausgabe gewechselt (\(why)): \(outputName.isEmpty ? "–" : outputName)")
+    }
+
+    /// Nach `mediaServicesWereReset`: Sitzung neu einrichten, Geräusch-Player
+    /// verwerfen, Musik an derselben Stelle neu laden und ggf. weiterspielen.
+    private func rebuildAfterMediaReset() {
+        PlaybackLog.shared.add("Mediendienste neu gestartet – Wiedergabe wird neu aufgebaut")
+        let session = AVAudioSession.sharedInstance()
+        try? session.setCategory(.playback, mode: .default, options: [])
+        try? session.setActive(true)
+        for task in effectFadeTasks.values { task.cancel() }
+        effectFadeTasks.removeAll()
+        stoppingPads.removeAll()
+        effectPlayers.removeAll()
+        afterPadID = nil
+        let wasPlaying = musicPlayer?.isPlaying == true || musicHeldForEffect
+        let position = musicPlayer?.currentTime ?? 0
+        musicHeldForEffect = false
+        if let track = currentTrack, let playlistID = currentPlaylistID {
+            load(track: track, playlistID: playlistID)
+            musicPlayer?.currentTime = position
+            if wasPlaying { startMusic(fadeIn: 0.5) }
+        }
+        updateOutput()
+        changed()
+    }
+
+    /// Dateien, die gerade in einem Player stecken – die darf der Abgleich
+    /// nicht ersetzen (1.0.15).
+    var filesInUse: Set<String> {
+        var paths = Set(effectPlayers.values.compactMap { $0.url?.standardizedFileURL.path })
+        if let url = musicPlayer?.url { paths.insert(url.standardizedFileURL.path) }
+        return paths
+    }
+
+    /// Läuft gerade Musik oder ein Geräusch?
+    var isPlayingAnything: Bool { anyActivity || musicHeldForEffect }
 
     private var anyActivity: Bool {
         if musicPlayer?.isPlaying == true { return true }
@@ -244,6 +327,7 @@ final class AudioEngine: NSObject, ObservableObject {
     }
 
     func pauseMusic() {
+        PlaybackLog.shared.add("Musik angehalten")
         cancelMusicFade()
         restoreTask?.cancel()
         musicHeldForEffect = false
@@ -254,6 +338,7 @@ final class AudioEngine: NSObject, ObservableObject {
 
     /// Stoppt die Musik (weich ausgeblendet) und setzt den Titel auf Anfang.
     func stopMusic() {
+        PlaybackLog.shared.add("Musik gestoppt")
         restoreTask?.cancel()
         let wasHeld = musicHeldForEffect
         musicHeldForEffect = false
@@ -322,6 +407,7 @@ final class AudioEngine: NSObject, ObservableObject {
 
     /// Zum nächsten Titel – automatisch am Titelende oder per Knopf.
     private func advance(automatic: Bool) {
+        PlaybackLog.shared.add(automatic ? "Titel zu Ende" : "Nächster Titel (Knopf)")
         guard let playlist = currentPlaylist, !playlist.tracks.isEmpty else {
             if automatic { stopAfterEnd() }
             return
@@ -380,7 +466,9 @@ final class AudioEngine: NSObject, ObservableObject {
             player.prepareToPlay()
             player.volume = targetMusicVolume
             musicPlayer = player
+            PlaybackLog.shared.add("Titel geladen: \(track.displayTitle) (\(Int(player.duration)) s, \(Int(player.format.sampleRate)) Hz)")
         } catch {
+            PlaybackLog.shared.add("Titel NICHT ladbar: \(track.displayTitle) – \(error.localizedDescription)")
             store?.showStatus("Titel konnte nicht geladen werden: \(track.displayTitle)")
         }
         updateNowPlaying()
@@ -657,7 +745,9 @@ final class AudioEngine: NSObject, ObservableObject {
         player.volume = effectVolume(pad)
         player.numberOfLoops = pad.loops ? -1 : 0
         if fromStart { player.currentTime = 0 }
+        PlaybackLog.shared.add("Geräusch: \(pad.displayLabel)\(pad.interruptsMusic ? "" : " (überlagert)")")
         if !player.play() {
+            PlaybackLog.shared.add("Geräusch ließ sich nicht abspielen: \(pad.displayLabel)")
             store?.showStatus("Abspielen fehlgeschlagen: \(pad.displayLabel)")
         } else if pad.interruptsMusic {
             afterPadID = pad.id
@@ -721,6 +811,8 @@ final class AudioEngine: NSObject, ObservableObject {
 
     private func handleInterruption(typeValue: UInt?, optionsValue: UInt?) {
         guard let typeValue, let type = AVAudioSession.InterruptionType(rawValue: typeValue) else { return }
+        PlaybackLog.shared.add(type == .began ? "Unterbrechung durch das System (Anruf, Wecker, andere App …)"
+                                              : "Unterbrechung vorbei")
         if type == .ended {
             let options = AVAudioSession.InterruptionOptions(rawValue: optionsValue ?? 0)
             if options.contains(.shouldResume), musicPlayer != nil, !musicHeldForEffect {
@@ -793,6 +885,7 @@ final class AudioEngine: NSObject, ObservableObject {
     private func changed() {
         tick &+= 1
         updateNowPlaying()
+        updateIdleTimer()
     }
 
     // MARK: - Takt für Fortschrittsanzeigen (1.0.13)
@@ -807,6 +900,7 @@ final class AudioEngine: NSObject, ObservableObject {
     /// Nur solange die App sichtbar ist, gibt es etwas zu zeichnen.
     func setUIVisible(_ visible: Bool) {
         uiVisible = visible
+        updateIdleTimer()
         if visible {
             startTicker()
             changed()
@@ -838,6 +932,26 @@ extension AudioEngine: AVAudioPlayerDelegate {
                 self.advance(automatic: true)
             } else {
                 player.currentTime = 0
+                self.effectsChanged()
+                self.changed()
+            }
+        }
+    }
+
+    /// Defekte Stelle in einer Datei (1.0.15): bisher unbemerkt – genau so
+    /// etwas klingt wie „Geräuschmüll“. Ins Protokoll und zum nächsten Titel.
+    nonisolated func audioPlayerDecodeErrorDidOccur(_ player: AVAudioPlayer, error: Error?) {
+        let file = player.url?.lastPathComponent ?? "?"
+        let why = error?.localizedDescription ?? "unbekannt"
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if player === self.musicPlayer {
+                PlaybackLog.shared.add("Dekodierfehler im Titel \(self.currentTrack?.displayTitle ?? file): \(why)")
+                self.store?.showStatus("Titel beschädigt – weiter zum nächsten.")
+                self.advance(automatic: true)
+            } else {
+                PlaybackLog.shared.add("Dekodierfehler im Geräusch \(file): \(why)")
+                player.stop()
                 self.effectsChanged()
                 self.changed()
             }
