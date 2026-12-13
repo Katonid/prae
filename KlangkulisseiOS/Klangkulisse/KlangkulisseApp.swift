@@ -43,8 +43,6 @@ struct KlangkulisseApp: App {
                 .environmentObject(engine)
                 .environmentObject(folder)
                 .onAppear {
-                    // Bildschirm während des Abends wach halten.
-                    UIApplication.shared.isIdleTimerDisabled = true
                     folder.start()
                     store.measureLevelsIfNeeded()
                 }

@@ -560,12 +560,17 @@ final class LibraryStore: ObservableObject {
             }
             onLevelsChanged?()
             sinceSave += 1
+            // Messwerte sind keine Änderung des Nutzers (1.0.14): kein
+            // sofortiger Abgleich je zehn Messungen – bis 1.0.13 schrieb jedes
+            // Speichern hier die ganze JSON in den Ordner, iCloud lud sie auf
+            // alle Geräte, und die lasen daraufhin den Ordner neu ein. Die
+            // Werte wandern mit dem nächsten regulären Abgleich (30 s).
             if sinceSave >= 10 {
-                scheduleSave()
+                scheduleSave(markUserChange: false)
                 sinceSave = 0
             }
         }
-        if sinceSave > 0 { scheduleSave() }
+        if sinceSave > 0 { scheduleSave(markUserChange: false) }
     }
 
     func deleteSoundFile(of pad: SoundPad) {

@@ -208,7 +208,6 @@ private struct PadProgress: View {
             HStack(spacing: 5) {
                 if playing {
                     Image(systemName: "waveform")
-                        .symbolEffect(.variableColor.iterative, isActive: true)
                 } else if progress.current > 0.05 {
                     Image(systemName: "pause.fill")
                 } else {

@@ -133,7 +133,6 @@ struct TrackListView: View {
                 ZStack {
                     if isCurrent {
                         Image(systemName: engine.musicActive ? "waveform" : "pause.fill")
-                            .symbolEffect(.variableColor.iterative, isActive: engine.isMusicPlaying)
                             .foregroundStyle(color)
                     } else {
                         Text("\(number)")
