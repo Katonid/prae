@@ -105,6 +105,14 @@ struct Druckprodukt: Identifiable, Hashable {
         var anschnittSeitlich: Double
         var bogenhoehe: Double
         var stufen: [Stufe]
+        /// DAS GELENK (ab 1.0.67): der Streifen zwischen Rücken und Deckel,
+        /// in den die Decke beim Aufschlagen einknickt. Er gehört zur
+        /// Hälfte, ist aber nicht Teil der flachen Deckelfläche — was dort
+        /// steht, liegt in einer Rille. `0` heißt: die Druckerei nennt keins.
+        var gelenk: Double = 0
+        /// Der Sicherheitsabstand des UMSCHLAGS vom Endformat, wenn die
+        /// Druckerei dafür einen eigenen Wert nennt (`nil`: der des Buches).
+        var sicherheit: Double? = nil
 
         struct Stufe: Hashable {
             var abSeiten: Int

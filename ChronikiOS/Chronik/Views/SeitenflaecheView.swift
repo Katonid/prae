@@ -210,9 +210,15 @@ struct SeitenflaecheView: View, Equatable {
     private var grundIstDunkel: Bool { hintergrund.dunkel }
 
     private var schutzzone: CGRect? {
-        guard werk.reise.gestaltung.hatSicherheitsabstand else { return nil }
-        return werk.reise.gestaltung.schutzzone(seitenmass,
-                                                bund: buchseite.bundlage)
+        werk.reise.schutzzone(buchseite)
+    }
+
+    // Das Gelenk am Rücken einer Umschlaghälfte (ab 1.0.67), `nil` wo es
+    // keins gibt.
+    private var gelenkstreifen: CGRect? {
+        guard buchseite.rueckenlage != .ohne else { return nil }
+        return Umschlagmass.gelenkstreifen(werk.reise.format, umschlag: werk.reise.umschlag,
+                                           ruecken: buchseite.rueckenlage)
     }
 
     // WAS IN DEN SICHERHEITSABSTAND RAGT (ab 1.0.76).
@@ -461,6 +467,20 @@ struct SeitenflaecheView: View, Equatable {
             // gebunden, nicht geschnitten —, und eine Linie, die einen
             // Schnitt behauptet, den es nicht gibt, ist schlimmer als
             // keine. `Schnittlinien` lässt genau diese eine Kante weg.
+            // DAS GELENK (ab 1.0.67): grau getönt, mit einer Linie an der
+            // Deckelkante. Was hier steht, liegt im fertigen Buch in der
+            // Rille zwischen Rücken und Deckel.
+            if bearbeitbar, werk.zeigeSatzspiegel, let streifen = gelenkstreifen {
+                ZStack {
+                    Rectangle().fill(Color.gray.opacity(0.22))
+                    Rectangle().stroke(Color.gray.opacity(0.7),
+                                       style: StrokeStyle(lineWidth: 1, dash: [2, 3]))
+                }
+                .frame(width: streifen.width, height: streifen.height)
+                .offset(x: streifen.minX, y: streifen.minY)
+                .allowsHitTesting(false)
+            }
+
             if bearbeitbar, anschnitt > 0.5, werk.zeigeSatzspiegel {
                 Hilfslinie(art: .schnitt, offen: bogenkante, dunkel: grundIstDunkel)
                     .frame(width: format.width, height: format.height)

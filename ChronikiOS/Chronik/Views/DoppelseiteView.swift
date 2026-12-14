@@ -197,6 +197,17 @@ struct DoppelseiteView: View {
                 let zahl = String(format: "%.1f", mm).replacingOccurrences(of: ".", with: ",")
                 text += " \u{00B7} Rücken \(zahl) mm"
             }
+            // DIE MASSE ZUM NACHPRÜFEN (ab 1.0.67): Hälfte, Einschlag bzw.
+            // Anschnitt, Gelenk — dieselben Zahlen wie im Datenblatt.
+            let reise = werk.reise
+            text += " \u{00B7} je H\u{00E4}lfte "
+                + Umschlagmass.seitenformat(reise.format, umschlag: reise.umschlag).masstext
+            let a = Umschlagmass.anschnitt(reise.gestaltung, umschlag: reise.umschlag)
+            text += " \u{00B7} Rand ringsum " + Druckvorgabe.zahl(a) + " mm"
+            let g = Umschlagmass.gelenk(reise.umschlag)
+            if g > 0.05 {
+                text += " \u{00B7} Gelenk " + Druckvorgabe.zahl(g) + " mm (grau)"
+            }
             return text
         }
         let links = bogen.links.map { "\($0.nummer)" }

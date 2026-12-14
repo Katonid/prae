@@ -1372,7 +1372,7 @@ final class Reisewerk: ObservableObject, Identifiable {
     /// Bundsteg); Schmutztitel und Schlussseite sind gewöhnliche
     /// Buchseiten.
     func satzFuer(_ flaeche: Eigenflaeche) -> CGRect {
-        amUmschlag(flaeche) ? umschlagsatz
+        amUmschlag(flaeche) ? umschlagsatz(ruecken: flaeche == .titel ? .links : .rechts)
             : reise.gestaltung.satzspiegel(reise.format)
     }
 
@@ -2662,9 +2662,9 @@ final class Reisewerk: ObservableObject, Identifiable {
     // Satzspiegels — und das ist der des UMSCHLAGS, nicht der des Buches.
     // Er kennt keinen Bundsteg: Ein Umschlag wird nicht gebunden, er wird
     // umgelegt.
-    private var umschlagsatz: CGRect {
+    private func umschlagsatz(ruecken: Bundlage) -> CGRect {
         Umschlagmass.satzspiegel(reise.format, gestaltung: reise.gestaltung,
-                                 umschlag: reise.umschlag)
+                                 umschlag: reise.umschlag, ruecken: ruecken)
     }
 
     private func eigenblockHinzufuegen(_ inhalt: Blockinhalt, auf flaeche: Eigenflaeche) {

@@ -183,23 +183,94 @@ enum Umschlagmass {
                       width: seite.width, height: seite.height)
     }
 
+    // DAS GELENK (ab 1.0.67). Gemeldet 12/2026: „Ich habe das Gefühl, dass
+    // die Titelseite falsch dargestellt wird." Die Maße stimmten — Hälfte
+    // 216 × 302, 20 mm Einschlag —, aber mybuchdruck bemaßt die Hälfte als
+    // 206 mm Deckel plus 10 mm Gelenk am Rücken. Die App kannte das Gelenk
+    // nicht: Sie mittete den Titel auf 216 statt auf den 206 mm, die man
+    // auf dem Deckel sieht (5 mm zu nah am Rücken), und ließ Texte bis in
+    // die Rille stehen.
+    //
+    // Nachgeschlagen am PRODUKT des Umschlags, nicht gespeichert: Ein Buch,
+    // dem das Produkt schon vor 1.0.67 zugewiesen war, bekommt den Wert
+    // damit ohne Umweg.
+    private static func vorgabe(_ umschlag: Umschlag) -> Druckprodukt.Umschlagvorgabe? {
+        guard !umschlag.ohneVorlage else { return nil }
+        return Druckprodukt.produkt(umschlag.tabellenvorlage)?.umschlag
+    }
+
+    /// Die Breite des Gelenks in Millimetern, `0` ohne Angabe.
+    static func gelenk(_ umschlag: Umschlag) -> Double {
+        max(0, vorgabe(umschlag)?.gelenk ?? 0)
+    }
+
+    static func gelenkPt(_ umschlag: Umschlag) -> Double {
+        Druckmass.pt(gelenk(umschlag))
+    }
+
+    /// Der Streifen des Gelenks auf EINER Umschlaghälfte, in deren
+    /// Koordinaten. `ruecken` sagt, an welcher Kante der Rücken liegt —
+    /// bei der Titelseite links, bei der Rückseite rechts.
+    static func gelenkstreifen(_ format: Seitenformat, umschlag: Umschlag,
+                               ruecken: Bundlage) -> CGRect?
+    {
+        let g = gelenkPt(umschlag)
+        guard g > 0.5 else { return nil }
+        let groesse = seitenformat(format, umschlag: umschlag).groesse
+        switch ruecken {
+        case .links: return CGRect(x: 0, y: 0, width: g, height: groesse.height)
+        case .rechts: return CGRect(x: groesse.width - g, y: 0, width: g, height: groesse.height)
+        case .ohne: return nil
+        }
+    }
+
+    // Die SCHUTZZONE einer Umschlaghälfte (ab 1.0.67). Bis dahin galt dort
+    // die der Innenseiten, gerechnet auf dem Format des BUCHES (210 × 297
+    // statt 216 × 302) und ohne Gelenk. Jetzt: der Wert der Druckerei für
+    // den Umschlag (mybuchdruck 5 mm vom Endformat), sonst der des Buches;
+    // am Rücken kommt das Gelenk dazu.
+    static func schutzzone(_ format: Seitenformat, gestaltung: Gestaltung,
+                           umschlag: Umschlag, ruecken: Bundlage) -> CGRect?
+    {
+        let aussenMm = vorgabe(umschlag)?.sicherheit ?? gestaltung.sicherheitsabstand
+        let g = gelenkPt(umschlag)
+        guard aussenMm > 0.5 || g > 0.5 else { return nil }
+        let aussen = Druckmass.pt(max(0, aussenMm))
+        let innen = aussen + g
+        let groesse = seitenformat(format, umschlag: umschlag).groesse
+        let links = ruecken == .links ? innen : aussen
+        let rechts = ruecken == .rechts ? innen : aussen
+        return CGRect(x: links, y: aussen,
+                      width: max(0, groesse.width - links - rechts),
+                      height: max(0, groesse.height - 2 * aussen))
+    }
+
     // Der Satzspiegel EINER Umschlagseite. Er nimmt den Rand des Umschlags,
     // wenn einer gesetzt ist, sonst den des Buches — und den Bundsteg NIE:
     // Ein Umschlag wird nicht gebunden, er wird umgelegt.
+    //
+    // Seit 1.0.67 steht er auf der FLACHEN DECKELFLÄCHE: Das Gelenk an der
+    // Rückenkante (`ruecken`) geht vorher ab, die Ränder gelten auf dem
+    // Rest. So steht ein mittiger Titel in der Mitte dessen, was man sieht.
     static func satzspiegel(_ format: Seitenformat, gestaltung: Gestaltung,
-                            umschlag: Umschlag) -> CGRect
+                            umschlag: Umschlag, ruecken: Bundlage = .ohne) -> CGRect
     {
-        let groesse = seitenformat(format, umschlag: umschlag).groesse
+        let voll = seitenformat(format, umschlag: umschlag)
+        let gMm = ruecken == .ohne ? 0 : gelenk(umschlag)
+        let g = Druckmass.pt(gMm)
+        let flach = Seitenformat(breite: max(1, voll.breite - gMm), hoehe: voll.hoehe)
+        let versatz = ruecken == .links ? g : 0
+        let groesse = flach.groesse
         guard let eigener = umschlag.rand else {
-            var satz = gestaltung.satzspiegel(seitenformat(format, umschlag: umschlag))
+            var satz = gestaltung.satzspiegel(flach)
             // Ohne Bundsteg: `satzspiegel` rechnet ihn auf beide Ränder,
             // und auf dem Umschlag gibt es keine Heftung.
             let bund = Druckmass.pt(gestaltung.bundsteg)
             satz = satz.insetBy(dx: -bund, dy: 0)
-            return satz
+            return satz.offsetBy(dx: versatz, dy: 0)
         }
         let rand = Druckmass.pt(max(0, eigener))
-        return CGRect(x: rand, y: rand,
+        return CGRect(x: rand + versatz, y: rand,
                       width: groesse.width - 2 * rand,
                       height: groesse.height - 2 * rand)
     }
