@@ -326,7 +326,9 @@ extension Reisewerk {
         if quelle.pathExtension.lowercased() == "pdf" {
             guard let dokument = CGPDFDocument(quelle as CFURL),
                   let blatt = dokument.page(at: 1),
-                  let bild = Self.pdfseiteAlsBild(blatt, kante: 3000),
+                  // 6000 statt 3000 (ab 1.0.68): Ein Hintergrund über die
+                  // Doppelseite braucht für 300 dpi gut 5000 Bildpunkte.
+                  let bild = Self.pdfseiteAlsBild(blatt, kante: 6000),
                   let png = bild.pngData() else { return nil }
             daten = png
             endung = "png"

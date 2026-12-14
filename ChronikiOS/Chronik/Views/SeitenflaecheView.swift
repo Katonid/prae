@@ -1538,12 +1538,19 @@ struct HintergrundFlaeche: View {
                                      anschnitt: anschnitt)
     }
 
+    // OHNE DAS PIXELBUDGET (ab 1.0.68). Gemeldet 12/2026: Das Hintergrund-
+    // bild sei im Buch „wesentlich unschärfer" als die Vorlage. Das Budget
+    // (6 Mio. Bildpunkte je Fläche) ist für Textkästen gedacht, von denen
+    // viele auf einer Seite liegen; ein Hintergrund ist EIN Bild, das sich
+    // beide Hälften teilen. Über die Doppelseite landete es bei knapp 3000
+    // Bildpunkten — beim Hineinzoomen sichtbar weich. Jetzt bis 4400
+    // (rund 19 MB), auf einer Seite bis 3000.
     private var hintergrundkante: Int {
         let breite = Double(doppelflaeche?.width ?? (bogen?.width ?? format.width))
         let hoehe = Double(doppelflaeche?.height ?? (bogen?.height ?? format.height))
-        return Bildschaerfe.kante(CGSize(width: breite, height: hoehe),
-                                  geraet: Double(geraet), massstab: massstab,
-                                  kleinste: 600, groesste: doppelflaeche == nil ? 2000 : 2800)
+        let fein = Bildschaerfe.aufwaerts(max(Double(geraet), 1) * max(massstab, 0.05))
+        let gerundet = Int(((max(breite, hoehe) * fein) / 200).rounded(.up) * 200)
+        return min(max(gerundet, 600), doppelflaeche == nil ? 3000 : 4400)
     }
 
     var body: some View {

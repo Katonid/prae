@@ -717,7 +717,7 @@ enum Buchausgabe {
     }
 
     struct Auftrag {
-        var bildkante: Int = 3600
+        var bildkante: Int = Bildguete.vorgabe.kante
         // WIE FEIN UND WOMIT (ab 1.0.70). `bildkante` ist die Obergrenze,
         // `zieldpi` das Maß: Gerechnet wird die Kante je Bild aus dem
         // Rahmen, in den es gezeichnet wird. `jpegGuete` schreibt es als
