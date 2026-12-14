@@ -115,8 +115,13 @@ struct Layoutautomat {
     // Der Satzspiegel des UMSCHLAGS. Er nimmt dessen eigenen Rand, wenn
     // einer gesetzt ist, und nie den Bundsteg: Ein Umschlag wird nicht
     // gebunden, er wird umgelegt.
-    private var umschlagsatz: CGRect {
-        Umschlagmass.satzspiegel(format, gestaltung: gestaltung, umschlag: umschlag)
+    //
+    // Seit 1.0.67 je Hälfte: Das Gelenk am Rücken geht ab (Titelseite links,
+    // Rückseite rechts), damit der Titel auf der sichtbaren Deckelfläche
+    // mittig steht.
+    private func umschlagsatz(ruecken: Bundlage) -> CGRect {
+        Umschlagmass.satzspiegel(format, gestaltung: gestaltung, umschlag: umschlag,
+                                 ruecken: ruecken)
     }
 
     // Die randabfallende Fläche EINER Umschlaghälfte (ab 1.0.91). Seit der
@@ -219,7 +224,7 @@ struct Layoutautomat {
     private func titelseiteMitBild(titel: String, untertitel: String, zeitraum: String,
                                    foto: UUID) -> Seite
     {
-        let satz = umschlagsatz
+        let satz = umschlagsatz(ruecken: .links)
         var bloecke: [Block] = []
         bloecke.append(Block(
             inhalt: .foto(foto),
@@ -281,7 +286,7 @@ struct Layoutautomat {
     private func titelseiteSchlicht(titel: String, untertitel: String,
                                     zeitraum: String) -> Seite
     {
-        let satz = umschlagsatz
+        let satz = umschlagsatz(ruecken: .links)
         var bloecke: [Block] = []
         let breite = satz.width
         var gross = umschlagtitel
@@ -416,7 +421,7 @@ struct Layoutautomat {
     // hing die Paarung an der Nummer 0, und genau das schob die erste
     // Seite des Buchblocks auf die linke Hälfte.
     func rueckseite(text: String, foto: UUID?) -> Seite {
-        let satz = umschlagsatz
+        let satz = umschlagsatz(ruecken: .rechts)
         var bloecke: [Block] = []
 
         if let foto, fotoIndex[foto] != nil {

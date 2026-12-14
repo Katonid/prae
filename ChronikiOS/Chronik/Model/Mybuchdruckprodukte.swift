@@ -15,7 +15,12 @@ import Foundation
 //     Blatt nichts Eigenes).
 //   - Umschlag (kaschiert): Endformat 432 + Rücken × 302, Druckdaten
 //     472 + Rücken × 342 → je Hälfte 216 × 302 (206 Deckel + 10 Gelenk) und
-//     20 mm Einschlag ringsum.
+//     20 mm Einschlag ringsum. Die Zeichnung bemaßt jede Hälfte als
+//     206 mm Deckel und 10 mm GELENK am Rücken (ab 1.0.67 berücksichtigt:
+//     Gelenkstreifen auf der Bühne, Satzspiegel und Schutzzone des
+//     Umschlags nur auf der flachen Deckelfläche). Sicherheitsabstand
+//     Umschlag: „mindestens 25 mm vom Rand des Druckdatenformats" = 5 mm
+//     vom Endformat (20 mm davon sind der Einschlag).
 //   - Rücken = Buchblock + 5 mm (zwei Buchbinderkartons à 2,5 mm). Buchblock
 //     laut Konfigurator (Premium Bilderdruckpapier matt 150 g, 1,0 vol):
 //     300 S. 24,30 · 350 S. 28,35 · 400 S. 32,40 · 450 S. 36,45 ·
@@ -82,6 +87,10 @@ enum Mybuchdruckprodukte {
                             stufen: stride(from: 4, through: 848, by: 4).map { n in
                                 let r = Mybuchdruckprodukte.ruecken(n)
                                 return .init(n, r, 432 + r + 40, r, 10)
-                            }))
+                            },
+                            // Datenblatt Seite 2: 20 | 206 | 10 | Rücken | 10 | 206 | 20,
+                            // „mindestens 25 mm vom Rand des Druckdatenformats"
+                            // = 5 mm vom Endformat.
+                            gelenk: 10, sicherheit: 5))
     ]
 }

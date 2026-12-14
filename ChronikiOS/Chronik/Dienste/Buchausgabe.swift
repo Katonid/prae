@@ -153,6 +153,17 @@ struct Buchseite: Identifiable, Equatable {
     /// Der AUSSENbogen des Umschlags hat keinen Bund: Er wird umgelegt und
     /// nicht gebunden. U2 und U3 haben einen — sie liegen im
     /// aufgeschlagenen Buch neben der ersten und der letzten Seite.
+    /// Auf dem AUSSENbogen des Umschlags: an welcher Kante der Rücken
+    /// liegt (ab 1.0.67, für das Gelenk). Titelseite links, Rückseite
+    /// rechts; jede andere Seite `.ohne`.
+    var rueckenlage: Bundlage {
+        switch teil {
+        case .titel: return .links
+        case .rueckseite: return .rechts
+        default: return .ohne
+        }
+    }
+
     var bundlage: Bundlage {
         switch teil {
         case .rueckseite, .titel: return .ohne
@@ -223,7 +234,9 @@ extension Reise {
     // auszugeben, was richtig ist — und nach der dritten falschen Marke
     // sieht niemand mehr hin. Dieselbe Regel wie beim Sicherheitsabstand.
     func ueberDerSchnittkante(_ buchseite: Buchseite) -> [Block] {
-        let seite = CGRect(origin: .zero, size: format.groesse)
+        // Die FLÄCHE DIESER SEITE (ab 1.0.67) — auf dem Umschlag dessen
+        // Hälfte, nicht das Format des Buches.
+        let seite = CGRect(origin: .zero, size: flaeche(buchseite).groesse)
         return buchseite.seite.bloecke.filter { block in
             guard !block.randabfallend else { return false }
             return Reise.ragtHinaus(block.umriss(gestaltung), aus: seite)
@@ -263,8 +276,7 @@ extension Reise {
     }
 
     func imSicherheitsabstand(_ buchseite: Buchseite) -> [Block] {
-        guard gestaltung.hatSicherheitsabstand else { return [] }
-        let zone = gestaltung.schutzzone(format, bund: buchseite.bundlage)
+        guard let zone = schutzzone(buchseite) else { return [] }
         return buchseite.seite.bloecke.filter { block in
             guard !block.randabfallend else { return false }
             return Reise.ragtHinaus(block.umriss(gestaltung), aus: zone)
@@ -420,12 +432,26 @@ extension Reise {
             : gestaltung.anschnittPt
     }
 
+    /// Die Schutzzone DIESER Seite, `nil` ohne Sicherheitsabstand (ab
+    /// 1.0.67 die einzige Stelle, die das entscheidet — Bühne, Marke und
+    /// Druckprüfung fragen hier). Auf dem Umschlag die des Umschlags: eigene
+    /// Fläche, eigener Abstand, am Rücken das Gelenk.
+    func schutzzone(_ buchseite: Buchseite) -> CGRect? {
+        if buchseite.teil == .titel || buchseite.teil == .rueckseite {
+            return Umschlagmass.schutzzone(format, gestaltung: gestaltung, umschlag: umschlag,
+                                           ruecken: buchseite.rueckenlage)
+        }
+        guard gestaltung.hatSicherheitsabstand else { return nil }
+        return gestaltung.schutzzone(flaeche(buchseite), bund: buchseite.bundlage)
+    }
+
     /// Der Satzspiegel DIESER Seite. Auf dem Umschlag der des Umschlags —
     /// er nimmt dessen eigenen Rand und nie den Bundsteg, denn ein
     /// Umschlag wird umgelegt und nicht gebunden.
     func satzspiegel(_ buchseite: Buchseite) -> CGRect {
         buchseite.amUmschlag
-            ? Umschlagmass.satzspiegel(format, gestaltung: gestaltung, umschlag: umschlag)
+            ? Umschlagmass.satzspiegel(format, gestaltung: gestaltung, umschlag: umschlag,
+                                       ruecken: buchseite.rueckenlage)
             : gestaltung.satzspiegel(format)
     }
 
