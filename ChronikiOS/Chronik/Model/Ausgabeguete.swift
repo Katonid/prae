@@ -34,8 +34,16 @@ enum Bildguete: String, CaseIterable, Identifiable {
     var kante: Int {
         switch self {
         case .sparsam: return 1600
-        case .druck: return 3600
-        case .voll: return 6000
+        // ANGEHOBEN 1.0.68 (vorher 3600/6000). Gemeldet 12/2026: ein
+        // Hintergrundbild über die Doppelseite war im Buch „wesentlich
+        // unschärfer". Die Doppelseite misst mit Anschnitt 426 mm — für
+        // 300 dpi braucht es 5031 Bildpunkte, der Deckel ließ 3600 durch:
+        // 215 dpi. Der Umschlagbogen (bis gut 520 mm) braucht 6100. Seit
+        // 1.0.70 rechnet ohnehin jedes Bild seine Kante aus seinem Rahmen
+        // (`zieldpi`); der Deckel trifft also NUR die großen Flächen, und
+        // genau die brauchen ihn nicht.
+        case .druck: return 6400
+        case .voll: return 8400
         }
     }
 
@@ -88,9 +96,9 @@ enum Bildguete: String, CaseIterable, Identifiable {
         case .sparsam:
             return "150 dpi, höchstens 1600 Bildpunkte je Kante. Kleine Datei zum Durchsehen und Verschicken. Für den Druck zu wenig."
         case .druck:
-            return "300 dpi, höchstens 3600 Bildpunkte je Kante — das ist, was Druckdienste verlangen. Jedes Bild bekommt genau so viele Bildpunkte, wie sein Platz auf dem Papier trägt; mehr davon wäre Dateigröße ohne Bild. Die Zeile darunter rechnet es für DIESES Buch aus."
+            return "300 dpi, höchstens 6400 Bildpunkte je Kante (genug für ein Bild über die ganze Doppelseite oder den Umschlag) — das ist, was Druckdienste verlangen. Jedes Bild bekommt genau so viele Bildpunkte, wie sein Platz auf dem Papier trägt; mehr davon wäre Dateigröße ohne Bild. Die Zeile darunter rechnet es für DIESES Buch aus."
         case .voll:
-            return "400 dpi, höchstens 6000 Bildpunkte je Kante. Nötig ist es nur, wenn die Zeile darunter einen Deckel meldet — die Datei wird spürbar größer, und sehen kann man den Unterschied im Druck kaum."
+            return "400 dpi, höchstens 8400 Bildpunkte je Kante. Nötig ist es nur, wenn die Zeile darunter einen Deckel meldet — die Datei wird spürbar größer, und sehen kann man den Unterschied im Druck kaum."
         }
     }
 
