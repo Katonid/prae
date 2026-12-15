@@ -569,6 +569,19 @@ struct AusgabeView: View {
         // (ab 1.0.78, siehe `Ausgabewache`).
         let wache = Ausgabewache()
         defer { wache.beenden() }
+        // ALTE AUSGABEN WEG (ab 1.0.79): Jede frühere PDF und jede
+        // geteilte Buchdatei (`.kapitelweise`, hier über 7 GB) liegt sonst
+        // im temporären Ordner, bis iOS ihn irgendwann leert — Gigabytes,
+        // die der neuen Datei fehlen. Geteilt sind sie längst; das
+        // Teilen-Blatt hat sie kopiert.
+        let ordner = FileManager.default.temporaryDirectory
+        if let alte = try? FileManager.default.contentsOfDirectory(
+            at: ordner, includingPropertiesForKeys: nil)
+        {
+            for datei in alte where ["pdf", "kapitelweise"].contains(datei.pathExtension.lowercased()) {
+                try? FileManager.default.removeItem(at: datei)
+            }
+        }
         laeuft = true
         fehler = nil
         anteil = 0

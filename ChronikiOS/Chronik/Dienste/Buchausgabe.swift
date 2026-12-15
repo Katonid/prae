@@ -740,6 +740,55 @@ enum Buchausgabe {
         Absturzspur.beginnt(kopf + tief + lage + "\n" + schritt)
     }
 
+    // WIE VOLL DIE PLATTE IST (ab 1.0.79, dritter Befund des Nutzers
+    // 12/2026 mit 1.0.77: „Seite 160 von 392" bei „noch 4430 MB frei" —
+    // und: „dass die App auch vor dem letzten Umbau nicht in den
+    // Hintergrund gegangen ist, weil ich sie wach gehalten hatte").
+    // Drei Abbrüche zwischen Seite 132 und 177, der Arbeitsspeicher jedes
+    // Mal unverändert, die App im Vordergrund. Was in dieser Zeit
+    // gleichmäßig wächst, ist die DATEI: rund 400 Seiten mit 1616 Fotos
+    // in Druckgüte sind mehrere Gigabyte, geschrieben ins temporäre
+    // Verzeichnis eines iPads, auf dem das Buch selbst schon über 7 GB
+    // belegt. Ob die Platte voll läuft, ist **aus den Befunden
+    // geschlossen, nicht gemessen** — deshalb steht beides jetzt in der
+    // Spur, und bei weniger als 400 MB Platz bricht die Ausgabe mit
+    // einer Meldung ab, statt die App sterben zu lassen.
+    static let mindestplatz: Int64 = 400 * 1_048_576
+
+    static func plattenstand(_ ziel: URL, seite: Int, zusammenhang: CGContext) throws -> String {
+        let geschrieben = (try? FileManager.default.attributesOfItem(atPath: ziel.path)[.size]
+            as? NSNumber)?.int64Value ?? 0
+        let werte = try? FileManager.default.temporaryDirectory.resourceValues(forKeys: [
+            .volumeAvailableCapacityForImportantUsageKey, .volumeAvailableCapacityKey,
+        ])
+        let wichtig = werte?.volumeAvailableCapacityForImportantUsage
+        let frei = werte?.volumeAvailableCapacity.map { Int64($0) }
+        var text = " \u{00B7} Datei bisher \(groesse(geschrieben))"
+        if let wichtig { text += " \u{00B7} Platte frei \(groesse(wichtig))" }
+        if let frei { text += " (sofort \(groesse(frei)))" }
+        let verfuegbar = max(wichtig ?? 0, frei ?? 0)
+        if (wichtig != nil || frei != nil), verfuegbar < mindestplatz {
+            zusammenhang.closePDF()
+            try? FileManager.default.removeItem(at: ziel)
+            spurSeite = nil
+            Absturzspur.endet()
+            throw Fehler.schreibfehler(
+                "Auf dem Gerät ist kein Platz mehr frei (\(groesse(verfuegbar)) bei Seite \(seite); "
+                + "bis dahin waren es \(groesse(geschrieben))). Bitte in den Einstellungen unter "
+                + "„Allgemein \u{2192} iPad-Speicher\u{201C} Platz schaffen oder eine kleinere "
+                + "Güte wählen.")
+        }
+        return text
+    }
+
+    static func groesse(_ bytes: Int64) -> String {
+        let mb = Double(bytes) / 1_048_576
+        if mb >= 1024 {
+            return String(format: "%.2f GB", mb / 1024).replacingOccurrences(of: ".", with: ",")
+        }
+        return String(format: "%.0f MB", mb)
+    }
+
     static func zahl(_ wert: Double) -> String {
         wert.isFinite ? String(format: "%.0f", wert) : "\(wert)"
     }
@@ -898,6 +947,7 @@ enum Buchausgabe {
             // **Nicht gemessen:** auf einem Gerät.
             spurSeite = "PDF schreiben (\(art)): Seite \(stelle + 1) von \(seiten.count)"
                 + " \u{2014} \(buchseite.seite.bloecke.filter(\.istFoto).count) Foto(s)"
+                + (try plattenstand(ziel, seite: stelle + 1, zusammenhang: zusammenhang))
             spur("Seite beginnt")
             autoreleasepool {
                 zeichneSeite(buchseite, reise: reise, karten: karten, auftrag: auftrag,
@@ -1019,6 +1069,7 @@ enum Buchausgabe {
             }
 
             spurSeite = "PDF schreiben (Brosch\u{00FC}re): Bogenseite \(stelle + 1) von \(bogenfolge.count)"
+                + (try plattenstand(ziel, seite: stelle + 1, zusammenhang: zusammenhang))
             spur("Bogen beginnt")
             for (spalte, seite) in [bogenseite.links, bogenseite.rechts].enumerated() {
                 guard let seite else { continue }
@@ -1514,6 +1565,7 @@ enum Buchausgabe {
             zusammenhang.translateBy(x: anschnitt, y: anschnitt)
 
             spurSeite = "PDF schreiben (Doppelseiten): Bogen \(stelle + 1) von \(folge.count)"
+                + (try plattenstand(ziel, seite: stelle + 1, zusammenhang: zusammenhang))
             spur("Bogen beginnt")
             if let links = paar.links {
                 zeichneBogenhaelfte(links, reise: reise, karten: karten, auftrag: auftrag,
