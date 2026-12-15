@@ -26,6 +26,16 @@
 	<array>
 		<string>iCloud.de.familie.kapitelweise</string>
 	</array>
+	<!-- KAPITELWEISE 1.0.82: GRÖSSERER ADRESSRAUM für das Druck-PDF.
+	     Befund 12/2026 (1.0.81, Seite 147 von 392): NSMallocException
+	     „Failed to grow buffer to 262144" in CFDataReplaceBytes beim
+	     Schließen einer PDF-Seite — bei 4,4 GB freiem Arbeitsspeicher.
+	     Ein Speicherwunsch von 256 KB scheitert also nicht am RAM, sondern
+	     am Adressraum der App. Xcode: „Signing & Capabilities" →
+	     „+ Capability" → „Extended Virtual Addressing" (steht jedem Team
+	     zu, ohne Antrag). NICHT GEMESSEN, dass die App-Id es trägt. -->
+	<key>com.apple.developer.kernel.extended-virtual-addressing</key>
+	<true/>
 	<key>com.apple.developer.user-fonts</key>
 	<array>
 		<string>app-usage</string>
