@@ -38,7 +38,48 @@ final class Systembericht: NSObject, MXMetricManagerSubscriber {
 
     /// Einmal beim Start: anmelden. iOS liefert danach, was es hat.
     func starten() {
+        Self.ausnahmeNachholen()
+        NSSetUncaughtExceptionHandler { ausnahme in
+            Systembericht.ausnahmeSichern(ausnahme)
+        }
         MXMetricManager.shared.add(self)
+    }
+
+    // DER GRUND EINER AUSNAHME, IM AUGENBLICK DES ABSTURZES (ab 1.0.81).
+    //
+    // Bericht von iOS zu 1.0.80 (Druck-PDF, Seite 147): „EXC_CRASH ·
+    // SIGABRT", Faden 3, CoreGraphics → CoreFoundation → Objective-C-
+    // Ausnahme — aber OHNE ihren Grund und ohne Funktionsnamen. Beides
+    // kennt die App selbst, solange sie noch lebt: `NSException` trägt
+    // Name und Grund, `callStackSymbols` die Namen der Systemfunktionen.
+    // Geschrieben wird sofort und ohne Sperre (wer die Sperre hielt,
+    // könnte genau der abgestürzte Faden sein) in eine eigene Datei; beim
+    // nächsten Start wandert sie zu den übrigen Berichten.
+    private static var ausnahmedatei: URL? {
+        datei?.deletingLastPathComponent().appendingPathComponent("ausnahme.txt")
+    }
+
+    static func ausnahmeSichern(_ ausnahme: NSException) {
+        var zeilen = ["Ausnahme in der App \u{00B7} " + zeitpunkt(Date())
+                      + " \u{00B7} " + Absturzspur.Fassung.text]
+        zeilen.append("Name: " + ausnahme.name.rawValue)
+        zeilen.append("Grund: " + (ausnahme.reason ?? "(keiner)"))
+        if let info = ausnahme.userInfo, !info.isEmpty {
+            zeilen.append("Info: " + String(String(describing: info).prefix(600)))
+        }
+        zeilen.append("Faden: " + (Thread.isMainThread ? "Hauptfaden" : "Nebenfaden"))
+        zeilen += ausnahme.callStackSymbols.prefix(40).map { "  " + $0 }
+        guard let ziel = ausnahmedatei else { return }
+        try? Data(zeilen.joined(separator: "\n").utf8).write(to: ziel)
+    }
+
+    private static func ausnahmeNachholen() {
+        guard let ziel = ausnahmedatei,
+              let daten = try? Data(contentsOf: ziel),
+              let text = String(data: daten, encoding: .utf8), !text.isEmpty
+        else { return }
+        try? FileManager.default.removeItem(at: ziel)
+        ablegen([text])
     }
 
     // MARK: - Lesen und Weglegen
