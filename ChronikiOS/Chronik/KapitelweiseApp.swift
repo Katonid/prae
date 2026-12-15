@@ -16,6 +16,8 @@ struct KapitelweiseApp: App {
                     // ein Buch auch abseits des Hauptfadens, und UIKit
                     // gehört dorthin (ab 1.0.102).
                     Geraetename.vorbereiten()
+                    // Absturzberichte von iOS (ab 1.0.80, `Systembericht`).
+                    Systembericht.shared.starten()
                     // Selbst installierte Schriften gelten nur für DIESEN
                     // Prozess und müssen bei jedem Start wieder angemeldet
                     // werden (ab 1.0.41, `Model/Geraeteschriften.swift`).
@@ -63,12 +65,22 @@ final class Regal: ObservableObject {
     // kopierbar. Gelesen wird EINMAL, im `init`: Ein Befund, der bei jedem
     // Neulesen wiederkäme, sähe aus wie ein zweiter Absturz.
     @Published var absturzbefund: String?
+    // DER BERICHT VON iOS SELBST (ab 1.0.80, `Dienste/Systembericht.swift`):
+    // kommt über MetricKit, meist kurz nach dem Start NACH einem Absturz.
+    @Published var systembericht: String?
+    private var berichtsbeobachter: NSObjectProtocol?
 
     private var beobachter: NSMetadataQuery?
     private var nachschlag: Task<Void, Never>?
 
     init() {
         absturzbefund = Absturzspur.aufgelesen()
+        systembericht = Systembericht.aufgelesen()
+        berichtsbeobachter = NotificationCenter.default.addObserver(
+            forName: Systembericht.geaendert, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.systembericht = Systembericht.aufgelesen() }
+        }
         neuLesen()
     }
 
