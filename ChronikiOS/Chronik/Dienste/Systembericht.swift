@@ -105,8 +105,8 @@ final class Systembericht: NSObject, MXMetricManagerSubscriber {
             let auffaellig = zahlen.filter { $0.0 != "Normal" && $0.1 > 0 }
             guard !auffaellig.isEmpty else { continue }
             var zeilen = ["Beendigungen im Vordergrund (iOS, "
-                + zeitpunkt(payload.timeStampBegin) + " bis "
-                + zeitpunkt(payload.timeStampEnd) + ", Fassung "
+                + Self.zeitpunkt(payload.timeStampBegin) + " bis "
+                + Self.zeitpunkt(payload.timeStampEnd) + ", Fassung "
                 + payload.latestApplicationVersion + ")"]
             zeilen += zahlen.map { "\($0.0): \($0.1)" }
             berichte.append(zeilen.joined(separator: "\n"))
