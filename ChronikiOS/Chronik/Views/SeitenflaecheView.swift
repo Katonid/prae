@@ -255,7 +255,7 @@ struct SeitenflaecheView: View, Equatable {
     // Rahmen: Der weiße Fotorand steht außerhalb (die Lehre seit 1.0.83).
     @ViewBuilder
     private func marke(um block: Block) -> some View {
-        let rand = Druckmass.pt(max(block.wirkung(werk.reise.gestaltung).fotorand, 0))
+        let rand = Druckmass.pt(max(werk.wirkung(block).fotorand, 0))
         Randmarke(dunkel: grundIstDunkel)
             .frame(width: block.rahmen.breite + 2 * rand,
                    height: block.rahmen.hoehe + 2 * rand)
@@ -302,7 +302,7 @@ struct SeitenflaecheView: View, Equatable {
         let gestaltung = werk.reise.gestaltung
         let umriss = block.umriss(gestaltung)
         let seite = CGRect(origin: .zero, size: format)
-        let fotorand = block.wirkung(gestaltung).fotorand
+        let fotorand = werk.wirkung(block).fotorand
 
         var text = "Rand: Rahmen "
         text += kurzmass(block.rahmen.rect)
@@ -850,7 +850,7 @@ struct SeitenflaecheView: View, Equatable {
     @ViewBuilder
     private func blockAnsicht(_ block: Block) -> some View {
         let rahmen = block.rahmen
-        let wirkung = block.wirkung(werk.reise.gestaltung)
+        let wirkung = werk.wirkung(block)
         let randPt = Druckmass.pt(wirkung.fotorand)
 
         BlockInhaltView(werk: werk, block: block, tag: buchseite.tag, massstab: massstab,
@@ -1679,7 +1679,7 @@ struct BlockInhaltView: View {
     // Mal wurde das Foto neu von der Platte geholt und entpackt.
     var kantenmass: CGSize? = nil
 
-    private var wirkung: Blockwirkung { block.wirkung(werk.reise.gestaltung) }
+    private var wirkung: Blockwirkung { werk.wirkung(block) }
 
     var body: some View {
         ZStack {

@@ -165,6 +165,8 @@ final class Regal: ObservableObject {
         Haengerwache.starten()
         // Die Vorschaudateien aller Fotos im Hintergrund anlegen (ab 1.0.57).
         Vorschaudateien.vorbereiten(reise)
+        // Durchsichtige Bilder erkennen, einmal je Foto (ab 1.0.73).
+        werk.durchsichtNachtragen()
         Tempomesser.melde("Buch öffnen", dauer: Date().timeIntervalSince(anfang),
                           zusatz: "\(reise.tage.count) Tage, \(reise.fotos.count) Fotos")
     }

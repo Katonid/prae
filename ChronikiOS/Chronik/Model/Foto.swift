@@ -97,6 +97,11 @@ struct Foto: Identifiable, Codable, Hashable {
     // eine BEARBEITETE Fassung desselben Bildes (`Dienste/Fotoersatz.swift`)
     // — die Maße allein taugen dafür nicht, ein Zuschnitt ändert sie.
     var name: String?
+    // KAPITELWEISE (ab 1.0.73): Hat das Bild durchsichtige Stellen? `nil` =
+    // noch nicht nachgesehen (`Durchsicht`, beim Öffnen und nach dem
+    // Einlesen im Hintergrund). Ein durchsichtiges Bild bekommt den weißen
+    // Rand des Buches nicht (`Block.wirkung(_:durchsichtig:)`).
+    var durchsichtig: Bool?
 
     // Ein Leser von Hand — dieselbe Vorsorge wie bei Reise und Reisetag
     // (siehe `Model/Nachsicht.swift`). Ohne ihn machte jedes neue Feld am
@@ -122,6 +127,7 @@ struct Foto: Identifiable, Codable, Hashable {
         grafik = b.wert(.grafik, false)
         mediathek = b.wahlweise(.mediathek)
         name = b.wahlweise(.name)
+        durchsichtig = b.wahlweise(.durchsichtig)
     }
 
     // Von Hand geschrieben, weil der eigene Leser den erzeugten Erzeuger

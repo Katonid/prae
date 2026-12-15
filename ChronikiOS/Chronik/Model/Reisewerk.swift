@@ -426,7 +426,13 @@ final class Reisewerk: ObservableObject, Identifiable {
     // Modell sechzig Mal in der Sekunde; jedes Mal ein Buch mit dreihundert
     // Blöcken nach JSON zu schreiben, machte das Schieben zäh — und genau
     // das Schieben soll sich leicht anfühlen.
+    // Läuft gerade die Suche nach durchsichtigen Bildern (ab 1.0.73)?
+    var durchsichtLaeuft = false
+
     private func geplantSichern() {
+        // Ein neues oder ersetztes Bild hat noch keinen Befund zur
+        // Durchsicht (ab 1.0.73) — nachgesehen wird im Hintergrund.
+        durchsichtNachtragen()
         sicherungsauftrag?.cancel()
         sicherungsauftrag = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(900))
@@ -1137,7 +1143,7 @@ final class Reisewerk: ObservableObject, Identifiable {
                     // wurde sie für die Neigung gezogen und für den
                     // Abstand nicht.
                     let fuge = reise.gestaltung.unterschriftfugePt(
-                        fotorand: bild.wirkung(reise.gestaltung).fotorand)
+                        fotorand: wirkung(bild).fotorand)
                     // Die Soll-Lage im UNGEDREHTEN System: unter dem Bild,
                     // so breit wie es, um die Fuge darunter. Danach um die
                     // Mitte des Bildes in dessen Winkel gedreht — dieselbe
@@ -1574,7 +1580,7 @@ final class Reisewerk: ObservableObject, Identifiable {
                                            bild: bild, breite: fotoblock.rahmen.breite)
                 // UNTER DEM WEISSEN RAND, nicht darin (ab 1.0.86): Der
                 // liegt außerhalb des Rahmens und deckte die Zeile sonst zu.
-                let fuge = Druckmass.pt(fotoblock.wirkung(reise.gestaltung).fotorand) + 3
+                let fuge = Druckmass.pt(wirkung(fotoblock).fotorand) + 3
                 var neu = Block(
                     inhalt: .bildunterschrift(fotoID),
                     rahmen: Rahmen(x: fotoblock.rahmen.x,
