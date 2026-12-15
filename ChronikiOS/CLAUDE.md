@@ -1534,7 +1534,20 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
   nichts). `ausgabekante` gibt bei nicht endlicher Rechnung die Höchstkante
   zurück statt in `Int(…)` zu laufen. Die Fassung in der Spur heißt
   „Kapitelweise" statt „Reisebuch". **Nächster Schritt: die neue Spur
-  holen** — sie nennt Block und Datei. **Nicht gemessen:** auf einem Gerät.
+  holen** — sie nennt Block und Datei.
+  **Zweiter Befund gleich danach** (noch 1.0.77): „Seite 177 von 392 — 4
+  Foto(s)" bei „noch 4491 MB frei" — „es hängt nicht an dieser einzelnen
+  Seite, sondern offenbar an noch etwas anderem". Speicher gleich, Seite
+  anders: Verdacht ist iOS selbst — fast 400 Seiten dauern Minuten, und
+  sperrt sich der Bildschirm oder wechselt der Mensch kurz die App, hält
+  iOS die App an und beendet sie später. Deshalb `Dienste/Ausgabewache.swift`
+  (in `AusgabeView.ausgeben`): keine Bildschirmsperre während der Ausgabe,
+  Hintergrundzeit erbeten (~30 s), Wechsel in den Hintergrund steht in der
+  Spur („App im Hintergrund seit n s"); Hinweis unter dem Fortschritt.
+  **Steht das im nächsten Befund NICHT, liegt es woanders** (dann die
+  Block-Spur lesen). Nicht gebaut: `BGContinuedProcessingTask` (iOS 26,
+  Ausgabe im Hintergrund weiterlaufen lassen) — erst, wenn sich der
+  Verdacht bestätigt. **Nicht gemessen:** auf einem Gerät.
 - **Handarbeit zurücksetzen, je Abschnitt** (ab 1.0.20 nur umbenannt;
   Frage des Nutzers 11/2026: „dass es tatsächlich eine Funktion gibt,
   manuelle Verschiebungen quasi wieder zurückzusetzen … nicht nur global …
@@ -1817,5 +1830,6 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
   je Bild frei (Absturz bei 7 GB), Absturzspur je Seite. **Nicht gemessen:**
   auf einem Gerät.
 - **1.0.78 (Build 79)**, 12/2026: Absturzspur beim Druck-PDF je Block und
-  Bild (Datei, Maße, Kante, tiefster Speicher). **Nicht gemessen:** auf
+  Bild (Datei, Maße, Kante, tiefster Speicher); keine Bildschirmsperre
+  während der Ausgabe, Hintergrundwechsel in der Spur. **Nicht gemessen:** auf
   einem Gerät.

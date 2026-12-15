@@ -319,6 +319,9 @@ struct AusgabeView: View {
                         Text(anteil < 0.45 ? "Kartenbilder werden geholt…" : "Seiten werden gesetzt…")
                             .font(.caption)
                             .foregroundStyle(.secondary)
+                        Text("Bitte die App geöffnet lassen, bis die Datei fertig ist. Der Bildschirm sperrt sich solange nicht; wechselst du in eine andere App, hält iOS die Ausgabe nach etwa 30 Sekunden an.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
 
@@ -562,6 +565,10 @@ struct AusgabeView: View {
     }
 
     private func ausgeben() async {
+        // Bildschirm bleibt an, Hintergrundwechsel kommt in die Spur
+        // (ab 1.0.78, siehe `Ausgabewache`).
+        let wache = Ausgabewache()
+        defer { wache.beenden() }
         laeuft = true
         fehler = nil
         anteil = 0

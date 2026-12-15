@@ -725,13 +725,19 @@ enum Buchausgabe {
     // den Schritt darunter und den tiefsten freien Speicher des Laufs.
     nonisolated(unsafe) static var spurSeite: String?
     nonisolated(unsafe) static var tiefsterSpeicher = Int.max
+    // Gesetzt von `Ausgabewache`, solange die App im Hintergrund ist.
+    nonisolated(unsafe) static var imHintergrundSeit: Date?
 
     static func spur(_ schritt: String) {
         guard let kopf = spurSeite else { return }
         let frei = Int(os_proc_available_memory())
         if frei > 0 { tiefsterSpeicher = min(tiefsterSpeicher, frei) }
         let tief = tiefsterSpeicher == Int.max ? "" : " \u{00B7} tiefster Stand \(tiefsterSpeicher / 1_048_576) MB"
-        Absturzspur.beginnt(kopf + tief + "\n" + schritt)
+        var lage = ""
+        if let seit = imHintergrundSeit {
+            lage = " \u{00B7} App im Hintergrund seit \(Int(Date().timeIntervalSince(seit))) s"
+        }
+        Absturzspur.beginnt(kopf + tief + lage + "\n" + schritt)
     }
 
     static func zahl(_ wert: Double) -> String {
