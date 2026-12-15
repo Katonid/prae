@@ -213,6 +213,8 @@ struct ReiseView: View {
         case statistik
         // Das Vorwort (ab 1.0.15).
         case vorwort
+        // Das Nachwort (ab 1.0.74).
+        case nachwort
 
         var id: String {
             switch self {
@@ -260,6 +262,7 @@ struct ReiseView: View {
             case let .kapitelseiten(id): return "kapitelseiten-\(id)"
             case let .erinnerung(id): return "erinnerung-\(id)"
             case .vorwort: return "vorwort"
+            case .nachwort: return "nachwort"
             case let .eintrag(id): return "eintrag-\(id)"
             case let .textVor(id): return "textvor-\(id)"
             case .befehle: return "befehle"
@@ -1518,7 +1521,7 @@ struct ReiseView: View {
             // geboten bekomme, ab hier neu aufbauen"). Steht beim gewählten
             // Foto oder Text eines Kapitels im Lebensbuch.
             if let block = gewaehlterBlock, block.fotoID != nil || block.inhalt.istText,
-               werk.istLebensbuch, werk.tag?.vorwort == false {
+               werk.istLebensbuch, werk.tag?.sonderteil == false {
                 Button {
                     werk.abHierNeuAufbauen(block: block.id)
                 } label: {
@@ -2009,6 +2012,7 @@ struct ReiseView: View {
         Menu {
             Section("Aufbau") {
                 Button("Vorwort\u{2026}", systemImage: "text.book.closed.fill") { blatt = .vorwort }
+                Button("Nachwort\u{2026}", systemImage: "text.book.closed") { blatt = .nachwort }
                 Button("Kapitel und Zeitraster\u{2026}", systemImage: "rectangle.split.3x1") { blatt = .kapitelraster }
                 Button("Titel, Umschlag und Rücken\u{2026}", systemImage: "book.closed.fill") { blatt = .umschlag }
             }
@@ -2262,8 +2266,9 @@ struct ReiseView: View {
             Menu {
                 Section("Inhalt") {
                     Button("Text und Fotos\u{2026}", systemImage: "square.and.pencil") { blatt = .tagInhalt(tag.id) }
-                    if tag.vorwort {
-                        Button("Vorwort bearbeiten\u{2026}", systemImage: "text.book.closed.fill") { blatt = .vorwort }
+                    if tag.sonderteil {
+                        Button(tag.nachwort ? "Nachwort bearbeiten\u{2026}" : "Vorwort bearbeiten\u{2026}",
+                               systemImage: "text.book.closed.fill") { blatt = tag.nachwort ? Blatt.nachwort : Blatt.vorwort }
                     } else {
                         Button("Zeitung und Meldungen\u{2026}", systemImage: "newspaper") { blatt = .kapitelseiten(tag.id) }
                     }
@@ -2284,7 +2289,7 @@ struct ReiseView: View {
                     }
                 }
                 Section(tag.gesperrt ? "Neu verteilen \u{2014} gesperrt" : "Neu verteilen") {
-                    if tag.vorwort {
+                    if tag.sonderteil {
                         Button("Text neu umfließen lassen", systemImage: "text.justify") {
                             werk.merken()
                             werk.vorwortNachfuehren(werk.tagIndex(tag.id))
@@ -2362,7 +2367,7 @@ struct ReiseView: View {
             } label: {
                 HStack(spacing: 5) {
                     Image(systemName: tag.gesperrt ? "lock.fill" : "bookmark")
-                    Text(tag.vorwort ? (tag.ueberschrift.isEmpty ? "Vorwort" : tag.ueberschrift)
+                    Text(tag.sonderteil ? tag.sonderteilname
                          : tag.ueberschrift.isEmpty ? tag.datum.kurz : "Kapitel " + tag.ueberschrift)
                 }
             }
@@ -2774,6 +2779,8 @@ struct ReiseView: View {
             KapitelseitenView(werk: werk, tagID: id)
         case .vorwort:
             VorwortView(werk: werk)
+        case .nachwort:
+            VorwortView(werk: werk, nachwort: true)
         case .texteExport:
             TexteExportView(werk: werk)
         case .statistik:

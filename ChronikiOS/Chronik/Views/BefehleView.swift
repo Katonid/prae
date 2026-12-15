@@ -147,7 +147,7 @@ struct BefehleView: View {
                  .tun { werk.sperreUmschalten(tag.id) })
             dazu(k, "Text und Fotos dieses Kapitels", "Kapitel-Menü \u{2192} Text und Fotos",
                  "reihenfolge fotos kapitel inhalt überschrift", "square.and.pencil", .blatt(.tagInhalt(tag.id)))
-            if !tag.vorwort {
+            if !tag.sonderteil {
                 dazu(k, "Zeitung und Meldungen", "Kapitel-Menü \u{2192} Zeitung und Meldungen",
                      "zeitung titelseite geburtstag meldungen weltgeschichte", "newspaper", .blatt(.kapitelseiten(tag.id)))
                 dazu(k, "Meldungen des Tages einfügen (Text, Bilder)",
@@ -172,6 +172,13 @@ struct BefehleView: View {
         if let i = werk.reise.vorwortIndex {
             dazu(v, "Vorwort: Text neu umfließen lassen", "Vorwort wählen \u{2192} Kapitel-Menü \u{2192} Text neu umfließen lassen",
                  "umfließen umbruch fotos text", "text.justify", .tun { werk.merken(); werk.vorwortNachfuehren(i) })
+        }
+        let n = "Nachwort"
+        dazu(n, "Nachwort bearbeiten (Text, Fotos, Schrift, Abstand)", "Ganzes Buch \u{2192} Nachwort",
+             "nachwort schluss schlusswort epilog ende abschluss schrift abstand zweispaltig", "text.book.closed", .blatt(.nachwort))
+        if let i = werk.reise.nachwortIndex {
+            dazu(n, "Nachwort: Text neu umfließen lassen", "Nachwort wählen \u{2192} Kapitel-Menü \u{2192} Text neu umfließen lassen",
+                 "umfließen umbruch fotos text nachwort", "text.justify", .tun { werk.merken(); werk.vorwortNachfuehren(i) })
         }
 
         // Aussehen

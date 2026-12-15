@@ -1094,7 +1094,7 @@ struct SeitenflaecheView: View, Equatable {
         // nicht bei jedem Bildpunkt (gemessen wird mit CoreText, Seite für
         // Seite).
         if gegriffen != nil, werk.ausschnittsmodus == nil,
-           let tag = buchseite.tag, tag.vorwort {
+           let tag = buchseite.tag, tag.sonderteil {
             werk.vorwortNachfuehren(werk.tagIndex(tag.id))
         }
         if gegriffen != nil {

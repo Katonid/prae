@@ -857,7 +857,7 @@ final class Reisewerk: ObservableObject, Identifiable {
         // aktuell (`textSchreiben` → `vorwortWortlaut`). Aus den Seiten
         // zurückgeholt käme er in falscher Folge — `fliesstexte` liest
         // zeilenweise über beide Spalten — und mit der Überschrift darin.
-        if tag.vorwort { return false }
+        if tag.sonderteil { return false }
         // KAPITELWEISE: Trägt das Kapitel Texteinträge, SIND sie sein Text.
         // Dann wird nichts von der Seite zurückgeholt, sondern der Text aus
         // den Einträgen neu zusammengesetzt — sonst überschriebe der alte
@@ -1821,7 +1821,7 @@ final class Reisewerk: ObservableObject, Identifiable {
             erinnerungSchreiben(fotoID, alt: alt, neu: text)
             reise.tage[stelle.tag].seiten[stelle.seite].bloecke[stelle.block].inhalt = .text(text)
             reise.tage[stelle.tag].seiten[stelle.seite].bloecke[stelle.block].vonHand = true
-        case let .text(alt) where !reise.tage[stelle.tag].vorwort
+        case let .text(alt) where !reise.tage[stelle.tag].sonderteil
             && !reise.kapiteleintraege(reise.tage[stelle.tag].datum).isEmpty:
             // KAPITELWEISE (ab 1.0.24, gemeldet 11/2026: „Vor allem möchte
             // ich, dass diese Bearbeitung auch intern gespeichert wird.
@@ -1833,7 +1833,7 @@ final class Reisewerk: ObservableObject, Identifiable {
             textInEintrag(stelle.tag, alt: alt, neu: text)
             reise.tage[stelle.tag].seiten[stelle.seite].bloecke[stelle.block].inhalt = .text(text)
             reise.tage[stelle.tag].seiten[stelle.seite].bloecke[stelle.block].vonHand = true
-        case let .text(alt) where reise.tage[stelle.tag].vorwort:
+        case let .text(alt) where reise.tage[stelle.tag].sonderteil:
             // KAPITELWEISE (ab 1.0.16): Im Vorwort ist ein Textkasten nur
             // ein Stück des einen Fließtextes. Die Änderung geht in den
             // Text, und der fließt neu — wie in einer Textverarbeitung.
@@ -2194,7 +2194,7 @@ final class Reisewerk: ObservableObject, Identifiable {
         // den Text. Der Eintrag geht mit, samt Kopfzeile, Goldstrich und
         // weiteren Stücken auf den Seiten des Kapitels.
         if bloecke[stelle.block].zuFoto == nil, case .text = bloecke[stelle.block].inhalt,
-           !reise.tage[stelle.tag].vorwort,
+           !reise.tage[stelle.tag].sonderteil,
            let e = eintrag(zuText: bloecke[stelle.block]), e.foto == nil {
             // Nur die KOPFZEILE (Überschrift/Datum) gelöscht: Der Text bleibt
             // (gemeldet 11/2026 zu 1.0.35: „wird ein hinzugefügter Text
@@ -2309,9 +2309,9 @@ final class Reisewerk: ObservableObject, Identifiable {
     // Erinnerung geht mit (`Reise.eintragKapitel`); das Aufnahmedatum bleibt.
     // Das Vorwort ist kein Nachbar.
     func nachbarkapitel(_ id: UUID, richtung: Int) -> Int? {
-        guard let stelle = block(id), !reise.tage[stelle.tag].vorwort else { return nil }
+        guard let stelle = block(id), !reise.tage[stelle.tag].sonderteil else { return nil }
         let ziel = stelle.tag + richtung
-        guard reise.tage.indices.contains(ziel), !reise.tage[ziel].vorwort,
+        guard reise.tage.indices.contains(ziel), !reise.tage[ziel].sonderteil,
               !reise.tage[ziel].seiten.isEmpty else { return nil }
         return ziel
     }
@@ -2601,7 +2601,7 @@ final class Reisewerk: ObservableObject, Identifiable {
     }
 
     func blockHinzufuegen(_ inhalt: Blockinhalt, tag tagID: UUID, seite: Int) {
-        let vw = tagIndex(tagID).flatMap { reise.tage[$0].vorwort ? $0 : nil }; defer { vorwortNachfuehren(vw) }
+        let vw = tagIndex(tagID).flatMap { reise.tage[$0].sonderteil ? $0 : nil }; defer { vorwortNachfuehren(vw) }
         guard let t = tagIndex(tagID), reise.tage[t].seiten.indices.contains(seite) else { return }
         merken()
         let satz = reise.gestaltung.satzspiegel(reise.format)
