@@ -99,6 +99,8 @@ struct BefehleView: View {
              "fertig abgeschlossen schützen", "checkmark.seal", .blatt(.texte))
         dazu(t, "Alle Texte zum Markieren und Kopieren (Export)", "Plusmenü \u{2192} Alle Texte zum Kopieren",
              "export exportieren kopieren zwischenablage markieren alle texte teilen", "doc.on.clipboard", .blatt(.texteExport))
+        dazu(t, "Statistik: Fotos, Wörter, Buchstaben", "Mehr \u{2192} Statistik des Buches",
+             "statistik zählen anzahl wörter buchstaben zeichen fotos seiten umfang", "chart.bar", .blatt(.statistik))
         dazu(t, "Schrift der Fototexte und aller Texte auf einmal ändern",
              "Ganzes Buch \u{2192} Schrift und Ausrichtung \u{2192} Fließtext \u{2192} \u{201E}Auf alle vorhandenen Texte übertragen\u{201C}",
              "schriftgröße global alle texte erinnerungen größe schrift ändern", "textformat.size", .blatt(.typografie))
