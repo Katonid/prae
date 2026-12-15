@@ -363,6 +363,25 @@ struct RegalView: View {
                     Text("Der letzte Schritt vor dem Absturz. Schick ihn mit \u{2014} er sagt, an welcher Stelle es passiert ist.")
                 }
             }
+            // DER ABSTURZBERICHT VON iOS (ab 1.0.80, `Systembericht`).
+            if let bericht = regal.systembericht {
+                Section {
+                    Text(bericht)
+                        .font(.caption.monospaced())
+                        .textSelection(.enabled)
+                    Button("Bericht kopieren", systemImage: "doc.on.doc") {
+                        UIPasteboard.general.string = bericht
+                    }
+                    Button("Weglegen") {
+                        Systembericht.weglegen()
+                        regal.systembericht = nil
+                    }
+                } header: {
+                    Text("Bericht von iOS")
+                } footer: {
+                    Text("Was iOS selbst zum letzten Absturz aufgezeichnet hat. Schick ihn zusammen mit der Absturzspur mit.")
+                }
+            }
             if regal.unlesbar > 0 {
                 // Eine Reise, die sich nicht lesen lässt, wird gezählt und
                 // nicht verschwiegen. Eine Liste, die stillschweigend kürzer

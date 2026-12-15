@@ -89,6 +89,18 @@ struct EinstellungenView: View {
                     regal.absturzbefund = nil
                 }
             }
+            if let bericht = regal.systembericht {
+                Text(bericht)
+                    .font(.caption.monospaced())
+                    .textSelection(.enabled)
+                Button("Bericht von iOS kopieren", systemImage: "doc.on.doc") {
+                    UIPasteboard.general.string = bericht
+                }
+                Button("Bericht von iOS weglegen") {
+                    Systembericht.weglegen()
+                    regal.systembericht = nil
+                }
+            }
         } header: {
             Text(regal.absturzbefund == nil ? "Über diese App" : "Letzter Absturz")
         } footer: {

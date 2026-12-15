@@ -1593,9 +1593,26 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
   kommt der Hauptfaden frei. Dazu Spur IM Textsatz: `zeichneText(…,
   spur:)` (nur das PDF reicht sie herein) schreibt Zeichenzahl, Schrift,
   Größe, Breite, Trennung, Marken, dann „Rahmen bilden", „zeichnen",
-  „unterstreichen", „Text fertig". **Stürzt es wieder ab: Spur holen** —
-  steht dort ein Textschritt, liegt es an diesem Text/dieser Schrift und
-  nicht am Wettlauf. **Nicht gemessen:** auf einem Gerät.
+  „unterstreichen", „Text fertig".
+  **Fünfter Befund gleich danach** (noch 1.0.79): „Seite 209 von 392 …
+  Datei bisher 310 MB … tiefster Stand 4446 MB / Block 4 von 4: Foto
+  BA8D83F9….jpeg (3024 × 4032 px) auf Kante 1974 laden" — diesmal beim
+  LADEN eines gewöhnlichen Fotos. Die Stelle im Ablauf ist also jedes Mal
+  eine andere (Text, Bild; Seiten 124–209): Die Absturzspur sagt nur, wo
+  die Seitenschleife GERADE stand, nicht, was die App beendet hat — das
+  kann ein anderer Faden gewesen sein oder iOS. Deshalb
+  `Dienste/Systembericht.swift`: meldet sich bei MetricKit an
+  (`KapitelweiseApp`), legt den Absturzbericht von iOS beim nächsten
+  Start nach `systembericht.txt` (abgestürzter Faden mit Bibliothek +
+  Versatz, Hauptfaden dazu, Ausnahme, Signal, Grund, Objective-C-Ausnahme)
+  und die tägliche Zählung der Beendigungen im Vordergrund (Speichergrenze,
+  Wachhund, Speicherzugriff …). Steht im Regal unter „Bericht von iOS" und
+  in den Einstellungen, kopierbar. Adressen der App sind nicht aufgelöst.
+  Daneben gibt es den Bericht auf dem Gerät: Einstellungen → Datenschutz &
+  Sicherheit → Analyse & Verbesserungen → Analysedaten, Einträge
+  „Chronik-…" (Absturz) oder „JetsamEvent-…" (Speichertod). **Nächster
+  Schritt: diesen Bericht holen, nicht weiter raten.** **Nicht gemessen:**
+  auf einem Gerät; ob iOS den Bericht sofort beim nächsten Start liefert.
 - **Handarbeit zurücksetzen, je Abschnitt** (ab 1.0.20 nur umbenannt;
   Frage des Nutzers 11/2026: „dass es tatsächlich eine Funktion gibt,
   manuelle Verschiebungen quasi wieder zurückzusetzen … nicht nur global …
@@ -1886,4 +1903,5 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
   bei weniger als 400 MB. **Nicht gemessen:** auf einem Gerät.
 - **1.0.80 (Build 81)**, 12/2026: Druck-PDF zeichnet seine Seiten auf dem
   Hauptfaden (Verdacht Wettlauf im Textsatz), Spur innerhalb des
-  Textsatzes. **Nicht gemessen:** auf einem Gerät.
+  Textsatzes, Absturzbericht von iOS (MetricKit) im Regal und in den
+  Einstellungen. **Nicht gemessen:** auf einem Gerät.
