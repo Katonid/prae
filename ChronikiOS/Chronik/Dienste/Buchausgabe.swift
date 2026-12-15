@@ -789,7 +789,7 @@ enum Buchausgabe {
         ])
         let wichtig = werte?.volumeAvailableCapacityForImportantUsage
         let frei = werte?.volumeAvailableCapacity.map { Int64($0) }
-        var text = " \u{00B7} Datei bisher \(groesse(geschrieben))"
+        var text = " \u{00B7} Datei bisher \(groesse(geschrieben))" + adressraum
         if let wichtig { text += " \u{00B7} Platte frei \(groesse(wichtig))" }
         if let frei { text += " (sofort \(groesse(frei)))" }
         let verfuegbar = max(wichtig ?? 0, frei ?? 0)
@@ -805,6 +805,27 @@ enum Buchausgabe {
                 + "Güte wählen.")
         }
         return text
+    }
+
+    // DER ADRESSRAUM (ab 1.0.82). Befund mit 1.0.81: „NSMallocException:
+    // Failed to grow buffer to 262144" beim Schließen einer Seite, bei
+    // 4,4 GB freiem Arbeitsspeicher. Was dann ausgeht, ist nicht der
+    // Speicher, sondern der ADRESSRAUM der App (abgebildete Dateien,
+    // Bildpuffer, die nicht als Fußabdruck zählen). `virtual_size` zeigt,
+    // wie er sich Seite für Seite füllt; der Fußabdruck daneben ist, was
+    // iOS als Speicher der App rechnet.
+    static var adressraum: String {
+        var info = task_vm_info_data_t()
+        var anzahl = mach_msg_type_number_t(
+            MemoryLayout<task_vm_info_data_t>.size / MemoryLayout<natural_t>.size)
+        let ergebnis = withUnsafeMutablePointer(to: &info) { zeiger in
+            zeiger.withMemoryRebound(to: integer_t.self, capacity: Int(anzahl)) {
+                task_info(mach_task_self_, task_flavor_t(TASK_VM_INFO), $0, &anzahl)
+            }
+        }
+        guard ergebnis == KERN_SUCCESS else { return "" }
+        return " \u{00B7} Adressraum \(groesse(Int64(info.virtual_size)))"
+            + " \u{00B7} Fu\u{00DF}abdruck \(groesse(Int64(info.phys_footprint)))"
     }
 
     static func groesse(_ bytes: Int64) -> String {
