@@ -1637,10 +1637,17 @@ enum Buchausgabe {
                 zusammenhang.translateBy(x: -rechteck.midX, y: -rechteck.midY)
             }
 
-            let wirkung = block.wirkung(reise.gestaltung)
+            let wirkung = reise.wirkung(block)
             let randPt = Druckmass.pt(wirkung.fotorand)
             let traeger = Seitensatz.fotorandRechteck(rechteck, rand: randPt)
-            if block.istFoto, !auftrag.ohneTransparenz {
+            // Ein durchsichtiges Bild ohne weißen Rand (ab 1.0.73) wirft
+            // seinen Schatten aus dem BILD, nicht aus einer weißen Fläche
+            // darunter — die stünde sonst als Rechteck im Durchsichtigen.
+            // Dasselbe tut der Bildschirm (`schattenwurf` folgt dem Alpha).
+            let bildschatten = block.istFoto && randPt <= 0 && !auftrag.ohneTransparenz
+                && wirkung.schatten != .keiner
+                && (block.fotoID.flatMap { reise.foto($0)?.durchsichtig } ?? false)
+            if block.istFoto, !auftrag.ohneTransparenz, !bildschatten {
                 Seitensatz.zeichneSchatten(traeger, art: wirkung.schatten, massstab: massstab,
                                            eckenradius: ecken, in: zusammenhang)
             }
@@ -1702,10 +1709,23 @@ enum Buchausgabe {
                                                         hoechstens: auftrag.bildkante,
                                                         dpi: auftrag.zieldpi))
                 {
+                    if bildschatten {
+                        let werte = wirkung.schatten.werte
+                        zusammenhang.saveGState()
+                        zusammenhang.setShadow(
+                            offset: CGSize(width: 0, height: werte.versatz * massstab),
+                            blur: werte.unschaerfe * massstab,
+                            color: UIColor.black.withAlphaComponent(werte.deckung).cgColor)
+                        zusammenhang.beginTransparencyLayer(auxiliaryInfo: nil)
+                    }
                     Seitensatz.zeichneBild(bild, ausschnitt: block.ausschnitt,
                                            rechteck: rechteck, in: zusammenhang,
                                            eckenradius: ecken,
                                            jpegGuete: auftrag.jpegGuete)
+                    if bildschatten {
+                        zusammenhang.endTransparencyLayer()
+                        zusammenhang.restoreGState()
+                    }
                 }
 
             case .karte:

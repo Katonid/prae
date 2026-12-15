@@ -1429,6 +1429,33 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
   einer SwiftUI-Ansicht setzen, wenn mit der Modellgröße gemessen wurde —
   die Rundung reicht für eine Zeile.** **Nicht gemessen:** auf einem Gerät;
   aus dem Quelltext geschlossen wie die beiden Versuche davor.
+- **Durchsichtige PNG und PDF (1.0.73,** Frage des Nutzers 12/2026:
+  „Kann die App PDF-Dateien mit transparentem Hintergrund bzw. PNG-Dateien
+  mit transparentem Hintergrund eben auch transparent darstellen?" — dann
+  „Bitte setze beides um."). PNG kamen schon mit Alphakanal durch (Ablage,
+  Vorschau, `jpegEingebettet` lässt sie aus); zunichte machte es der weiße
+  Fotorand des Lebensbuchs (weißes Rechteck unter dem ganzen Bild) und im
+  PDF die weiße Fläche unter dem Schatten.
+  - `pdfseiteAlsBild` rastert nicht mehr auf deckendes Weiß
+    (`opaque = false`, keine Füllung) — gilt für PDF-Seiten als Buchseite
+    und für Grafiken/Hintergründe aus PDF. **Schon eingelesene PDF bleiben
+    weiß**; neu einlesen.
+  - `Foto.durchsichtig: Bool?` (nil = nicht nachgesehen), gesetzt von
+    `Dienste/Durchsicht.swift`: ohne `HasAlpha` → nein, sonst 160-px-Fassung
+    und Alphawerte (< 240 irgendwo = ja; ein deckendes PNG mit Kanal
+    behält seinen Rand). Im Hintergrund beim Öffnen und in
+    `geplantSichern` (jede Änderung), solange ein Foto ohne Befund ist.
+  - `Block.wirkung(_:durchsichtig:)`: Fotorand des BUCHES gilt nicht für
+    durchsichtige Bilder; ein am Block gesetzter Rand gewinnt. Aufgelöst
+    über `Reisewerk.wirkung(_:)` (Bildschirm, Inspektor, Unterschriftfuge)
+    bzw. `Reise.wirkung(_:)` (PDF). **Wer die Wirkung eines Fotos braucht,
+    fragt diese, nicht `block.wirkung(gestaltung)`.** `Block.umriss` rechnet
+    weiter mit dem Buchrand (Prüfung etwas strenger als nötig).
+  - PDF: Ein durchsichtiges Bild ohne Rand wirft den Schatten aus dem Bild
+    (Transparenzebene mit Schatten), nicht aus einer weißen Fläche. Der
+    Bildschirm tat das schon (`schattenwurf` folgt dem Alpha).
+  - Inspektor: Hinweis unter „Weißer Rand", warum er 0 zeigt.
+  **Nicht gemessen:** auf einem Gerät.
 - **Handarbeit zurücksetzen, je Abschnitt** (ab 1.0.20 nur umbenannt;
   Frage des Nutzers 11/2026: „dass es tatsächlich eine Funktion gibt,
   manuelle Verschiebungen quasi wieder zurückzusetzen … nicht nur global …
@@ -1479,7 +1506,7 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
   das des Reisebuchs, zwei Apps dürfen keinen Typ gemeinsam exportieren.
 - Versionierung: `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` je zweimal im
   pbxproj, je Arbeitseinheit Patch UND Build +1. Verlauf: 1.0.0 (1), 1.0.1 (2),
-  1.0.2 (3), 1.0.3 (4), 1.0.4 (5), 1.0.5 (6), 1.0.6 (7), 1.0.7 (8), 1.0.8 (9), 1.0.9 (10), 1.0.10 (11), 1.0.11 (12), 1.0.12 (13), 1.0.13 (14), 1.0.14 (15), 1.0.15 (16), 1.0.16 (17), 1.0.17 (18), 1.0.18 (19), 1.0.19 (20), 1.0.20 (21), 1.0.21 (22), 1.0.22 (23), 1.0.23 (24), 1.0.24 (25), 1.0.25 (26), 1.0.26 (27), 1.0.27 (28), 1.0.28 (29), 1.0.29 (30), 1.0.30 (31), 1.0.31 (32), 1.0.32 (33), 1.0.33 (34), 1.0.34 (35), 1.0.35 (36), 1.0.36 (37), 1.0.37 (38), 1.0.38 (39), 1.0.39 (40), 1.0.40 (41), 1.0.41 (42), 1.0.42 (43), 1.0.43 (44), 1.0.44 (45), 1.0.45 (46), 1.0.46 (47), 1.0.47 (48), 1.0.48 (49), 1.0.49 (50), 1.0.50 (51), 1.0.51 (52), 1.0.52 (53), 1.0.53 (54), 1.0.54 (55), 1.0.55 (56), 1.0.56 (57), 1.0.57 (58), 1.0.58 (59), 1.0.59 (60), 1.0.60 (61), 1.0.61 (62), 1.0.62 (63), 1.0.63 (64), 1.0.64 (65), 1.0.65 (66), 1.0.66 (67), 1.0.67 (68), 1.0.68 (69), 1.0.69 (70), 1.0.70 (71), 1.0.71 (72), 1.0.72 (73). `DEVELOPMENT_TEAM = F4989GSTWS`,
+  1.0.2 (3), 1.0.3 (4), 1.0.4 (5), 1.0.5 (6), 1.0.6 (7), 1.0.7 (8), 1.0.8 (9), 1.0.9 (10), 1.0.10 (11), 1.0.11 (12), 1.0.12 (13), 1.0.13 (14), 1.0.14 (15), 1.0.15 (16), 1.0.16 (17), 1.0.17 (18), 1.0.18 (19), 1.0.19 (20), 1.0.20 (21), 1.0.21 (22), 1.0.22 (23), 1.0.23 (24), 1.0.24 (25), 1.0.25 (26), 1.0.26 (27), 1.0.27 (28), 1.0.28 (29), 1.0.29 (30), 1.0.30 (31), 1.0.31 (32), 1.0.32 (33), 1.0.33 (34), 1.0.34 (35), 1.0.35 (36), 1.0.36 (37), 1.0.37 (38), 1.0.38 (39), 1.0.39 (40), 1.0.40 (41), 1.0.41 (42), 1.0.42 (43), 1.0.43 (44), 1.0.44 (45), 1.0.45 (46), 1.0.46 (47), 1.0.47 (48), 1.0.48 (49), 1.0.49 (50), 1.0.50 (51), 1.0.51 (52), 1.0.52 (53), 1.0.53 (54), 1.0.54 (55), 1.0.55 (56), 1.0.56 (57), 1.0.57 (58), 1.0.58 (59), 1.0.59 (60), 1.0.60 (61), 1.0.61 (62), 1.0.62 (63), 1.0.63 (64), 1.0.64 (65), 1.0.65 (66), 1.0.66 (67), 1.0.67 (68), 1.0.68 (69), 1.0.69 (70), 1.0.70 (71), 1.0.71 (72), 1.0.72 (73), 1.0.73 (74). `DEVELOPMENT_TEAM = F4989GSTWS`,
   `ITSAppUsesNonExemptEncryption = NO` (Info.plist UND Build-Einstellung).
   Mac Catalyst wie im Reisebuch.
 
@@ -1694,4 +1721,7 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
   Buchstaben, Seiten, je Abschnitt). **Nicht gemessen:** auf einem Gerät.
 - **1.0.72 (Build 73)**, 12/2026: Textkästen zeichnen in der Größe des
   Blocks statt der gerundeten Ansicht (verschluckte Zeile im Vorwort).
+  **Nicht gemessen:** auf einem Gerät.
+- **1.0.73 (Build 74)**, 12/2026: PDF-Seiten mit durchsichtigem Grund,
+  durchsichtige Bilder ohne weißen Rand und mit Schatten am Umriss.
   **Nicht gemessen:** auf einem Gerät.

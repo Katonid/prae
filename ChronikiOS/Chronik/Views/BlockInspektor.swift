@@ -1171,7 +1171,7 @@ struct BlockInspektor: View {
     }
 
     private func wirkungAbschnitt(_ block: Block) -> some View {
-        let wirkung = block.wirkung(werk.reise.gestaltung)
+        let wirkung = werk.wirkung(block)
         return Section {
             // Was hier steht, ist eine ABWEICHUNG vom Buch. Wer nichts
             // anfasst, folgt der Einstellung unter „Buch“ → „Fotos“ — und
@@ -1208,6 +1208,13 @@ struct BlockInspektor: View {
                         if !laeuft { werk.zeilenAnsBildLegen() }
                     }
                 }
+                if block.fotorand == nil,
+                   block.fotoID.flatMap({ werk.foto($0)?.durchsichtig }) == true
+                {
+                    Text("Das Bild hat durchsichtige Stellen \u{2013} deshalb ohne weißen Rand. Mit dem Regler bekommt es trotzdem einen.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
                 if !block.folgtDemBuch {
                     Button("Wieder wie im Buch") {
                         werk.aendere(block.id) { b in
@@ -1237,7 +1244,7 @@ struct BlockInspektor: View {
     }
 
     private func rahmenAbschnitt(_ block: Block) -> some View {
-        let wirkung = block.wirkung(werk.reise.gestaltung)
+        let wirkung = werk.wirkung(block)
         return Section {
             // Der Weg vom Einzelfall zum Ganzen — dieselbe Zeile wie beim
             // Foto, und aus demselben Grund: Wer hier steht, hat die Frage

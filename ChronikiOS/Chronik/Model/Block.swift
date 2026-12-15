@@ -354,7 +354,14 @@ struct Block: Identifiable, Codable, Hashable {
     // einer: Ein Textkasten mit dem Schatten aller Fotos wäre eine
     // Überraschung und keine Einstellung — und wer den weißen Sofortbild-
     // Rand seiner Fotos hochzieht, meint nicht die Schrift.
-    func wirkung(_ gestaltung: Gestaltung) -> Blockwirkung {
+    //
+    // KAPITELWEISE (ab 1.0.73): `durchsichtig` — das Bild hat durchsichtige
+    // Stellen (`Foto.durchsichtig`). Dann gilt der weiße Rand des Buches
+    // NICHT: Er ist ein weißes Rechteck unter dem ganzen Bild und machte
+    // jede Durchsicht zunichte. Ein am Block eingestellter Rand gewinnt
+    // weiterhin. Wer die Wirkung eines Fotos auflöst, fragt deshalb
+    // `Reisewerk.wirkung(_:)` bzw. `Reise.wirkung(_:)` — die kennen das Foto.
+    func wirkung(_ gestaltung: Gestaltung, durchsichtig: Bool = false) -> Blockwirkung {
         let fuerFoto = istFoto
         let fuerText = inhalt.istText
 
@@ -384,7 +391,7 @@ struct Block: Identifiable, Codable, Hashable {
 
         return Blockwirkung(
             schatten: schatten ?? buchschatten,
-            fotorand: fotorand ?? (fuerFoto ? gestaltung.fotorand : 0),
+            fotorand: fotorand ?? (fuerFoto && !durchsichtig ? gestaltung.fotorand : 0),
             randbreite: randbreite ?? buchrandbreite,
             randfarbe: rand ?? buchrandfarbe,
             grund: ohneGrund ? nil : (grund ?? buchgrund),

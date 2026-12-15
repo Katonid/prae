@@ -297,13 +297,18 @@ extension Reisewerk {
         guard eigen.width > 0, eigen.height > 0 else { return nil }
         let f = kante / max(eigen.width, eigen.height)
         let groesse = CGSize(width: (eigen.width * f).rounded(), height: (eigen.height * f).rounded())
+        // DURCHSICHTIG (ab 1.0.73, Wunsch des Nutzers 12/2026: PDF-Dateien
+        // mit transparentem Hintergrund sollen transparent erscheinen). Bis
+        // 1.0.72 wurde jede Seite auf deckendes Weiß gerastert. Jetzt bleibt
+        // frei, was die PDF nicht bemalt; zeichnet sie selbst eine weiße
+        // Fläche, bleibt die natürlich weiß. Abgelegt wird ohnehin als PNG
+        // (mit Alphakanal), und `Durchsicht` erkennt danach, ob wirklich
+        // etwas durchscheint — nur dann fällt der weiße Fotorand weg.
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
-        format.opaque = true
+        format.opaque = false
         return UIGraphicsImageRenderer(size: groesse, format: format).image { kontext in
             let c = kontext.cgContext
-            UIColor.white.setFill()
-            c.fill(CGRect(origin: .zero, size: groesse))
             // UIKit zeichnet von oben nach unten, PDF von unten nach oben.
             // `getDrawingTransform` kennt Drehung und Ursprung der Seite,
             // vergrößert aber nie — deshalb erst skalieren.
