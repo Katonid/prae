@@ -1575,6 +1575,27 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
   die Güte zu senken. **Erst die Spur von 1.0.79 holen** (Block, Datei,
   Dateigröße, Speicher), nicht weiter raten. **Nicht gemessen:** auf
   einem Gerät.
+- **Wettlauf im Textsatz? Seiten auf dem Hauptfaden (1.0.80,** Befund des
+  Nutzers 12/2026 mit 1.0.79: „Seite 124 von 392 — 6 Foto(s) · Datei
+  bisher 249 MB · Platte frei 201,85 GB · tiefster Stand 4444 MB / Block 8
+  von 8: text(„Die Sache war trotzdem anstrengend …")"). Damit sind
+  Arbeitsspeicher, Dateigröße (keine 4-GB-Grenze) und Platte
+  ausgeschlossen; abgestürzt wird beim Zeichnen eines TEXTblocks, auf
+  wechselnden Seiten (124, 132, 160, 177). Verdacht: Wettlauf — bis 1.0.79
+  lief die Seitenschleife abseits des Hauptfadens, und derselbe Textsatz
+  (`Seitensatz.zeichneText` → `Textmass.rahmensetzer` → Silbentrennung,
+  `Auszeichnung.gesetzt`, Schriften, CoreText) lief zur gleichen Zeit für
+  die Bildschirmseiten hinter dem Ausgabeblatt. Eine bestimmte Stelle war
+  im Quelltext nicht zu finden (Silbentrennung und Tempomesser sind
+  gesperrt). Jetzt zeichnet jede Seite bzw. jeder Bogen als EIN Auftrag
+  auf dem Hauptfaden (`Buchausgabe.aufDemHauptfaden`, in `pdf`,
+  `broschuere`, `doppelseitenPdf`; der kurze Umschlag nicht); dazwischen
+  kommt der Hauptfaden frei. Dazu Spur IM Textsatz: `zeichneText(…,
+  spur:)` (nur das PDF reicht sie herein) schreibt Zeichenzahl, Schrift,
+  Größe, Breite, Trennung, Marken, dann „Rahmen bilden", „zeichnen",
+  „unterstreichen", „Text fertig". **Stürzt es wieder ab: Spur holen** —
+  steht dort ein Textschritt, liegt es an diesem Text/dieser Schrift und
+  nicht am Wettlauf. **Nicht gemessen:** auf einem Gerät.
 - **Handarbeit zurücksetzen, je Abschnitt** (ab 1.0.20 nur umbenannt;
   Frage des Nutzers 11/2026: „dass es tatsächlich eine Funktion gibt,
   manuelle Verschiebungen quasi wieder zurückzusetzen … nicht nur global …
@@ -1625,7 +1646,7 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
   das des Reisebuchs, zwei Apps dürfen keinen Typ gemeinsam exportieren.
 - Versionierung: `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` je zweimal im
   pbxproj, je Arbeitseinheit Patch UND Build +1. Verlauf: 1.0.0 (1), 1.0.1 (2),
-  1.0.2 (3), 1.0.3 (4), 1.0.4 (5), 1.0.5 (6), 1.0.6 (7), 1.0.7 (8), 1.0.8 (9), 1.0.9 (10), 1.0.10 (11), 1.0.11 (12), 1.0.12 (13), 1.0.13 (14), 1.0.14 (15), 1.0.15 (16), 1.0.16 (17), 1.0.17 (18), 1.0.18 (19), 1.0.19 (20), 1.0.20 (21), 1.0.21 (22), 1.0.22 (23), 1.0.23 (24), 1.0.24 (25), 1.0.25 (26), 1.0.26 (27), 1.0.27 (28), 1.0.28 (29), 1.0.29 (30), 1.0.30 (31), 1.0.31 (32), 1.0.32 (33), 1.0.33 (34), 1.0.34 (35), 1.0.35 (36), 1.0.36 (37), 1.0.37 (38), 1.0.38 (39), 1.0.39 (40), 1.0.40 (41), 1.0.41 (42), 1.0.42 (43), 1.0.43 (44), 1.0.44 (45), 1.0.45 (46), 1.0.46 (47), 1.0.47 (48), 1.0.48 (49), 1.0.49 (50), 1.0.50 (51), 1.0.51 (52), 1.0.52 (53), 1.0.53 (54), 1.0.54 (55), 1.0.55 (56), 1.0.56 (57), 1.0.57 (58), 1.0.58 (59), 1.0.59 (60), 1.0.60 (61), 1.0.61 (62), 1.0.62 (63), 1.0.63 (64), 1.0.64 (65), 1.0.65 (66), 1.0.66 (67), 1.0.67 (68), 1.0.68 (69), 1.0.69 (70), 1.0.70 (71), 1.0.71 (72), 1.0.72 (73), 1.0.73 (74), 1.0.74 (75), 1.0.75 (76), 1.0.76 (77), 1.0.77 (78), 1.0.78 (79), 1.0.79 (80). `DEVELOPMENT_TEAM = F4989GSTWS`,
+  1.0.2 (3), 1.0.3 (4), 1.0.4 (5), 1.0.5 (6), 1.0.6 (7), 1.0.7 (8), 1.0.8 (9), 1.0.9 (10), 1.0.10 (11), 1.0.11 (12), 1.0.12 (13), 1.0.13 (14), 1.0.14 (15), 1.0.15 (16), 1.0.16 (17), 1.0.17 (18), 1.0.18 (19), 1.0.19 (20), 1.0.20 (21), 1.0.21 (22), 1.0.22 (23), 1.0.23 (24), 1.0.24 (25), 1.0.25 (26), 1.0.26 (27), 1.0.27 (28), 1.0.28 (29), 1.0.29 (30), 1.0.30 (31), 1.0.31 (32), 1.0.32 (33), 1.0.33 (34), 1.0.34 (35), 1.0.35 (36), 1.0.36 (37), 1.0.37 (38), 1.0.38 (39), 1.0.39 (40), 1.0.40 (41), 1.0.41 (42), 1.0.42 (43), 1.0.43 (44), 1.0.44 (45), 1.0.45 (46), 1.0.46 (47), 1.0.47 (48), 1.0.48 (49), 1.0.49 (50), 1.0.50 (51), 1.0.51 (52), 1.0.52 (53), 1.0.53 (54), 1.0.54 (55), 1.0.55 (56), 1.0.56 (57), 1.0.57 (58), 1.0.58 (59), 1.0.59 (60), 1.0.60 (61), 1.0.61 (62), 1.0.62 (63), 1.0.63 (64), 1.0.64 (65), 1.0.65 (66), 1.0.66 (67), 1.0.67 (68), 1.0.68 (69), 1.0.69 (70), 1.0.70 (71), 1.0.71 (72), 1.0.72 (73), 1.0.73 (74), 1.0.74 (75), 1.0.75 (76), 1.0.76 (77), 1.0.77 (78), 1.0.78 (79), 1.0.79 (80), 1.0.80 (81). `DEVELOPMENT_TEAM = F4989GSTWS`,
   `ITSAppUsesNonExemptEncryption = NO` (Info.plist UND Build-Einstellung).
   Mac Catalyst wie im Reisebuch.
 
@@ -1863,3 +1884,6 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
 - **1.0.79 (Build 80)**, 12/2026: alte PDFs und Buchdateien vor der Ausgabe
   weg, freier Plattenplatz und Dateigröße in der Spur, Abbruch mit Meldung
   bei weniger als 400 MB. **Nicht gemessen:** auf einem Gerät.
+- **1.0.80 (Build 81)**, 12/2026: Druck-PDF zeichnet seine Seiten auf dem
+  Hauptfaden (Verdacht Wettlauf im Textsatz), Spur innerhalb des
+  Textsatzes. **Nicht gemessen:** auf einem Gerät.

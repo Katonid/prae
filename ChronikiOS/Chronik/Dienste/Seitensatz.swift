@@ -104,9 +104,22 @@ enum Seitensatz {
     // `Textmass` gerechnet hat. Ein Text, der beim Messen sechs Zeilen hatte
     // und beim Zeichnen sieben, läuft unten aus seinem Block.
     static func zeichneText(_ text: String, bild: Schriftbild, rechteck: CGRect,
-                            in zusammenhang: CGContext, seitenhoehe: CGFloat)
+                            in zusammenhang: CGContext, seitenhoehe: CGFloat,
+                            spur: ((String) -> Void)? = nil)
     {
         guard !text.isEmpty, rechteck.width > 1, rechteck.height > 1 else { return }
+        // DIE SPUR IM TEXTSATZ (ab 1.0.80, Befund des Nutzers 12/2026 mit
+        // 1.0.79: Absturz beim Druck-PDF in „Block 8 von 8: text(…)", bei
+        // 4,4 GB freiem Speicher und 249 MB Datei). Nur das PDF reicht
+        // `spur` herein; der Bildschirm zeichnet ohne.
+        if let spur {
+            let schrift = bild.familie.name + (bild.fett ? " fett" : "")
+                + (bild.kursiv ? " kursiv" : "")
+            let mass = String(format: "%.1f pt, Breite %.1f", bild.groesse, Double(rechteck.width))
+            spur("Text: \(text.count) Zeichen, \(schrift), \(mass), Trennung "
+                 + (bild.trennung ? "an" : "aus") + ", Marken "
+                 + (Auszeichnung.hat(text) ? "ja" : "nein") + " \u{2014} setzen")
+        }
         zusammenhang.saveGState()
         zusammenhang.textMatrix = .identity
         zusammenhang.translateBy(x: 0, y: seitenhoehe)
@@ -124,8 +137,11 @@ enum Seitensatz {
         // in ein `Double` geht, steht in diesem Repo die Umwandlung dabei
         // (die Falle aus 1.0.37, dort ein zweites Mal bezahlt).
         let setzer = Textmass.rahmensetzer(text, bild: bild, breite: Double(rechteck.width))
+        spur?("Text: Rahmen bilden")
         let pfad = CGPath(rect: gedreht, transform: nil)
         let rahmen = CTFramesetterCreateFrame(setzer, CFRange(location: 0, length: 0), pfad, nil)
+        spur?("Text: zeichnen" + (bild.zier != nil ? " (Schmucktext)" : "")
+              + (bild.schatten != nil ? " (mit Hof)" : ""))
         // SCHMUCKTEXT (ab 1.0.58): eigene Ebenen, siehe `Model/Zierwerk.swift`.
         if let zier = bild.zier {
             zeichneZier(rahmen, zier: zier, bild: bild, flaeche: gedreht, in: zusammenhang)
@@ -150,8 +166,10 @@ enum Seitensatz {
             CTFrameDraw(rahmen, zusammenhang)
         }
         CTFrameDraw(rahmen, zusammenhang)
+        spur?("Text: unterstreichen")
         unterstreichen(rahmen, ursprung: gedreht.origin, in: zusammenhang)
         zusammenhang.restoreGState()
+        spur?("Text fertig")
     }
 
     // UNTERSTRICHEN ZEICHNET CORETEXT NICHT (KAPITELWEISE, ab 1.0.20).

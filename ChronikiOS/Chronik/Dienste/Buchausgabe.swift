@@ -755,6 +755,30 @@ enum Buchausgabe {
     // Abbrüche an einer festen Größe hängen (etwa 4 GB). Bei weniger als
     // 400 MB Platz bricht die Ausgabe mit einer Meldung ab, statt die
     // App sterben zu lassen.
+    // DIE SEITEN WERDEN AUF DEM HAUPTFADEN GEZEICHNET (ab 1.0.80, Befund
+    // des Nutzers 12/2026 mit 1.0.79: „Seite 124 von 392 … Datei bisher
+    // 249 MB … tiefster Stand 4444 MB / Block 8 von 8: text(…)"). Vier
+    // Abbrüche auf vier verschiedenen Seiten (124, 132, 160, 177), jedes
+    // Mal mit reichlich Arbeitsspeicher und Platte; der letzte mitten in
+    // einem TEXTblock, nicht in einem Bild. Das sieht nach einem
+    // Wettlauf aus: Bis 1.0.79 lief die Schleife abseits des Hauptfadens,
+    // und derselbe Textsatz (`Seitensatz.zeichneText`, Silbentrennung,
+    // Schriften, CoreText) lief zur selben Zeit für die Seiten auf dem
+    // Bildschirm hinter dem Ausgabeblatt. Ein Absturz, der nur dann
+    // eintritt, wenn beide im selben Augenblick dieselbe Stelle berühren,
+    // trifft eine zufällige Seite — genau das Bild der Befunde.
+    // **Aus den Befunden geschlossen, nicht gemessen.** Jetzt zeichnet
+    // jede Seite (jeder Bogen) als EIN Auftrag auf dem Hauptfaden; dort
+    // zeichnet auch der Bildschirm, beide kommen sich nicht mehr ins
+    // Gehege. Dazwischen kommt der Hauptfaden frei, der Fortschritt läuft
+    // weiter. Nebenbei hat der Hauptfaden einen größeren Stapel als die
+    // Fäden der Nebenläufigkeit — auch ein tiefer Aufruf in CoreText
+    // findet dort Platz. Stürzt es trotzdem ab, nennt die Spur jetzt den
+    // Schritt IM Textsatz (setzen, Rahmen, zeichnen, unterstreichen).
+    static func aufDemHauptfaden(_ arbeit: () -> Void) async {
+        await MainActor.run { arbeit() }
+    }
+
     static let mindestplatz: Int64 = 400 * 1_048_576
 
     static func plattenstand(_ ziel: URL, seite: Int, zusammenhang: CGContext) throws -> String {
@@ -951,9 +975,12 @@ enum Buchausgabe {
                 + " \u{2014} \(buchseite.seite.bloecke.filter(\.istFoto).count) Foto(s)"
                 + (try plattenstand(ziel, seite: stelle + 1, zusammenhang: zusammenhang))
             spur("Seite beginnt")
-            autoreleasepool {
-                zeichneSeite(buchseite, reise: reise, karten: karten, auftrag: auftrag,
-                             zeichen: zeichen, in: zusammenhang)
+            // AUF DEM HAUPTFADEN (ab 1.0.80), siehe `aufDemHauptfaden`.
+            await aufDemHauptfaden {
+                autoreleasepool {
+                    zeichneSeite(buchseite, reise: reise, karten: karten, auftrag: auftrag,
+                                 zeichen: zeichen, in: zusammenhang)
+                }
             }
 
             zusammenhang.restoreGState()
@@ -1073,16 +1100,19 @@ enum Buchausgabe {
             spurSeite = "PDF schreiben (Brosch\u{00FC}re): Bogenseite \(stelle + 1) von \(bogenfolge.count)"
                 + (try plattenstand(ziel, seite: stelle + 1, zusammenhang: zusammenhang))
             spur("Bogen beginnt")
-            for (spalte, seite) in [bogenseite.links, bogenseite.rechts].enumerated() {
-                guard let seite else { continue }
-                zusammenhang.saveGState()
-                zusammenhang.translateBy(x: Double(spalte) * end.width, y: 0)
-                zusammenhang.clip(to: CGRect(origin: .zero, size: end))
-                autoreleasepool {
-                    zeichneSeite(seite, reise: reise, karten: karten, auftrag: auftrag,
-                                 zeichen: zeichen, in: zusammenhang)
+            let haelften = [bogenseite.links, bogenseite.rechts]
+            await aufDemHauptfaden {
+                for (spalte, seite) in haelften.enumerated() {
+                    guard let seite else { continue }
+                    zusammenhang.saveGState()
+                    zusammenhang.translateBy(x: Double(spalte) * end.width, y: 0)
+                    zusammenhang.clip(to: CGRect(origin: .zero, size: end))
+                    autoreleasepool {
+                        zeichneSeite(seite, reise: reise, karten: karten, auftrag: auftrag,
+                                     zeichen: zeichen, in: zusammenhang)
+                    }
+                    zusammenhang.restoreGState()
                 }
-                zusammenhang.restoreGState()
             }
 
             zusammenhang.restoreGState()
@@ -1569,20 +1599,22 @@ enum Buchausgabe {
             spurSeite = "PDF schreiben (Doppelseiten): Bogen \(stelle + 1) von \(folge.count)"
                 + (try plattenstand(ziel, seite: stelle + 1, zusammenhang: zusammenhang))
             spur("Bogen beginnt")
-            if let links = paar.links {
-                zeichneBogenhaelfte(links, reise: reise, karten: karten, auftrag: auftrag,
-                                    ursprung: .zero, aussenLinks: true,
-                                    seitenmass: seitenmass, anschnitt: anschnitt,
-                                    ohneGrund: false, zeichen: zeichen,
-                                    in: zusammenhang)
-            }
-            if let rechts = paar.rechts {
-                zeichneBogenhaelfte(rechts, reise: reise, karten: karten, auftrag: auftrag,
-                                    ursprung: CGPoint(x: seitenmass.width, y: 0),
-                                    aussenLinks: false,
-                                    seitenmass: seitenmass, anschnitt: anschnitt,
-                                    ohneGrund: false, zeichen: zeichen,
-                                    in: zusammenhang)
+            await aufDemHauptfaden {
+                if let links = paar.links { autoreleasepool {
+                    zeichneBogenhaelfte(links, reise: reise, karten: karten, auftrag: auftrag,
+                                        ursprung: .zero, aussenLinks: true,
+                                        seitenmass: seitenmass, anschnitt: anschnitt,
+                                        ohneGrund: false, zeichen: zeichen,
+                                        in: zusammenhang)
+                } }
+                if let rechts = paar.rechts { autoreleasepool {
+                    zeichneBogenhaelfte(rechts, reise: reise, karten: karten, auftrag: auftrag,
+                                        ursprung: CGPoint(x: seitenmass.width, y: 0),
+                                        aussenLinks: false,
+                                        seitenmass: seitenmass, anschnitt: anschnitt,
+                                        ohneGrund: false, zeichen: zeichen,
+                                        in: zusammenhang)
+                } }
             }
 
             zusammenhang.restoreGState()
@@ -1803,7 +1835,8 @@ enum Buchausgabe {
                 Seitensatz.zeichneText(text, bild: bild,
                                        rechteck: block.textrechteck(rechteck,
                                                                      rand: wirkung.textrand),
-                                       in: zusammenhang, seitenhoehe: endformat.height)
+                                       in: zusammenhang, seitenhoehe: endformat.height,
+                                       spur: { Buchausgabe.spur($0) })
 
             case .linie:
                 let farbe = (block.rand ?? reise.akzent).uiFarbe.withAlphaComponent(0.55)
