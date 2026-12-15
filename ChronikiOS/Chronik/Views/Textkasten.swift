@@ -24,6 +24,26 @@ struct Textkasten: UIViewRepresentable {
     // fein diese Ansicht rastert, muss sie deshalb selbst wissen —
     // `Bildschaerfe` rechnet die Zahl, `schaerfeSetzen` setzt sie.
     var massstab: Double = 1
+    // DIE GRÖSSE AUS DEM MODELL (ab 1.0.72), nicht die der Ansicht.
+    //
+    // Gemeldet 12/2026, dreimal hintereinander (1.0.69, 1.0.70, 1.0.71):
+    // „An dieser besagten Stelle hängt es immer und wenn ich das Foto
+    // verschiebe, dann fällt eine andere Zeile weg." Im Vorwort fehlte die
+    // letzte Zeile genau der Kästen, die bis an ihre Feldkante gefüllt
+    // waren. Gemessen und geteilt wird mit der Breite des BLOCKS
+    // (`Textmass`, `Textpassung`, PDF) — etwa 237,64 pt. Die Bühne legt die
+    // Seite aber in Seitenpunkten an und vergrößert sie erst danach
+    // (`scaleEffect`); SwiftUI rundet Rahmen dabei auf das Pixelraster
+    // (auf dem iPad 0,5 pt), und `bounds` ist dann z. B. 237,5 pt. Im
+    // Blocksatz mit Silbentrennung ist jede Zeile auf Bruchteile eines
+    // Punktes voll gepackt — in der schmaleren Breite bricht eine Zeile
+    // anders um, der Text braucht eine Zeile mehr, und die letzte fällt aus
+    // dem genau bemessenen Kasten. Prüfung und PDF sahen nichts, weil sie
+    // mit der ungerundeten Breite rechnen.
+    //
+    // Jetzt zeichnet der Kasten in GENAU der Größe, mit der gemessen wurde.
+    // Der Unterschied zu `bounds` ist höchstens ein halber Punkt.
+    var groesse: CGSize?
 
     func makeUIView(context: Context) -> TextkastenView {
         let ansicht = TextkastenView()
@@ -64,6 +84,7 @@ struct Textkasten: UIViewRepresentable {
         if ansicht.bild != bild { ansicht.bild = bild }
         if ansicht.rand != rand { ansicht.rand = rand }
         if ansicht.massstab != massstab { ansicht.massstab = massstab }
+        if ansicht.soll != groesse { ansicht.soll = groesse }
     }
 }
 
@@ -72,6 +93,7 @@ final class TextkastenView: UIView {
     var bild = Schriftbild() { didSet { setNeedsDisplay() } }
     var rand: Double = 0 { didSet { setNeedsDisplay() } }
     var massstab: Double = 1 { didSet { schaerfeSetzen() } }
+    var soll: CGSize? { didSet { setNeedsDisplay() } }
 
     // WARUM DER TEXT BEIM HINEINZOOMEN UNSCHARF WURDE (behoben in 1.0.53).
     //
@@ -117,7 +139,10 @@ final class TextkastenView: UIView {
 
     override func draw(_ rect: CGRect) {
         guard let zusammenhang = UIGraphicsGetCurrentContext(), !text.isEmpty else { return }
-        let ganz = CGRect(origin: .zero, size: bounds.size)
+        // Siehe `Textkasten.groesse`: die Größe des Blocks, nicht die auf das
+        // Pixelraster gerundete der Ansicht.
+        let flaeche = soll.flatMap { $0.width > 1 && $0.height > 1 ? $0 : nil } ?? bounds.size
+        let ganz = CGRect(origin: .zero, size: flaeche)
         let luft = min(max(rand, 0), min(ganz.width, ganz.height) / 2 - 2)
         Seitensatz.zeichneText(
             text,

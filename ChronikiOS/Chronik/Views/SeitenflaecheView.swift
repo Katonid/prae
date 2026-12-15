@@ -1714,7 +1714,8 @@ struct BlockInhaltView: View {
                 text: Seitensatz.inhaltstext(block, tag: tag, reise: werk.reise),
                 bild: Seitensatz.schriftbild(block, reise: werk.reise, tag: tag),
                 rand: wirkung.textrand,
-                massstab: massstab
+                massstab: massstab,
+                groesse: CGSize(width: block.rahmen.breite, height: block.rahmen.hoehe)
             )
         case .bildunterschrift, .kartenunterschrift:
             let text = Seitensatz.inhaltstext(block, tag: tag, reise: werk.reise)
@@ -1753,7 +1754,8 @@ struct BlockInhaltView: View {
                 Textkasten(text: text,
                            bild: Seitensatz.schriftbild(block, reise: werk.reise, tag: tag),
                            rand: wirkung.textrand,
-                           massstab: massstab)
+                           massstab: massstab,
+                           groesse: CGSize(width: block.rahmen.breite, height: block.rahmen.hoehe))
             }
         case .linie:
             Rectangle()
