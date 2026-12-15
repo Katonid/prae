@@ -174,6 +174,9 @@ enum Ausgabeguete {
         let ziel = ausschnitt.zielrechteck(bildgroesse: bildgroesse,
                                            rahmen: CGRect(origin: .zero, size: rahmen))
         let lang = Double(max(ziel.width, ziel.height))
+        // Eine Zahl, die keine ist (ein Ausschnitt mit kaputtem Zoom), darf
+        // hier nicht in `Int(…)` laufen — das hält die App an (ab 1.0.78).
+        guard (lang / 72 * dpi).isFinite else { return hoechstens }
         let noetig = Int((lang / 72 * dpi).rounded(.up))
         // Nie über die Güte und nie unter ein Maß, bei dem ein Bild zur
         // Fläche würde: Eine Rundung darf kein Foto auf vier Bildpunkte

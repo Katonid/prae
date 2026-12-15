@@ -117,7 +117,7 @@ enum Absturzspur {
         static var text: String {
             let nummer = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String
             let bau = Bundle.main.infoDictionary?["CFBundleVersion"] as? String
-            return "Reisebuch \(nummer ?? "?") (\(bau ?? "?"))"
+            return "Kapitelweise \(nummer ?? "?") (\(bau ?? "?"))"
         }
     }
 
