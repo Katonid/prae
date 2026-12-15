@@ -782,6 +782,7 @@ enum Buchausgabe {
         // die Liste zwischen zwei Meldungen nicht ändern.
         let seiten = gefiltert
         let anzahl = Double(seiten.count)
+        let art = auftrag.nurUmschlag ? "Umschlag" : (auftrag.ohneUmschlag ? "Innenteil" : "ganzes Buch")
 
         let endformat = reise.format.groesse
         let anschnitt = reise.gestaltung.anschnittPt
@@ -856,8 +857,22 @@ enum Buchausgabe {
             // `Seitensatz.mitUIKit`, also dort, wo UIKit wirklich zeichnet.
             // An drei Aufrufstellen gepflegt, fehlte es genau an der
             // vierten — und der Umschlagbogen kam ohne Bilder heraus.
-            zeichneSeite(buchseite, reise: reise, karten: karten, auftrag: auftrag,
-                         zeichen: zeichen, in: zusammenhang)
+            // SPEICHER JE SEITE FREIGEBEN (ab 1.0.77, gemeldet 12/2026:
+            // „Die Buchdatei ist jetzt über 7 GB groß und leider stürzt die
+            // App beim Erstellen des Druck-PDFs ab." — bei etwa 50 %).
+            // Diese Schleife ist EIN langer asynchroner Lauf; was UIKit und
+            // ImageIO beim Zeichnen in den Autoreleasepool legen (das
+            // entpackte Bild, die JPEG-Daten für `jpegEingebettet`, bis
+            // 6400 px ≈ 160 MB je Bild), wurde erst am Ende freigegeben.
+            // Jetzt hat jede Seite und darin jedes Bild seinen eigenen Pool.
+            // Die Spur nennt beim nächsten Start Seite und freien Speicher.
+            // **Nicht gemessen:** auf einem Gerät.
+            Absturzspur.beginnt("PDF schreiben (\(art)): Seite \(stelle + 1) von \(seiten.count)"
+                + " \u{2014} \(buchseite.seite.bloecke.filter(\.istFoto).count) Foto(s)")
+            autoreleasepool {
+                zeichneSeite(buchseite, reise: reise, karten: karten, auftrag: auftrag,
+                             zeichen: zeichen, in: zusammenhang)
+            }
 
             zusammenhang.restoreGState()
             zusammenhang.endPDFPage()
@@ -865,7 +880,9 @@ enum Buchausgabe {
             let anteil = 0.45 + Double(stelle + 1) / anzahl * 0.55
             await MainActor.run { fortschritt(anteil) }
         }
+        Absturzspur.beginnt("PDF schreiben (\(art)): Datei abschlie\u{00DF}en")
         zusammenhang.closePDF()
+        Absturzspur.endet()
         await MainActor.run { fortschritt(1) }
         return ziel
     }
@@ -970,13 +987,16 @@ enum Buchausgabe {
                 zusammenhang.rotate(by: .pi)
             }
 
+            Absturzspur.beginnt("PDF schreiben (Brosch\u{00FC}re): Bogenseite \(stelle + 1) von \(bogenfolge.count)")
             for (spalte, seite) in [bogenseite.links, bogenseite.rechts].enumerated() {
                 guard let seite else { continue }
                 zusammenhang.saveGState()
                 zusammenhang.translateBy(x: Double(spalte) * end.width, y: 0)
                 zusammenhang.clip(to: CGRect(origin: .zero, size: end))
-                zeichneSeite(seite, reise: reise, karten: karten, auftrag: auftrag,
-                             zeichen: zeichen, in: zusammenhang)
+                autoreleasepool {
+                    zeichneSeite(seite, reise: reise, karten: karten, auftrag: auftrag,
+                                 zeichen: zeichen, in: zusammenhang)
+                }
                 zusammenhang.restoreGState()
             }
 
@@ -986,6 +1006,7 @@ enum Buchausgabe {
             await MainActor.run { fortschritt(anteil) }
         }
         zusammenhang.closePDF()
+        Absturzspur.endet()
         await MainActor.run { fortschritt(1) }
         return ziel
     }
@@ -1459,6 +1480,7 @@ enum Buchausgabe {
             zusammenhang.scaleBy(x: 1, y: -1)
             zusammenhang.translateBy(x: anschnitt, y: anschnitt)
 
+            Absturzspur.beginnt("PDF schreiben (Doppelseiten): Bogen \(stelle + 1) von \(folge.count)")
             if let links = paar.links {
                 zeichneBogenhaelfte(links, reise: reise, karten: karten, auftrag: auftrag,
                                     ursprung: .zero, aussenLinks: true,
@@ -1481,6 +1503,7 @@ enum Buchausgabe {
             await MainActor.run { fortschritt(anteil) }
         }
         zusammenhang.closePDF()
+        Absturzspur.endet()
         await MainActor.run { fortschritt(1) }
         return ziel
     }
@@ -1561,7 +1584,10 @@ enum Buchausgabe {
         // GEPRÜFT WIRD VOR DEM LADEN, nicht danach: Ein Hintergrundfoto
         // wird in voller Ausgabegüte von der Platte geholt, und für eine
         // Umschlaghälfte wäre das ein ganzes Bild umsonst.
-        if !ohneGrund {
+        // JEDES BILD IN SEINEM EIGENEN AUTORELEASEPOOL (ab 1.0.77), siehe
+        // `Buchausgabe.pdf`: sonst bleibt das entpackte Bild liegen, bis
+        // die ganze Datei geschrieben ist.
+        if !ohneGrund { autoreleasepool {
             var grund = buchseite.grund(reise.gestaltung.hintergrund)
             if let eigenes = buchseite.seite.papier {
                 grund.farbe = eigenes
@@ -1592,7 +1618,7 @@ enum Buchausgabe {
                                           saat: buchseite.seite.id.saat,
                                           bildflaeche: bildflaeche,
                                           jpegGuete: auftrag.jpegGuete, in: zusammenhang)
-        }
+        } }
 
         // Das Wasserzeichen liegt über dem Hintergrund und unter allem
         // anderen. Ohne Transparenz fällt es WEG und wird nicht etwa
@@ -1628,7 +1654,7 @@ enum Buchausgabe {
             }
         }
 
-        for block in buchseite.seite.sortiert {
+        for block in buchseite.seite.sortiert { autoreleasepool {
             let rechteck = block.rahmen.rect
             zusammenhang.saveGState()
             if block.drehung != 0 {
@@ -1760,7 +1786,7 @@ enum Buchausgabe {
                                          in: zusammenhang)
             }
             zusammenhang.restoreGState()
-        }
+        } }
 
         zeichneFusszeile(buchseite, reise: reise, in: zusammenhang)
     }
