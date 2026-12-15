@@ -209,6 +209,8 @@ struct ReiseView: View {
         case befehle
         // Ab 1.0.29: alle Texte zum Markieren und Kopieren.
         case texteExport
+        // Ab 1.0.71: Fotos, Wörter, Buchstaben.
+        case statistik
         // Das Vorwort (ab 1.0.15).
         case vorwort
 
@@ -262,6 +264,7 @@ struct ReiseView: View {
             case let .textVor(id): return "textvor-\(id)"
             case .befehle: return "befehle"
             case .texteExport: return "texteexport"
+            case .statistik: return "statistik"
             }
         }
     }
@@ -2097,6 +2100,11 @@ struct ReiseView: View {
                 Button("Doppelte Fotos suchen…", systemImage: "square.on.square") {
                     blatt = .duplikate
                 }
+                // Ab 1.0.71 (Ansage des Nutzers 12/2026): Fotos, Wörter,
+                // Buchstaben des ganzen Buches.
+                Button("Statistik des Buches…", systemImage: "chart.bar") {
+                    blatt = .statistik
+                }
                 Button("Ausgabeformat und Maße…", systemImage: "doc.text.magnifyingglass") {
                     blatt = .ausgabeformat
                 }
@@ -2768,6 +2776,8 @@ struct ReiseView: View {
             VorwortView(werk: werk)
         case .texteExport:
             TexteExportView(werk: werk)
+        case .statistik:
+            StatistikView(werk: werk)
         case let .textVor(fotoID):
             EintragView(werk: werk, eintrag: EintragView.textVor(fotoID, werk: werk), sofortDiktieren: true)
         case .befehle:
