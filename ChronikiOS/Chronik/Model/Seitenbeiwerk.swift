@@ -96,7 +96,7 @@ enum Seitenbeiwerk {
             kopf.sperrung = 3
             kopf.farbe = reise.akzent
             let text = buchseite.tag.map {
-                $0.vorwort ? ($0.ueberschrift.isEmpty ? "Vorwort" : $0.ueberschrift)
+                $0.sonderteil ? $0.sonderteilname
                     : "Kapitel " + ($0.ueberschrift.isEmpty ? $0.datum.mittel : $0.ueberschrift)
             } ?? reise.titel
             let hoehe = kopf.zeilenhoehe * 1.6

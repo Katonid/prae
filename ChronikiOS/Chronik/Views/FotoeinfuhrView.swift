@@ -208,8 +208,10 @@ struct FotoeinfuhrView: View {
     // Buch noch leer, sind es die letzten vier Wochen; eine leere Liste
     // sähe aus wie eine kaputte Abfrage.
     private func vorbelegen() {
-        if let erster = werk.reise.tage.first?.datum,
-           let letzter = werk.reise.tage.last?.datum
+        // Vor- und Nachwort (1900, 2200) sind kein Zeitraum.
+        let kapitel = werk.reise.tage.filter { !$0.sonderteil }
+        if let erster = kapitel.first?.datum,
+           let letzter = kapitel.last?.datum
         {
             von = erster.mittag
             bis = letzter.mittag
@@ -218,7 +220,7 @@ struct FotoeinfuhrView: View {
             von = Calendar(identifier: .gregorian)
                 .date(byAdding: .day, value: -28, to: bis) ?? bis
         }
-        if let erster = werk.reise.tage.first { ziel = .tag(erster.id) }
+        if let erster = kapitel.first { ziel = .tag(erster.id) }
         zaehlen()
     }
 

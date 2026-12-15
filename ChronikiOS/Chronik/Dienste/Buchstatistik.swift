@@ -53,8 +53,8 @@ struct Buchstatistik {
             let name: String
             if let tag = buchseite.tag {
                 schluessel = tag.id.uuidString
-                if tag.vorwort {
-                    name = tag.ueberschrift.isEmpty ? "Vorwort" : tag.ueberschrift
+                if tag.sonderteil {
+                    name = tag.sonderteilname
                 } else {
                     name = tag.ueberschrift.isEmpty ? tag.datum.mittel : tag.ueberschrift
                 }

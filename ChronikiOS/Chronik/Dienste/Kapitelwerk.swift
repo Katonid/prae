@@ -41,7 +41,7 @@ extension Reisewerk {
         let stelle = reise.tagIndex(fuer: eintrag.tagesdatum)
         let kapitelID = reise.tage[stelle].id
         let zielFoto = textBeiFoto.removeValue(forKey: eintrag.id)
-        let vorOrt = vorher == nil && eintrag.foto == nil && zielFoto != nil && !reise.tage[stelle].vorwort
+        let vorOrt = vorher == nil && eintrag.foto == nil && zielFoto != nil && !reise.tage[stelle].sonderteil
         if vorOrt {
             reise.tage[stelle].text = reise.kapiteltext(reise.tage[stelle].datum)
         } else {
@@ -196,7 +196,7 @@ extension Reisewerk {
         var altesWerk = reise
         if let altesRaster { altesWerk.zeitraster = altesRaster }
 
-        for tag in vorher where !tag.vorwort {
+        for tag in vorher where !tag.sonderteil {
             for fotoID in tag.fotos {
                 let aufnahme = index[fotoID]?.tagesschluessel.flatMap { Tagesdatum(schluessel: $0) }
                 let datum = aufnahme ?? tag.datum
@@ -220,8 +220,8 @@ extension Reisewerk {
                 neu[i].text = reise.kapiteltext(neu[i].datum)
             }
         }
-        // Das Vorwort gehört zu keinem Raster und bleibt, wie es ist.
-        if let vorwort = vorher.first(where: { $0.vorwort }) { neu.append(vorwort) }
+        // Vor- und Nachwort gehören zu keinem Raster und bleiben, wie sie sind.
+        neu.append(contentsOf: vorher.filter(\.sonderteil))
         neu.sort { $0.datum < $1.datum }
         reise.tage = neu
         for kapitel in neu { spurAktualisieren(kapitel.id) }
@@ -527,13 +527,20 @@ extension Reisewerk {
     // einzelne Fotos beifügen … in einer zweispaltigen Ansicht. Die Fotos …
     // sollen bewirken, dass der Text sie umfließt."
 
-    /// Legt das Vorwort an oder ändert es, und setzt seine Seiten neu.
+    /// Legt das Vorwort (oder, ab 1.0.74, das Nachwort) an oder ändert es,
+    /// und setzt seine Seiten neu.
     func vorwortSichern(titel: String, text: String, fotos: [UUID], schrift: Schriftbild? = nil,
-                        abstand: Double? = nil) {
+                        abstand: Double? = nil, nachwort: Bool = false) {
         merken()
         let stelle: Int
-        if let i = reise.vorwortIndex {
+        if let i = reise.sonderteilIndex(nachwort: nachwort) {
             stelle = i
+        } else if nachwort {
+            var neu = Reisetag(datum: Reise.nachwortdatum)
+            neu.nachwort = true
+            neu.karteZeigen = false
+            reise.tage.append(neu)
+            stelle = reise.tage.count - 1
         } else {
             var neu = Reisetag(datum: Reise.vorwortdatum)
             neu.vorwort = true
@@ -614,12 +621,12 @@ extension Reisewerk {
 
     /// Das Kapitel des Vorworts, wenn der Block darin steht.
     func vorwortZu(block id: UUID) -> Int? {
-        guard let stelle = block(id), reise.tage[stelle.tag].vorwort else { return nil }
+        guard let stelle = block(id), reise.tage[stelle.tag].sonderteil else { return nil }
         return stelle.tag
     }
 
     func vorwortZu(seite seiteID: UUID) -> Int? {
-        guard let stelle = seitenstelle(seiteID), reise.tage[stelle.tag].vorwort else { return nil }
+        guard let stelle = seitenstelle(seiteID), reise.tage[stelle.tag].sonderteil else { return nil }
         return stelle.tag
     }
 
@@ -643,7 +650,7 @@ extension Reisewerk {
     /// Vorworts aufgerufen — ohne eigenes `merken`, es gehört zum Schritt
     /// davor.
     func vorwortNachfuehren(_ stelle: Int?, frueher: String? = nil) {
-        guard let stelle, reise.tage.indices.contains(stelle), reise.tage[stelle].vorwort else { return }
+        guard let stelle, reise.tage.indices.contains(stelle), reise.tage[stelle].sonderteil else { return }
         let tag = reise.tage[stelle]
         let werkzeug = automat
         let satz = reise.gestaltung.satzspiegel(reise.format)
@@ -667,7 +674,10 @@ extension Reisewerk {
     // Fotos und eigene Kästen bleiben, wo sie sind. Danach findet die
     // Prüfung nichts mehr, und der Lauf ist ein Durchsehen ohne Folgen.
     func vorwortUeberlaufBeheben() {
-        guard let stelle = reise.vorwortIndex else { return }
+        for stelle in reise.sonderteilIndizes { sonderteilUeberlaufBeheben(stelle) }
+    }
+
+    private func sonderteilUeberlaufBeheben(_ stelle: Int) {
         let tag = reise.tage[stelle]
         let satz = reise.gestaltung.satzspiegel(reise.format)
         let spalte = (Double(satz.width) - reise.gestaltung.fugePt * 3) / 2
@@ -682,7 +692,7 @@ extension Reisewerk {
         // gesetzter Kasten kann nach der Prüfung „passen" und trotzdem die
         // Feldkante treffen — einmal mit der neuen Teilung setzen, dann ist
         // es überall dieselbe Rechnung.
-        let schluessel = "vorwortfluss-1.0.70-\(reise.id.uuidString)"
+        let schluessel = "vorwortfluss-1.0.70-\(reise.id.uuidString)" + (tag.nachwort ? "-nachwort" : "")
         let einmal = !UserDefaults.standard.bool(forKey: schluessel)
         guard betroffen || einmal else { return }
         UserDefaults.standard.set(true, forKey: schluessel)
@@ -701,8 +711,8 @@ extension Reisewerk {
         return true
     }
 
-    func vorwortEntfernen() {
-        guard let i = reise.vorwortIndex else { return }
+    func vorwortEntfernen(nachwort: Bool = false) {
+        guard let i = reise.sonderteilIndex(nachwort: nachwort) else { return }
         merken()
         if gewaehlterTag == reise.tage[i].id { gewaehlterTag = nil }
         reise.tage.remove(at: i)
@@ -821,7 +831,7 @@ extension Reisewerk {
     @discardableResult
     func abHierNeuAufbauen(block blockID: UUID) -> String {
         guard let stelle = block(blockID) else { return "" }
-        guard automat.istLebensbuch, !reise.tage[stelle.tag].vorwort else {
+        guard automat.istLebensbuch, !reise.tage[stelle.tag].sonderteil else {
             let satz = "\u{201E}Ab hier neu aufbauen\u{201C} gibt es in den Kapiteln im Stil \u{201E}Lebensbuch\u{201C}."
             meldung = .init(text: satz, schwer: true)
             return satz
@@ -985,7 +995,7 @@ extension Reisewerk {
         guard let i = tagIndex(id) else { return }
         merken()
         reise.tage[i].gesperrt.toggle()
-        let name = reise.tage[i].vorwort ? "Das Vorwort" : "Kapitel \u{201E}\(reise.tage[i].ueberschrift)\u{201C}"
+        let name = reise.tage[i].sonderteil ? "Das " + (reise.tage[i].nachwort ? "Nachwort" : "Vorwort") : "Kapitel \u{201E}\(reise.tage[i].ueberschrift)\u{201C}"
         meldung = .init(text: reise.tage[i].gesperrt
             ? "\(name) ist gesperrt: Es wird nicht mehr automatisch neu gesetzt. Von Hand bearbeiten geht weiter."
             : "\(name) ist wieder frei.")
@@ -994,7 +1004,7 @@ extension Reisewerk {
 
     @discardableResult
     func gesperrtMelden(_ stelle: Int) -> String {
-        let name = reise.tage[stelle].vorwort ? "Das Vorwort" : "Kapitel \u{201E}\(reise.tage[stelle].ueberschrift)\u{201C}"
+        let name = reise.tage[stelle].sonderteil ? "Das " + (reise.tage[stelle].nachwort ? "Nachwort" : "Vorwort") : "Kapitel \u{201E}\(reise.tage[stelle].ueberschrift)\u{201C}"
         let satz = "\(name) ist gesperrt und wird nicht neu gesetzt. Entsperren: Kapitel-Menü \u{2192} \u{201E}Sperre aufheben\u{201C}."
         meldung = .init(text: satz, schwer: true)
         return satz
@@ -1012,7 +1022,7 @@ extension Reisewerk {
     func textschriftAngleichen() -> Int {
         merken()
         var ids: [UUID] = []
-        for t in reise.tage.indices where !reise.tage[t].vorwort {
+        for t in reise.tage.indices where !reise.tage[t].sonderteil {
             for p in reise.tage[t].seiten.indices {
                 for b in reise.tage[t].seiten[p].bloecke.indices {
                     var blk = reise.tage[t].seiten[p].bloecke[b]
@@ -1107,7 +1117,7 @@ extension Reisewerk {
         if !titel.isEmpty { teile.append(titel.uppercased()) }
         for tag in reise.tage {
             var kapitel: [String] = []
-            if tag.vorwort {
+            if tag.sonderteil {
                 let t = Auszeichnung.ohne(tag.text).trimmingCharacters(in: .whitespacesAndNewlines)
                 if !t.isEmpty { kapitel.append(t) }
             } else {
@@ -1138,7 +1148,7 @@ extension Reisewerk {
                 }
             }
             guard !kapitel.isEmpty else { continue }
-            let name = tag.vorwort ? (tag.ueberschrift.isEmpty ? "Vorwort" : tag.ueberschrift)
+            let name = tag.sonderteil ? tag.sonderteilname
                 : (tag.ueberschrift.isEmpty ? tag.datum.mittel : "Kapitel " + tag.ueberschrift)
             teile.append(name.uppercased() + "\n\n" + kapitel.joined(separator: "\n\n"))
         }
@@ -1208,7 +1218,7 @@ extension Reisewerk {
     func zeitraumzeilenEntfernen() {
         guard automat.istLebensbuch, reise.zeitraster.vorgabe != .lebensjahr else { return }
         var geaendert = false
-        for t in reise.tage.indices where !reise.tage[t].vorwort {
+        for t in reise.tage.indices where !reise.tage[t].sonderteil {
             guard let text = reise.tage[t].datumstext, text == reise.kapitel(reise.tage[t].datum).zeitraum else { continue }
             reise.tage[t].datumstext = nil
             for p in reise.tage[t].seiten.indices {
@@ -1742,7 +1752,7 @@ extension Reisewerk {
     /// Stelle. Wiederholt sich gefahrlos: Was gewünscht ist, bleibt.
     func kopfzeilenAufraeumen() {
         var geaendert = false
-        for t in reise.tage.indices where !reise.tage[t].vorwort {
+        for t in reise.tage.indices where !reise.tage[t].sonderteil {
             for e in reise.kapiteleintraege(reise.tage[t].datum) where e.foto == nil {
                 guard let stelle = rumpfkasten(e, kapitel: t) else { continue }
                 let p = stelle.seite
@@ -1922,7 +1932,7 @@ extension Reisewerk {
         }
         reise.schmutztitelbloecke = verteilt(reise.schmutztitelbloecke, von: vonSeite, nach: nachSeite)
         reise.schlussbloecke = verteilt(reise.schlussbloecke, von: vonSeite, nach: nachSeite)
-        if let v = reise.vorwortIndex { vorwortNachfuehren(v) }
+        for v in reise.sonderteilIndizes { vorwortNachfuehren(v) }
     }
 }
 
@@ -1979,7 +1989,7 @@ extension Reisewerk {
         guard let foto = reise.foto(fotoID) else { return false }
         merken()
         if case .ablage = fundort(fotoID).ort {
-            let datum = foto.aufnahme.map { Tagesdatum($0) } ?? reise.tage.last(where: { !$0.vorwort })?.datum
+            let datum = foto.aufnahme.map { Tagesdatum($0) } ?? reise.tage.last(where: { !$0.sonderteil })?.datum
             guard let datum else { return false }
             let t = reise.tagIndex(fuer: datum)
             reise.tage[t].fotos.append(fotoID)
@@ -2131,7 +2141,7 @@ extension Reisewerk {
     /// Wiederholbar: Sauberes bleibt, wie es ist.
     func platzhalterResteEntfernen() {
         var geaendert = false
-        for t in reise.tage.indices where !reise.tage[t].vorwort {
+        for t in reise.tage.indices where !reise.tage[t].sonderteil {
             let tag = reise.tage[t]
             let fremd = Platzhalterreste.fremdeTexte(tag)
             var kapitelGeaendert = false

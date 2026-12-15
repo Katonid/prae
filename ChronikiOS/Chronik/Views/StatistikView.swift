@@ -42,14 +42,14 @@ struct StatistikView: View {
             } header: {
                 Text("Im Buch")
             } footer: {
-                Text("Gezählt wird, was auf den Seiten steht und gedruckt wird — Umschlag, Vorwort und alle Kapitel. Ein Foto, das auf zwei Seiten steht, zählt einmal.")
+                Text("Gezählt wird, was auf den Seiten steht und gedruckt wird — Umschlag, Vorwort, alle Kapitel und Nachwort. Ein Foto, das auf zwei Seiten steht, zählt einmal.")
             }
 
             Section("Fotos genauer") {
                 if s.fotoplaetze != s.fotos {
                     zeile("Fotos auf den Seiten (mit Kopien)", s.fotoplaetze)
                 }
-                zeile("Grafiken (Zeitung, Meldungen, Vorwort …)", s.grafiken)
+                zeile("Grafiken (Zeitung, Meldungen, Vor- und Nachwort …)", s.grafiken)
                 zeile("Fotos im Buch insgesamt", s.fotosBekannt)
                 if s.fotosBekannt > s.fotos {
                     Text("\((s.fotosBekannt - s.fotos).formatted()) Fotos gehören zum Buch, stehen aber auf keiner Seite (zum Beispiel in der Fotoablage).")

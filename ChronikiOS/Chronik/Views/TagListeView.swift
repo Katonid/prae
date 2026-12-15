@@ -37,7 +37,7 @@ struct TagListeView: View {
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
-                    neuesDatum = werk.reise.tage.last?.datum.naechster().mittag ?? Date()
+                    neuesDatum = werk.reise.tage.last(where: { !$0.sonderteil })?.datum.naechster().mittag ?? Date()
                     neuerTag = true
                 } label: {
                     Label("Kapitel anlegen", systemImage: "plus")

@@ -16,7 +16,12 @@ import UniformTypeIdentifiers
 // ihn anwenden.
 struct VorwortView: View {
     @ObservedObject var werk: Reisewerk
+    // KAPITELWEISE (ab 1.0.74): dasselbe Blatt für das NACHWORT.
+    var nachwort = false
     @Environment(\.dismiss) private var schliessen
+
+    private var name: String { nachwort ? "Nachwort" : "Vorwort" }
+    private var genitiv: String { nachwort ? "des Nachworts" : "des Vorworts" }
 
     @State private var titel = "Vorwort"
     @State private var text = ""
@@ -43,7 +48,7 @@ struct VorwortView: View {
     @State private var schriftwahlOffen = false
     @State private var schrift = Schriftbild()
 
-    private var gibtEs: Bool { werk.reise.vorwortIndex != nil }
+    private var gibtEs: Bool { werk.reise.sonderteilIndex(nachwort: nachwort) != nil }
 
     /// Was sich ändern kann, als ein Vergleichswert.
     private var stand: String {
@@ -62,9 +67,9 @@ struct VorwortView: View {
         let t = titel.trimmingCharacters(in: .whitespacesAndNewlines)
         let gesetzt = leerzeilenBehalten ? text : Self.ohneLeerzeilen(text)
         let buch = werk.automat.vorwortbild()
-        werk.vorwortSichern(titel: t.isEmpty ? "Vorwort" : t, text: gesetzt, fotos: fotos,
+        werk.vorwortSichern(titel: t.isEmpty ? name : t, text: gesetzt, fotos: fotos,
                             schrift: schrift == buch ? nil : schrift,
-                            abstand: fotoabstand)
+                            abstand: fotoabstand, nachwort: nachwort)
     }
 
     var body: some View {
@@ -149,12 +154,12 @@ struct VorwortView: View {
                         EditButton().font(.caption)
                     }
                 } footer: {
-                    Text("Der Aufnahmezeit nach geordnet und in dieser Reihenfolge über die Seiten des Vorworts verteilt, je in einer Spalte oben oder unten, im Wechsel rechts und links \u{2014} der Text fließt darum herum. Sie gehören zu keinem Kapitel." + (ohneZeit > 0 ? " \(ohneZeit) Fotos tragen keine Aufnahmezeit und stehen am Ende." : ""))
+                    Text("Der Aufnahmezeit nach geordnet und in dieser Reihenfolge über die Seiten \(genitiv) verteilt, je in einer Spalte oben oder unten, im Wechsel rechts und links \u{2014} der Text fließt darum herum. Sie gehören zu keinem Kapitel." + (ohneZeit > 0 ? " \(ohneZeit) Fotos tragen keine Aufnahmezeit und stehen am Ende." : ""))
                 }
 
                 if gibtEs {
                     Section {
-                        Button("Vorwort entfernen", role: .destructive) { entfernenFragen = true }
+                        Button("\(name) entfernen", role: .destructive) { entfernenFragen = true }
                     }
                 }
             }
@@ -162,7 +167,7 @@ struct VorwortView: View {
                 NavigationStack {
                     // Direkt gebunden: Jede Wahl gilt sofort, auch wenn das
                     // Blatt anders als über „Fertig" zugeht (Wischen).
-                    SchriftwahlView(auswahl: $schrift.familie, titel: "Schrift des Vorworts")
+                    SchriftwahlView(auswahl: $schrift.familie, titel: "Schrift \(genitiv)")
                         .toolbar {
                             ToolbarItem(placement: .confirmationAction) {
                                 Button("Fertig") { schriftwahlOffen = false }
@@ -171,7 +176,7 @@ struct VorwortView: View {
                 }
                 .onAppear { Absturzspur.endetSpaeter() }
             }
-            .navigationTitle("Vorwort")
+            .navigationTitle(name)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -200,15 +205,15 @@ struct VorwortView: View {
                 Button("Verwerfen", role: .destructive) { erledigt = true; schliessen() }
                 Button("Weiter schreiben", role: .cancel) {}
             } message: {
-                Text("Das Vorwort ist noch nicht gesichert.")
+                Text("Das \(name) ist noch nicht gesichert.")
             }
             .onAppear {
                 guard !geladen else { return }
                 geladen = true
                 defer { ausgang = stand }
-                if let i = werk.reise.vorwortIndex {
+                if let i = werk.reise.sonderteilIndex(nachwort: nachwort) {
                     let tag = werk.reise.tage[i]
-                    titel = tag.ueberschrift.isEmpty ? "Vorwort" : tag.ueberschrift
+                    titel = tag.ueberschrift.isEmpty ? name : tag.ueberschrift
                     text = tag.text
                     fotos = tag.fotos
                     fotoabstand = tag.vorwortabstand ?? 6
@@ -224,7 +229,15 @@ struct VorwortView: View {
                     }
                     zeitlichOrdnen()
                     schrift = werk.automat.vorwortbild(tag)
+                } else if nachwort, let v = werk.reise.vorwortIndex {
+                    // Ein neues Nachwort übernimmt Schrift und Abstand des
+                    // Vorworts (ab 1.0.74) — „dieselben Regeln".
+                    titel = name
+                    let vorwort = werk.reise.tage[v]
+                    schrift = werk.automat.vorwortbild(vorwort)
+                    fotoabstand = vorwort.vorwortabstand ?? 6
                 } else {
+                    titel = name
                     schrift = werk.automat.vorwortbild()
                 }
             }
@@ -253,15 +266,15 @@ struct VorwortView: View {
                     if let id = werk.grafikAblegen(vonDatei: adresse) { fotos.append(id) }
                 }
                 zeitlichOrdnen()
-                fotohinweis = "Mit \u{201E}Sichern\u{201C} kommen die Fotos ins Vorwort."
+                fotohinweis = "Mit \u{201E}Sichern\u{201C} kommen die Fotos ins \(name)."
             }
-            .confirmationDialog("Vorwort entfernen?", isPresented: $entfernenFragen, titleVisibility: .visible) {
+            .confirmationDialog("\(name) entfernen?", isPresented: $entfernenFragen, titleVisibility: .visible) {
                 Button("Entfernen", role: .destructive) {
-                    werk.vorwortEntfernen()
+                    werk.vorwortEntfernen(nachwort: nachwort)
                     schliessen()
                 }
             } message: {
-                Text("Die Seiten des Vorworts verschwinden aus dem Buch. \u{201E}Widerrufen\u{201C} holt sie zurück.")
+                Text("Die Seiten \(genitiv) verschwinden aus dem Buch. \u{201E}Widerrufen\u{201C} holt sie zurück.")
             }
         }
     }
@@ -288,7 +301,7 @@ struct VorwortView: View {
                 // doppelt geschlossene Wähler von iOS (siehe `Schriftwahl` in
                 // `Waehler.swift`, behoben 1.0.19).
                 Button {
-                    Absturzspur.beginnt("Vorwort: Schriftwahl \u{00F6}ffnen (jetzt \(schrift.familie.vollerName))")
+                    Absturzspur.beginnt("\(name): Schriftwahl \u{00F6}ffnen (jetzt \(schrift.familie.vollerName))")
                     schriftwahlOffen = true
                 } label: {
                     LabeledContent("Schriftart", value: schrift.familie.vollerName)
@@ -389,7 +402,7 @@ struct VorwortView: View {
         if neu < treffer.count {
             fotohinweis = "\(treffer.count - neu) von \(treffer.count) Fotos ließen sich nicht laden."
         } else {
-            fotohinweis = "\(neu) Fotos hinzugefügt. Mit \u{201E}Sichern\u{201C} kommen sie ins Vorwort."
+            fotohinweis = "\(neu) Fotos hinzugefügt. Mit \u{201E}Sichern\u{201C} kommen sie ins \(name)."
         }
     }
 

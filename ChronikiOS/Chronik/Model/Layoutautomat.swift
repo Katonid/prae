@@ -531,7 +531,7 @@ struct Layoutautomat {
         // (Zeitung, Meldungen, Fotos, Text) — außer es trägt ein eigenes
         // Muster. In jedem anderen Stil kommen Zeitung und Meldungen vor
         // die gewohnten Seiten.
-        if tag.vorwort { return ich.vorwortseiten(tag) }
+        if tag.sonderteil { return ich.vorwortseiten(tag) }
         if ich.istLebensbuch, tag.muster == nil { return ich.lebensseiten(tag) }
         let vorn = ich.sonderseiten(tag)
         let fotos = tag.fotos.compactMap { fotoIndex[$0] }.filter { !$0.abgelegt }
@@ -3216,7 +3216,7 @@ extension Layoutautomat {
             var bloecke: [Block] = []
             var oben = satz.minY
             if nummer == 0 {
-                bloecke.append(contentsOf: seitenueberschrift(titel.isEmpty ? "Vorwort" : titel, y: &oben))
+                bloecke.append(contentsOf: seitenueberschrift(titel.isEmpty ? tag.sonderteilname : titel, y: &oben))
             }
             let unten = Double(satz.maxY)
             let hoehe = unten - Double(oben)
@@ -3297,7 +3297,7 @@ extension Layoutautomat {
         }
         if seiten.isEmpty {
             var y = satz.minY
-            seiten.append(Seite(bloecke: seitenueberschrift(titel.isEmpty ? "Vorwort" : titel, y: &y)))
+            seiten.append(Seite(bloecke: seitenueberschrift(titel.isEmpty ? tag.sonderteilname : titel, y: &y)))
         }
         return seiten
     }
@@ -3411,7 +3411,7 @@ extension Layoutautomat {
         if seiten.isEmpty {
             var y = satz.minY
             let titel = tag.ueberschrift.trimmingCharacters(in: .whitespacesAndNewlines)
-            seiten.append(Seite(bloecke: seitenueberschrift(titel.isEmpty ? "Vorwort" : titel, y: &y)))
+            seiten.append(Seite(bloecke: seitenueberschrift(titel.isEmpty ? tag.sonderteilname : titel, y: &y)))
         }
         var nummer = 0
         while nummer < seiten.count || !rest.isEmpty, nummer < 150 {

@@ -88,6 +88,22 @@ struct Reisetag: Identifiable, Codable, Hashable {
     // KAPITELWEISE (ab 1.0.26): Abstand zwischen Vorworttext und Foto in
     // Punkt (außerhalb des weißen Fotorands). `nil` = 6 pt.
     var vorwortabstand: Double?
+    // KAPITELWEISE (ab 1.0.74, Ansage des Nutzers 12/2026: „Nun brauche ich
+    // tatsächlich noch einen letzten Bereich des Buches, nämlich das
+    // Nachwort. Im Endeffekt sollen hierfür dieselben Regeln wie für das
+    // Vorwort gelten."). Das NACHWORT ist derselbe Sonderteil am Ende: Datum
+    // 31.12.2200 (steht in der sortierten Liste hinten), Schrift und Abstand
+    // in denselben Feldern (`vorwortschrift`, `vorwortabstand`), gesetzt und
+    // umflossen wie das Vorwort.
+    var nachwort: Bool = false
+    /// Vorwort ODER Nachwort — beide gehören zu keinem Zeitraster und
+    /// werden zweispaltig mit umflossenen Fotos gesetzt. Fast jede Frage
+    /// „ist das ein Kapitel?" fragt das, nicht `vorwort` allein.
+    var sonderteil: Bool { vorwort || nachwort }
+    /// Name für Menüs und Kopfzeile: die Überschrift, sonst „Vorwort"/„Nachwort".
+    var sonderteilname: String {
+        ueberschrift.isEmpty ? (nachwort ? "Nachwort" : "Vorwort") : ueberschrift
+    }
     // KAPITELWEISE (ab 1.0.28, Wunsch des Nutzers 11/2026: „ein Kapitel,
     // nachdem ich es fertig bearbeitet habe, so sperren können, dass es nicht
     // versehentlich noch einmal zurückgesetzt [wird]"). Gesperrt heißt: KEIN
@@ -140,6 +156,7 @@ struct Reisetag: Identifiable, Codable, Hashable {
         zeitungstext = b.wert(.zeitungstext, "")
         meldungen = b.wert(.meldungen, [Meldung]())
         vorwort = b.wert(.vorwort, false)
+        nachwort = b.wert(.nachwort, false)
         vorwortschrift = b.wahlweise(.vorwortschrift)
         vorwortabstand = b.wahlweise(.vorwortabstand)
         gesperrt = b.wert(.gesperrt, false)
@@ -524,7 +541,7 @@ struct Reise: Identifiable, Codable {
     /// Fällt ein Geburtstag in dieses Kapitel? Dann sein Datum und das Alter
     /// (ab 1.0.30). Am 29. Februar Geborene feiern in anderen Jahren am 28.
     func geburtstagIm(_ tag: Reisetag) -> (datum: Date, alter: Int)? {
-        guard !tag.vorwort, let geboren = geburtstag else { return nil }
+        guard !tag.sonderteil, let geboren = geburtstag else { return nil }
         let kal = Zeitraster.kalender
         let k = zeitraster.index(fuer: tag.datum.mittag)
         let anfang = kal.startOfDay(for: zeitraster.kapitelbeginn(k))
@@ -582,7 +599,7 @@ struct Reise: Identifiable, Codable {
     /// Dezemberseite des Vorjahres).
     var fotoKapitel: [UUID: Tagesdatum] {
         var k: [UUID: Tagesdatum] = [:]
-        for tag in tage where !tag.vorwort { for f in tag.fotos where k[f] == nil { k[f] = tag.datum } }
+        for tag in tage where !tag.sonderteil { for f in tag.fotos where k[f] == nil { k[f] = tag.datum } }
         return k
     }
 
@@ -596,6 +613,16 @@ struct Reise: Identifiable, Codable {
     static let vorwortdatum = Tagesdatum(jahr: 1900, monat: 1, tag: 1)
 
     var vorwortIndex: Int? { tage.firstIndex { $0.vorwort } }
+
+    static let nachwortdatum = Tagesdatum(jahr: 2200, monat: 12, tag: 31)
+
+    var nachwortIndex: Int? { tage.firstIndex { $0.nachwort } }
+
+    /// Vor- oder Nachwort, je nach Frage.
+    func sonderteilIndex(nachwort: Bool) -> Int? { nachwort ? nachwortIndex : vorwortIndex }
+
+    /// Alle Sonderteile (Vorwort, Nachwort).
+    var sonderteilIndizes: [Int] { tage.indices.filter { tage[$0].sonderteil } }
 
     static func alterszeile(person: String, alter: Int) -> String {
         let name = person.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -650,7 +677,7 @@ struct Reise: Identifiable, Codable {
     // ausgeblendeter erster Tag den Zeitraum nach vorn, und zwar still —
     // die Seite, die ihn erklärte, war ja gerade weggenommen worden.
     var gerechneterZeitraum: String {
-        let sichtbar = tage.filter { !$0.ausgeblendet && !$0.vorwort }
+        let sichtbar = tage.filter { !$0.ausgeblendet && !$0.sonderteil }
         guard let erster = sichtbar.first?.datum, let letzter = sichtbar.last?.datum
         else { return "" }
         if erster == letzter { return erster.mittel }
