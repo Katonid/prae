@@ -933,64 +933,62 @@ enum Buchausgabe {
         var bleedbox = medienbox
 
         for (stelle, buchseite) in seiten.enumerated() {
-            let randLinks = reise.gestaltung.anschnittLinksPt(buchseite.bundlage)
-            var trimbox = CGRect(x: randLinks, y: anschnitt,
-                                 width: endformat.width, height: endformat.height)
-            let seiteninfo: [String: Any] = [
-                kCGPDFContextMediaBox as String: Data(bytes: &medienbox,
-                                                      count: MemoryLayout<CGRect>.size),
-                kCGPDFContextTrimBox as String: Data(bytes: &trimbox,
-                                                     count: MemoryLayout<CGRect>.size),
-                kCGPDFContextBleedBox as String: Data(bytes: &bleedbox,
-                                                      count: MemoryLayout<CGRect>.size),
-            ]
-            zusammenhang.beginPDFPage(seiteninfo as CFDictionary)
-            zusammenhang.saveGState()
-            // CoreGraphics zeichnet ein PDF von unten links, UIKit von oben
-            // links. Einmal umdrehen, und danach gilt überall dieselbe
-            // Rechnung wie auf dem Bildschirm.
-            zusammenhang.translateBy(x: 0, y: bogen.height)
-            zusammenhang.scaleBy(x: 1, y: -1)
-            // Und dann in die Ecke des ENDFORMATS: Ab hier sind die
-            // Koordinaten genau die, die im Modell stehen, und der
-            // Anschnitt ist negativer Raum. Waagerecht ist er es seit
-            // 1.0.85 nur an der Kante, die ihn wirklich trägt.
-            zusammenhang.translateBy(x: randLinks, y: anschnitt)
-
-            // Kein `UIGraphicsPushContext` mehr: Das steht seit 1.0.68 in
-            // `Seitensatz.mitUIKit`, also dort, wo UIKit wirklich zeichnet.
-            // An drei Aufrufstellen gepflegt, fehlte es genau an der
-            // vierten — und der Umschlagbogen kam ohne Bilder heraus.
-            // SPEICHER JE SEITE FREIGEBEN (ab 1.0.77, gemeldet 12/2026:
-            // „Die Buchdatei ist jetzt über 7 GB groß und leider stürzt die
-            // App beim Erstellen des Druck-PDFs ab." — bei etwa 50 %).
-            // Diese Schleife ist EIN langer asynchroner Lauf; was UIKit und
-            // ImageIO beim Zeichnen in den Autoreleasepool legen (das
-            // entpackte Bild, die JPEG-Daten für `jpegEingebettet`, bis
-            // 6400 px ≈ 160 MB je Bild), wurde erst am Ende freigegeben.
-            // Jetzt hat jede Seite und darin jedes Bild seinen eigenen Pool.
-            // Die Spur nennt beim nächsten Start Seite und freien Speicher.
-            // **Nicht gemessen:** auf einem Gerät.
+            // Platte und Spur VOR der Seite: `plattenstand` kann die Datei
+            // schließen und werfen, das darf nicht mitten in einer Seite
+            // geschehen.
             spurSeite = "PDF schreiben (\(art)): Seite \(stelle + 1) von \(seiten.count)"
                 + " \u{2014} \(buchseite.seite.bloecke.filter(\.istFoto).count) Foto(s)"
                 + (try plattenstand(ziel, seite: stelle + 1, zusammenhang: zusammenhang))
             spur("Seite beginnt")
-            // AUF DEM HAUPTFADEN (ab 1.0.80), siehe `aufDemHauptfaden`.
+            // EIN FADEN FÜR DEN GANZEN KONTEXT (ab 1.0.81). 1.0.80 zeichnete
+            // auf dem Hauptfaden, begann und schloss die Seite aber auf einem
+            // Faden der Nebenläufigkeit — und dort stürzte es beim Schließen
+            // der Seite ab (Bericht von iOS: Faden 3, CoreGraphics →
+            // CoreFoundation → Objective-C-Ausnahme). Jetzt läuft alles, was
+            // den PDF-Kontext berührt, auf dem Hauptfaden: Seite beginnen,
+            // zeichnen, Seite schließen, Datei schließen.
+            // SPEICHER JE SEITE FREIGEBEN (ab 1.0.77): eigener Pool je Seite.
             await aufDemHauptfaden {
-                autoreleasepool {
-                    zeichneSeite(buchseite, reise: reise, karten: karten, auftrag: auftrag,
-                                 zeichen: zeichen, in: zusammenhang)
+                let randLinks = reise.gestaltung.anschnittLinksPt(buchseite.bundlage)
+                var trimbox = CGRect(x: randLinks, y: anschnitt,
+                                     width: endformat.width, height: endformat.height)
+                // Das Wörterbuch ausdrücklich als CF-Objekt und bis nach
+                // `endPDFPage` festgehalten (ab 1.0.81): CoreGraphics liest
+                // die Boxen beim Schließen der Seite noch einmal.
+                let seiteninfo = [
+                    kCGPDFContextMediaBox as String: Data(bytes: &medienbox,
+                                                          count: MemoryLayout<CGRect>.size),
+                    kCGPDFContextTrimBox as String: Data(bytes: &trimbox,
+                                                         count: MemoryLayout<CGRect>.size),
+                    kCGPDFContextBleedBox as String: Data(bytes: &bleedbox,
+                                                          count: MemoryLayout<CGRect>.size),
+                ] as CFDictionary
+                withExtendedLifetime(seiteninfo) {
+                    zusammenhang.beginPDFPage(seiteninfo)
+                    zusammenhang.saveGState()
+                    // CoreGraphics zeichnet ein PDF von unten links, UIKit von
+                    // oben links. Einmal umdrehen, und danach gilt überall
+                    // dieselbe Rechnung wie auf dem Bildschirm. Dann in die
+                    // Ecke des ENDFORMATS (waagerecht seit 1.0.85 nur an der
+                    // Kante, die den Anschnitt trägt).
+                    zusammenhang.translateBy(x: 0, y: bogen.height)
+                    zusammenhang.scaleBy(x: 1, y: -1)
+                    zusammenhang.translateBy(x: randLinks, y: anschnitt)
+                    autoreleasepool {
+                        zeichneSeite(buchseite, reise: reise, karten: karten, auftrag: auftrag,
+                                     zeichen: zeichen, in: zusammenhang)
+                    }
+                    zusammenhang.restoreGState()
+                    spur("Seite schlie\u{00DF}en")
+                    zusammenhang.endPDFPage()
                 }
             }
-
-            zusammenhang.restoreGState()
-            zusammenhang.endPDFPage()
 
             let anteil = 0.45 + Double(stelle + 1) / anzahl * 0.55
             await MainActor.run { fortschritt(anteil) }
         }
         spur("Datei abschlie\u{00DF}en")
-        zusammenhang.closePDF()
+        await aufDemHauptfaden { zusammenhang.closePDF() }
         spurSeite = nil
         Absturzspur.endet()
         await MainActor.run { fortschritt(1) }
@@ -1084,43 +1082,47 @@ enum Buchausgabe {
         ]
 
         for (stelle, bogenseite) in bogenfolge.enumerated() {
-            zusammenhang.beginPDFPage(seiteninfo as CFDictionary)
-            zusammenhang.saveGState()
-            zusammenhang.translateBy(x: 0, y: bogen.height)
-            zusammenhang.scaleBy(x: 1, y: -1)
-
-            // WENDEN ÜBER DIE KURZE KANTE dreht die Rückseite um 180 Grad.
-            // Welche der beiden Einstellungen ein Drucker benutzt, weiß nur
-            // der Mensch davor — deshalb ein Schalter und keine Annahme.
-            if bogenseite.rueckseite, auftrag.rueckseitenDrehen {
-                zusammenhang.translateBy(x: bogen.width, y: bogen.height)
-                zusammenhang.rotate(by: .pi)
-            }
-
             spurSeite = "PDF schreiben (Brosch\u{00FC}re): Bogenseite \(stelle + 1) von \(bogenfolge.count)"
                 + (try plattenstand(ziel, seite: stelle + 1, zusammenhang: zusammenhang))
             spur("Bogen beginnt")
             let haelften = [bogenseite.links, bogenseite.rechts]
+            // EIN FADEN FÜR DEN GANZEN KONTEXT (ab 1.0.81), siehe `pdf`.
             await aufDemHauptfaden {
-                for (spalte, seite) in haelften.enumerated() {
-                    guard let seite else { continue }
+                let info = seiteninfo as CFDictionary
+                withExtendedLifetime(info) {
+                    zusammenhang.beginPDFPage(info)
                     zusammenhang.saveGState()
-                    zusammenhang.translateBy(x: Double(spalte) * end.width, y: 0)
-                    zusammenhang.clip(to: CGRect(origin: .zero, size: end))
-                    autoreleasepool {
-                        zeichneSeite(seite, reise: reise, karten: karten, auftrag: auftrag,
-                                     zeichen: zeichen, in: zusammenhang)
+                    zusammenhang.translateBy(x: 0, y: bogen.height)
+                    zusammenhang.scaleBy(x: 1, y: -1)
+
+                    // WENDEN ÜBER DIE KURZE KANTE dreht die Rückseite um 180
+                    // Grad. Welche der beiden Einstellungen ein Drucker
+                    // benutzt, weiß nur der Mensch davor — deshalb ein
+                    // Schalter und keine Annahme.
+                    if bogenseite.rueckseite, auftrag.rueckseitenDrehen {
+                        zusammenhang.translateBy(x: bogen.width, y: bogen.height)
+                        zusammenhang.rotate(by: .pi)
+                    }
+                    for (spalte, seite) in haelften.enumerated() {
+                        guard let seite else { continue }
+                        zusammenhang.saveGState()
+                        zusammenhang.translateBy(x: Double(spalte) * end.width, y: 0)
+                        zusammenhang.clip(to: CGRect(origin: .zero, size: end))
+                        autoreleasepool {
+                            zeichneSeite(seite, reise: reise, karten: karten, auftrag: auftrag,
+                                         zeichen: zeichen, in: zusammenhang)
+                        }
+                        zusammenhang.restoreGState()
                     }
                     zusammenhang.restoreGState()
+                    spur("Bogen schlie\u{00DF}en")
+                    zusammenhang.endPDFPage()
                 }
             }
-
-            zusammenhang.restoreGState()
-            zusammenhang.endPDFPage()
             let anteil = 0.45 + Double(stelle + 1) / anzahl * 0.55
             await MainActor.run { fortschritt(anteil) }
         }
-        zusammenhang.closePDF()
+        await aufDemHauptfaden { zusammenhang.closePDF() }
         spurSeite = nil
         Absturzspur.endet()
         await MainActor.run { fortschritt(1) }
@@ -1590,39 +1592,42 @@ enum Buchausgabe {
         ]
 
         for (stelle, paar) in folge.enumerated() {
-            zusammenhang.beginPDFPage(seiteninfo as CFDictionary)
-            zusammenhang.saveGState()
-            zusammenhang.translateBy(x: 0, y: bogen.height)
-            zusammenhang.scaleBy(x: 1, y: -1)
-            zusammenhang.translateBy(x: anschnitt, y: anschnitt)
-
             spurSeite = "PDF schreiben (Doppelseiten): Bogen \(stelle + 1) von \(folge.count)"
                 + (try plattenstand(ziel, seite: stelle + 1, zusammenhang: zusammenhang))
             spur("Bogen beginnt")
+            // EIN FADEN FÜR DEN GANZEN KONTEXT (ab 1.0.81), siehe `pdf`.
             await aufDemHauptfaden {
-                if let links = paar.links { autoreleasepool {
-                    zeichneBogenhaelfte(links, reise: reise, karten: karten, auftrag: auftrag,
-                                        ursprung: .zero, aussenLinks: true,
-                                        seitenmass: seitenmass, anschnitt: anschnitt,
-                                        ohneGrund: false, zeichen: zeichen,
-                                        in: zusammenhang)
-                } }
-                if let rechts = paar.rechts { autoreleasepool {
-                    zeichneBogenhaelfte(rechts, reise: reise, karten: karten, auftrag: auftrag,
-                                        ursprung: CGPoint(x: seitenmass.width, y: 0),
-                                        aussenLinks: false,
-                                        seitenmass: seitenmass, anschnitt: anschnitt,
-                                        ohneGrund: false, zeichen: zeichen,
-                                        in: zusammenhang)
-                } }
+                let info = seiteninfo as CFDictionary
+                withExtendedLifetime(info) {
+                    zusammenhang.beginPDFPage(info)
+                    zusammenhang.saveGState()
+                    zusammenhang.translateBy(x: 0, y: bogen.height)
+                    zusammenhang.scaleBy(x: 1, y: -1)
+                    zusammenhang.translateBy(x: anschnitt, y: anschnitt)
+                    if let links = paar.links { autoreleasepool {
+                        zeichneBogenhaelfte(links, reise: reise, karten: karten, auftrag: auftrag,
+                                            ursprung: .zero, aussenLinks: true,
+                                            seitenmass: seitenmass, anschnitt: anschnitt,
+                                            ohneGrund: false, zeichen: zeichen,
+                                            in: zusammenhang)
+                    } }
+                    if let rechts = paar.rechts { autoreleasepool {
+                        zeichneBogenhaelfte(rechts, reise: reise, karten: karten, auftrag: auftrag,
+                                            ursprung: CGPoint(x: seitenmass.width, y: 0),
+                                            aussenLinks: false,
+                                            seitenmass: seitenmass, anschnitt: anschnitt,
+                                            ohneGrund: false, zeichen: zeichen,
+                                            in: zusammenhang)
+                    } }
+                    zusammenhang.restoreGState()
+                    spur("Bogen schlie\u{00DF}en")
+                    zusammenhang.endPDFPage()
+                }
             }
-
-            zusammenhang.restoreGState()
-            zusammenhang.endPDFPage()
             let anteil = 0.45 + Double(stelle + 1) / anzahl * 0.55
             await MainActor.run { fortschritt(anteil) }
         }
-        zusammenhang.closePDF()
+        await aufDemHauptfaden { zusammenhang.closePDF() }
         spurSeite = nil
         Absturzspur.endet()
         await MainActor.run { fortschritt(1) }
