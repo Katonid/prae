@@ -642,7 +642,28 @@ extension Reisewerk {
         // den jemand dazustellt, trägt `vonHand` (`blockHinzufuegen`). So
         // fallen auch Reste weg, die der Fehler bis 1.0.16 stehen ließ (ein
         // geänderter Text galt als fremder Kasten, siehe `vorwortSichern`).
-        return sauber.isEmpty || !block.vonHand || text.contains(sauber)
+        if sauber.isEmpty || !block.vonHand || text.contains(sauber) { return true }
+        // OHNE RÜCKSICHT AUF LEERRAUM UND MARKEN (ab 1.0.76, gemeldet
+        // 12/2026 mit Bildschirmfoto: „Irgendwie wird im Vorwort am Ende
+        // noch einmal ein Stück wiederholt."). Ein alter Fließtextkasten
+        // („noch lange begleiten darf … Dein Papa") stand noch auf der
+        // Seite, weil sein Wortlaut nicht ZEICHENGENAU im Text stand — eine
+        // Leerzeile mehr oder weniger (Sichern entfernte bis 1.0.74 alle
+        // Leerzeilen; Änderungen auf der Seite tragen sie mit) genügte. Er
+        // galt als eigener Kasten, blieb stehen, und der Text floss darum
+        // herum: ein Stück stand zweimal da. Jetzt zählt der Wortlaut auch,
+        // wenn er bis auf Leerraum und Formatmarken im Text steht. Ein
+        // wirklich eigener Kasten steht nicht im Vorworttext.
+        let kern = Self.fliesskern(sauber)
+        return !kern.isEmpty && Self.fliesskern(text).contains(kern)
+    }
+
+    /// Text ohne Formatmarken, jeder Leerraum (auch Zeilenwechsel und
+    /// Leerzeilen) zu einem Leerzeichen.
+    nonisolated static func fliesskern(_ text: String) -> String {
+        Auszeichnung.ohne(text)
+            .split(whereSeparator: { $0.isWhitespace })
+            .joined(separator: " ")
     }
 
     /// Fotos, Unterschriften und Überschrift bleiben stehen; der Text
@@ -692,7 +713,9 @@ extension Reisewerk {
         // gesetzter Kasten kann nach der Prüfung „passen" und trotzdem die
         // Feldkante treffen — einmal mit der neuen Teilung setzen, dann ist
         // es überall dieselbe Rechnung.
-        let schluessel = "vorwortfluss-1.0.70-\(reise.id.uuidString)" + (tag.nachwort ? "-nachwort" : "")
+        // Seit 1.0.76 noch einmal: Kästen, die nur bis auf Leerraum zum Text
+        // passen, gehen jetzt im Fluss auf (doppelte Stücke verschwinden).
+        let schluessel = "vorwortfluss-1.0.76-\(reise.id.uuidString)" + (tag.nachwort ? "-nachwort" : "")
         let einmal = !UserDefaults.standard.bool(forKey: schluessel)
         guard betroffen || einmal else { return }
         UserDefaults.standard.set(true, forKey: schluessel)
@@ -705,10 +728,27 @@ extension Reisewerk {
     /// steht — dann war es ein eigener Kasten.
     func vorwortWortlaut(_ stelle: Int, alt: String, neu: String) -> Bool {
         let sauber = alt.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !sauber.isEmpty, let bereich = reise.tage[stelle].text.range(of: sauber) else { return false }
+        guard !sauber.isEmpty,
+              let bereich = reise.tage[stelle].text.range(of: sauber)
+                ?? Self.bereichOhneLeerraum(sauber, in: reise.tage[stelle].text)
+        else { return false }
         reise.tage[stelle].text.replaceSubrange(bereich,
                                                 with: neu.trimmingCharacters(in: .whitespacesAndNewlines))
         return true
+    }
+
+    /// Wo `stueck` im Text steht, wenn sich nur der Leerraum unterscheidet
+    /// (ab 1.0.76) — eine Leerzeile im Kasten, die im Text fehlt, oder
+    /// umgekehrt. Sonst ginge eine Änderung auf der Seite nicht in den Text,
+    /// und der Kasten bliebe als Doppel stehen.
+    nonisolated static func bereichOhneLeerraum(_ stueck: String, in text: String) -> Range<String.Index>? {
+        let woerter = stueck.split(whereSeparator: { $0.isWhitespace })
+            .map { NSRegularExpression.escapedPattern(for: String($0)) }
+        guard !woerter.isEmpty,
+              let muster = try? NSRegularExpression(pattern: woerter.joined(separator: "\\s+")),
+              let treffer = muster.firstMatch(in: text, range: NSRange(text.startIndex..., in: text))
+        else { return nil }
+        return Range(treffer.range, in: text)
     }
 
     func vorwortEntfernen(nachwort: Bool = false) {
