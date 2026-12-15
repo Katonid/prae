@@ -1565,9 +1565,16 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
     „sofort" frei) stehen in der Spur; unter 400 MB (`mindestplatz`)
     wird die Datei geschlossen, gelöscht und eine Meldung geworfen statt
     weiterzuschreiben.
-  **Kommt die Meldung: die genannte Dateigröße erfragen** — dann ist die
-  Datei für das iPad zu groß (Güte senken oder in Teilen schreiben).
-  **Nicht gemessen:** auf einem Gerät.
+  **Gleich danach widerlegt:** Bildschirmfoto iPad-Speicher — 783 GB von
+  1 TB belegt, **217 GB frei**. Die Platte ist es also NICHT. Aufräumen und
+  Prüfung bleiben (schaden nicht), aber die Spur ist jetzt das Werkzeug:
+  Sie nennt je Seite die bisherige DATEIGRÖSSE. Offener Verdacht: Die
+  Datei überschreitet um Seite 130–180 eine Grenze von CoreGraphics
+  (etwa 4 GB) — dann stünde in jedem Befund eine Größe knapp darunter,
+  und die Lösung wäre, den Innenteil in mehrere Dateien zu teilen oder
+  die Güte zu senken. **Erst die Spur von 1.0.79 holen** (Block, Datei,
+  Dateigröße, Speicher), nicht weiter raten. **Nicht gemessen:** auf
+  einem Gerät.
 - **Handarbeit zurücksetzen, je Abschnitt** (ab 1.0.20 nur umbenannt;
   Frage des Nutzers 11/2026: „dass es tatsächlich eine Funktion gibt,
   manuelle Verschiebungen quasi wieder zurückzusetzen … nicht nur global …

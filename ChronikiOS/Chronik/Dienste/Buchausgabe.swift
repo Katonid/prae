@@ -749,10 +749,12 @@ enum Buchausgabe {
     // gleichmäßig wächst, ist die DATEI: rund 400 Seiten mit 1616 Fotos
     // in Druckgüte sind mehrere Gigabyte, geschrieben ins temporäre
     // Verzeichnis eines iPads, auf dem das Buch selbst schon über 7 GB
-    // belegt. Ob die Platte voll läuft, ist **aus den Befunden
-    // geschlossen, nicht gemessen** — deshalb steht beides jetzt in der
-    // Spur, und bei weniger als 400 MB Platz bricht die Ausgabe mit
-    // einer Meldung ab, statt die App sterben zu lassen.
+    // belegt. Ob die Platte voll läuft, war **aus den Befunden
+    // geschlossen** — und ist gleich danach widerlegt (217 GB frei).
+    // Beides bleibt in der Spur: Die DATEIGRÖSSE je Seite zeigt, ob die
+    // Abbrüche an einer festen Größe hängen (etwa 4 GB). Bei weniger als
+    // 400 MB Platz bricht die Ausgabe mit einer Meldung ab, statt die
+    // App sterben zu lassen.
     static let mindestplatz: Int64 = 400 * 1_048_576
 
     static func plattenstand(_ ziel: URL, seite: Int, zusammenhang: CGContext) throws -> String {
