@@ -42,7 +42,17 @@ struct VorwortView: View {
     // Die Schrift des Vorworts (ab 1.0.17). Gleich der des Buches heißt: wie
     // der Fließtext des Buches — dann folgt das Vorwort jeder späteren
     // Änderung an der Typografie.
-    @State private var leerzeilenBehalten = false
+    // LEERZEILEN BLEIBEN (ab 1.0.75, gemeldet 12/2026: „wenn ich per Hand
+    // Leerzeilen eingefügt habe, [verschwinden] diese sofort wieder … Hier
+    // kann ich aber eine solche Überprüfung offenbar nicht ausschalten").
+    // Bis 1.0.74 entfernte JEDES Sichern alle Leerzeilen, solange der
+    // Schalter „Leerzeilen behalten" aus war — und der wurde nicht gemerkt,
+    // stand bei jedem Öffnen wieder auf aus. Jetzt wird beim Sichern nie
+    // etwas entfernt. Entfernt wird nur, was über „Aus der Zwischenablage
+    // anfügen" hereinkommt (abschaltbar, gemerkt) — dafür war die Regel
+    // gedacht: eingefügte Texte mit einer Leerzeile nach jedem Absatz — und
+    // auf ausdrücklichen Knopfdruck.
+    @AppStorage("vorwortLeerzeilenBeimEinfuegen") private var leerzeilenBeimEinfuegen = true
     // Abstand Text–Foto (ab 1.0.26).
     @State private var fotoabstand = 6.0
     @State private var schriftwahlOffen = false
@@ -53,7 +63,7 @@ struct VorwortView: View {
     /// Was sich ändern kann, als ein Vergleichswert.
     private var stand: String {
         titel + "\u{1F}" + text + "\u{1F}" + fotos.map(\.uuidString).joined(separator: ",")
-            + "\u{1F}" + String(fotoabstand) + "\u{1F}" + String(leerzeilenBehalten)
+            + "\u{1F}" + String(fotoabstand)
     }
 
     private var geaendert: Bool {
@@ -65,7 +75,7 @@ struct VorwortView: View {
     private func sichern() {
         erledigt = true
         let t = titel.trimmingCharacters(in: .whitespacesAndNewlines)
-        let gesetzt = leerzeilenBehalten ? text : Self.ohneLeerzeilen(text)
+        let gesetzt = text
         let buch = werk.automat.vorwortbild()
         werk.vorwortSichern(titel: t.isEmpty ? name : t, text: gesetzt, fotos: fotos,
                             schrift: schrift == buch ? nil : schrift,
@@ -88,8 +98,9 @@ struct VorwortView: View {
                     Formatfeld(text: $text, bild: schrift, schriften: werk.reise.buchschriften)
                         .frame(minHeight: 320)
                     Button {
-                        if let s = UIPasteboard.general.string, !s.isEmpty {
-                            text = text.isEmpty ? s : text + "\n\n" + s
+                        if let roh = UIPasteboard.general.string, !roh.isEmpty {
+                            let s = leerzeilenBeimEinfuegen ? Self.ohneLeerzeilen(roh) : roh
+                            text = text.isEmpty ? s : text + (leerzeilenBeimEinfuegen ? "\n" : "\n\n") + s
                             hinweis = "Text aus der Zwischenablage angefügt."
                         } else {
                             hinweis = "In der Zwischenablage liegt kein Text."
@@ -97,6 +108,13 @@ struct VorwortView: View {
                     } label: {
                         Label("Aus der Zwischenablage anfügen", systemImage: "doc.on.clipboard")
                     }
+                    Button {
+                        text = Self.ohneLeerzeilen(text)
+                        hinweis = "Leerzeilen entfernt. Den Abstand zwischen Absätzen bestimmt jetzt \u{201E}Abstand nach jedem Absatz\u{201C}."
+                    } label: {
+                        Label("Alle Leerzeilen entfernen", systemImage: "text.line.first.and.arrowtriangle.forward")
+                    }
+                    .disabled(Self.ohneLeerzeilen(text) == text)
                     Button {
                         let vorher = text
                         text = Textpflege.aufraeumen(text)
@@ -339,7 +357,7 @@ struct VorwortView: View {
                     LabeledContent("Abstand nach jedem Absatz", value: String(format: "%.0f pt", schrift.absatzabstand))
                     Slider(value: $schrift.absatzabstand, in: 0...24, step: 1)
                 }
-                Toggle("Leerzeilen zwischen Absätzen behalten", isOn: $leerzeilenBehalten)
+                Toggle("Leerzeilen beim Einfügen aus der Zwischenablage entfernen", isOn: $leerzeilenBeimEinfuegen)
                 VStack(alignment: .leading) {
                     LabeledContent("Abstand Text \u{2013} Foto", value: String(format: "%.0f pt (%.1f mm)", fotoabstand, fotoabstand * 25.4 / 72))
                     Slider(value: $fotoabstand, in: 0...24, step: 1)
@@ -357,7 +375,7 @@ struct VorwortView: View {
             } header: {
                 Text("Absätze")
             } footer: {
-                Text("Eine leere Zeile zwischen zwei Absätzen steht im Buch als ganze Zeile Abstand. Ohne Haken werden solche Leerzeilen beim Sichern entfernt; den Abstand bestimmt dann allein \u{201E}Abstand nach jedem Absatz\u{201C} (0 pt: gar keiner). Beim Sichern fließt der Text neu, die Fotos bleiben, wo sie stehen.")
+                Text("Eine leere Zeile zwischen zwei Absätzen steht im Buch als ganze Zeile Abstand. Leerzeilen, die du selbst setzt, bleiben stehen. Entfernt werden sie nur beim Anfügen aus der Zwischenablage (Schalter) oder mit \u{201E}Alle Leerzeilen entfernen\u{201C}; den Abstand bestimmt dann allein \u{201E}Abstand nach jedem Absatz\u{201C} (0 pt: gar keiner). Beim Sichern fließt der Text neu, die Fotos bleiben, wo sie stehen.")
             }
         }
     }

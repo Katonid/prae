@@ -285,7 +285,8 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
   mehr: gleich der Buchschrift → `nil` gesichert. Abschnitt „Absätze":
   Ausrichtung, Zeilenabstand, Abstand nach jedem Absatz (0–24 pt),
   „Leerzeilen zwischen Absätzen behalten" (Vorgabe AUS: beim Sichern werden
-  Leerzeilen zu einem Zeilenwechsel, `VorwortView.ohneLeerzeilen`, unter
+  Leerzeilen zu einem Zeilenwechsel — **seit 1.0.75 nicht mehr**, siehe
+  unten —, `VorwortView.ohneLeerzeilen`, unter
   Linux geprüft). Die Zeile Abstand war eine leere Zeile im eingefügten
   Text — im Satz ein leerer Absatz. Einen Erstzeileneinzug gibt es nicht
   (`Schriftbild` kennt keinen; bräuchte `Seitensatz` und Abweichung).
@@ -1476,6 +1477,20 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
   nehmen Vor-/Nachwort nicht mehr als Zeitraum. **Wer ein Neues
   „Sonderkapitel" anfasst: `sonderteil` fragen, nie `vorwort` allein.**
   **Nicht gemessen:** auf einem Gerät.
+- **Leerzeilen in Vor- und Nachwort bleiben (1.0.75,** gemeldet 12/2026:
+  „wenn ich per Hand Leerzeilen eingefügt habe, [verschwinden] diese sofort
+  wieder … Hier kann ich aber eine solche Überprüfung offenbar nicht
+  ausschalten"). Ursache: `VorwortView.sichern` entfernte bei JEDEM Sichern
+  (auch beim Schließen) alle Leerzeilen, solange „Leerzeilen zwischen
+  Absätzen behalten" aus war (Regel aus 1.0.17) — und der Schalter war
+  `@State`, stand also bei jedem Öffnen wieder auf aus. Jetzt entfernt das
+  Sichern NIE etwas. `ohneLeerzeilen` läuft nur noch beim Knopf „Aus der
+  Zwischenablage anfügen" (Schalter „Leerzeilen beim Einfügen … entfernen",
+  `@AppStorage`, Vorgabe an) und auf Knopfdruck „Alle Leerzeilen
+  entfernen". **Keine stille Umformung des Textes beim Sichern wieder
+  einbauen.** Schon entfernte Leerzeilen kommen nicht zurück.
+  **Nicht gemessen:** auf einem Gerät; Leerzeilen an einer Spalten- oder
+  Feldgrenze fallen beim Teilen weg (wie bisher).
 - **Handarbeit zurücksetzen, je Abschnitt** (ab 1.0.20 nur umbenannt;
   Frage des Nutzers 11/2026: „dass es tatsächlich eine Funktion gibt,
   manuelle Verschiebungen quasi wieder zurückzusetzen … nicht nur global …
@@ -1526,7 +1541,7 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
   das des Reisebuchs, zwei Apps dürfen keinen Typ gemeinsam exportieren.
 - Versionierung: `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` je zweimal im
   pbxproj, je Arbeitseinheit Patch UND Build +1. Verlauf: 1.0.0 (1), 1.0.1 (2),
-  1.0.2 (3), 1.0.3 (4), 1.0.4 (5), 1.0.5 (6), 1.0.6 (7), 1.0.7 (8), 1.0.8 (9), 1.0.9 (10), 1.0.10 (11), 1.0.11 (12), 1.0.12 (13), 1.0.13 (14), 1.0.14 (15), 1.0.15 (16), 1.0.16 (17), 1.0.17 (18), 1.0.18 (19), 1.0.19 (20), 1.0.20 (21), 1.0.21 (22), 1.0.22 (23), 1.0.23 (24), 1.0.24 (25), 1.0.25 (26), 1.0.26 (27), 1.0.27 (28), 1.0.28 (29), 1.0.29 (30), 1.0.30 (31), 1.0.31 (32), 1.0.32 (33), 1.0.33 (34), 1.0.34 (35), 1.0.35 (36), 1.0.36 (37), 1.0.37 (38), 1.0.38 (39), 1.0.39 (40), 1.0.40 (41), 1.0.41 (42), 1.0.42 (43), 1.0.43 (44), 1.0.44 (45), 1.0.45 (46), 1.0.46 (47), 1.0.47 (48), 1.0.48 (49), 1.0.49 (50), 1.0.50 (51), 1.0.51 (52), 1.0.52 (53), 1.0.53 (54), 1.0.54 (55), 1.0.55 (56), 1.0.56 (57), 1.0.57 (58), 1.0.58 (59), 1.0.59 (60), 1.0.60 (61), 1.0.61 (62), 1.0.62 (63), 1.0.63 (64), 1.0.64 (65), 1.0.65 (66), 1.0.66 (67), 1.0.67 (68), 1.0.68 (69), 1.0.69 (70), 1.0.70 (71), 1.0.71 (72), 1.0.72 (73), 1.0.73 (74), 1.0.74 (75). `DEVELOPMENT_TEAM = F4989GSTWS`,
+  1.0.2 (3), 1.0.3 (4), 1.0.4 (5), 1.0.5 (6), 1.0.6 (7), 1.0.7 (8), 1.0.8 (9), 1.0.9 (10), 1.0.10 (11), 1.0.11 (12), 1.0.12 (13), 1.0.13 (14), 1.0.14 (15), 1.0.15 (16), 1.0.16 (17), 1.0.17 (18), 1.0.18 (19), 1.0.19 (20), 1.0.20 (21), 1.0.21 (22), 1.0.22 (23), 1.0.23 (24), 1.0.24 (25), 1.0.25 (26), 1.0.26 (27), 1.0.27 (28), 1.0.28 (29), 1.0.29 (30), 1.0.30 (31), 1.0.31 (32), 1.0.32 (33), 1.0.33 (34), 1.0.34 (35), 1.0.35 (36), 1.0.36 (37), 1.0.37 (38), 1.0.38 (39), 1.0.39 (40), 1.0.40 (41), 1.0.41 (42), 1.0.42 (43), 1.0.43 (44), 1.0.44 (45), 1.0.45 (46), 1.0.46 (47), 1.0.47 (48), 1.0.48 (49), 1.0.49 (50), 1.0.50 (51), 1.0.51 (52), 1.0.52 (53), 1.0.53 (54), 1.0.54 (55), 1.0.55 (56), 1.0.56 (57), 1.0.57 (58), 1.0.58 (59), 1.0.59 (60), 1.0.60 (61), 1.0.61 (62), 1.0.62 (63), 1.0.63 (64), 1.0.64 (65), 1.0.65 (66), 1.0.66 (67), 1.0.67 (68), 1.0.68 (69), 1.0.69 (70), 1.0.70 (71), 1.0.71 (72), 1.0.72 (73), 1.0.73 (74), 1.0.74 (75), 1.0.75 (76). `DEVELOPMENT_TEAM = F4989GSTWS`,
   `ITSAppUsesNonExemptEncryption = NO` (Info.plist UND Build-Einstellung).
   Mac Catalyst wie im Reisebuch.
 
@@ -1748,3 +1763,6 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
 - **1.0.74 (Build 75)**, 12/2026: Nachwort mit denselben Regeln wie das
   Vorwort (zweispaltig, umflossene Fotos, eigene Schrift, am Buchende).
   **Nicht gemessen:** auf einem Gerät.
+- **1.0.75 (Build 76)**, 12/2026: Leerzeilen in Vor- und Nachwort bleiben
+  beim Sichern stehen; entfernt nur beim Einfügen aus der Zwischenablage
+  oder auf Knopfdruck. **Nicht gemessen:** auf einem Gerät.
