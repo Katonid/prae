@@ -3280,14 +3280,12 @@ extension Layoutautomat {
                 for strecke in frei.sorted(by: { $0.von < $1.von }) where !rest.isEmpty {
                     let h = strecke.bis - strecke.von
                     guard h > bild.zeilenhoehe * 2 else { continue }
-                    let (kopf, weiter) = Textmass.teilen(rest, bild: bild,
-                                                        groesse: CGSize(width: spalte, height: h),
-                                                        anAbsatz: false)
-                    guard !kopf.isEmpty else { continue }
-                    let gemessen = Textmass.hoehe(kopf, bild: bild, breite: spalte)
+                    guard let stueck = vorwortStueck(rest, bild: bild, breite: spalte, hoehe: h)
+                    else { continue }
+                    let (kopf, weiter) = (stueck.kopf, stueck.rest)
                     bloecke.append(Block(inhalt: .text(kopf),
                                          rahmen: Rahmen(x: x, y: strecke.von, breite: spalte,
-                                                        hoehe: min(gemessen + 1, h)),
+                                                        hoehe: stueck.hoehe),
                                          abweichung: abweichung(bild)))
                     rest = String(weiter.drop(while: { $0 == "\n" || $0 == " " }))
                     gesetzt = true
@@ -3336,6 +3334,52 @@ extension Layoutautomat {
         return bild
     }
 
+    // EIN STÜCK VORWORTTEXT FÜR EIN FREIES FELD (ab 1.0.70).
+    //
+    // Gemeldet 12/2026 mit zwei Bildschirmfotos, nachdem 1.0.69 nichts
+    // geändert hatte: „An dieser besagten Stelle hängt es immer und wenn
+    // ich das Foto verschiebe, dann fällt eine andere Zeile weg." Es fehlte
+    // jedes Mal GENAU die letzte Zeile des Kastens über dem Foto — der
+    // Kasten darunter fing eine Zeile später an. Betroffen ist nur ein
+    // Kasten, den das Feld begrenzt (oben über einem Foto, unten am
+    // Spaltenende); ein Kasten, der vor dem Feld endet, war nie betroffen.
+    //
+    // Bis 1.0.69 wurde der Rest mit der FELDgröße geteilt und der Kasten auf
+    // die Feldhöhe gekappt. Gezeichnet wird aber (Seite, PDF, Druckprüfung)
+    // in der Kastenfläche ABZÜGLICH des Innenabstands der Textfelder
+    // (`Gestaltung.textinnenabstand`, „Farbiger Grund" setzt ihn auf 6 pt),
+    // und mit einem Setzer, der nur den Kopf kennt (die Silbentrennung hängt
+    // am Text). Passte der Kopf in das Feld gerade so, fehlte in der
+    // kleineren Fläche die letzte Zeile — immer dort, wo das Feld endet,
+    // also mit dem Foto wandernd.
+    //
+    // Jetzt: geteilt in der TEXTfläche (Feld minus Innenabstand), und der
+    // Kopf wird für sich gemessen. Braucht er mehr, als das Feld hergibt,
+    // wird mit einer halben Zeile weniger neu geteilt — so lange, bis das,
+    // was hinterher zeichnet, alles setzt. Der Rest geht in das nächste
+    // Feld; verloren geht nie etwas.
+    func vorwortStueck(_ text: String, bild: Schriftbild, breite: Double, hoehe: Double)
+        -> (kopf: String, rest: String, hoehe: Double)?
+    {
+        let rand = max(gestaltung.textinnenabstand, 0)
+        let innen = breite - 2 * rand
+        guard innen > 1 else { return nil }
+        var platz = hoehe - 2 * rand
+        for _ in 0 ..< 8 {
+            guard platz > bild.zeilenhoehe else { return nil }
+            let (kopf, weiter) = Textmass.teilen(text, bild: bild,
+                                                 groesse: CGSize(width: innen, height: platz),
+                                                 anAbsatz: false)
+            guard !kopf.isEmpty else { return nil }
+            let gemessen = Textmass.hoehe(kopf, bild: bild, breite: innen) + 2 * rand
+            if gemessen <= hoehe {
+                return (kopf, weiter, min(gemessen + 1, hoehe))
+            }
+            platz -= max(bild.zeilenhoehe * 0.5, 1)
+        }
+        return nil
+    }
+
     func vorwortUmflossen(_ tag: Reisetag, fliesst: (Block) -> Bool) -> [Seite] {
         let bild = vorwortbild(tag)
         let luft = fuge * 3
@@ -3380,14 +3424,14 @@ extension Layoutautomat {
                 let x = Double(satz.minX) + Double(s) * (spalte + luft)
                 for feld in freieFelder(x: x, breite: spalte, hindernisse: hindernisse) where !rest.isEmpty {
                     guard feld.height > CGFloat(bild.zeilenhoehe * 2) else { continue }
-                    let (kopf, weiter) = Textmass.teilen(rest, bild: bild, groesse: feld.size,
-                                                        anAbsatz: false)
-                    guard !kopf.isEmpty else { continue }
-                    let gemessen = Textmass.hoehe(kopf, bild: bild, breite: Double(feld.width))
+                    guard let stueck = vorwortStueck(rest, bild: bild, breite: Double(feld.width),
+                                                     hoehe: Double(feld.height))
+                    else { continue }
+                    let (kopf, weiter) = (stueck.kopf, stueck.rest)
                     var kasten = Block(inhalt: .text(kopf),
                                        rahmen: Rahmen(x: Double(feld.minX), y: Double(feld.minY),
                                                       breite: Double(feld.width),
-                                                      hoehe: min(gemessen + 1, Double(feld.height))),
+                                                      hoehe: stueck.hoehe),
                                        abweichung: abweichung(bild))
                     if !kennungen.isEmpty { kasten.id = kennungen.removeFirst() }
                     seiten[nummer].bloecke.append(kasten)

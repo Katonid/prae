@@ -672,7 +672,15 @@ extension Reisewerk {
                     && Textpassung.pruefe(block, tag: tag, reise: reise) != nil
             }
         }
-        guard betroffen else { return }
+        // EINMAL JE BUCH NEU FLIESSEN (ab 1.0.70): Bis 1.0.69 wurde ohne
+        // den Innenabstand der Textfelder geteilt (`vorwortStueck`). Ein so
+        // gesetzter Kasten kann nach der Prüfung „passen" und trotzdem die
+        // Feldkante treffen — einmal mit der neuen Teilung setzen, dann ist
+        // es überall dieselbe Rechnung.
+        let schluessel = "vorwortfluss-1.0.70-\(reise.id.uuidString)"
+        let einmal = !UserDefaults.standard.bool(forKey: schluessel)
+        guard betroffen || einmal else { return }
+        UserDefaults.standard.set(true, forKey: schluessel)
         vorwortNachfuehren(stelle)
     }
 
