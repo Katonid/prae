@@ -343,6 +343,8 @@ struct ReiseView: View {
             werk.platzhalterResteEntfernen()
             // Die Zeitraum-Zeile unter „2009" (ab 1.0.30).
             werk.zeitraumzeilenEntfernen()
+            // Im Vorwort verschluckte letzte Zeilen (ab 1.0.69).
+            werk.vorwortUeberlaufBeheben()
         }
         // NACHSEHEN, OB DIE BILDER DA SIND — UND SIE ANSTOSSEN (ab 1.0.71).
         // Wie oft und wie lange, entscheidet `Reisewerk.bilderPruefen`; hier
