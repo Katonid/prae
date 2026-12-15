@@ -2,6 +2,7 @@ import CoreGraphics
 import Foundation
 import PDFKit
 import UIKit
+import os
 
 // WO IM BUCH EINE SEITE LIEGT (ab 1.0.52).
 //
@@ -716,6 +717,27 @@ enum Buchausgabe {
         }
     }
 
+    // DIE SPUR BIS ZUM EINZELNEN BILD (ab 1.0.78, Befund des Nutzers
+    // 12/2026 mit 1.0.77: „PDF schreiben (Innenteil): Seite 132 von 392 —
+    // 7 Foto(s)" bei „noch 4489 MB frei"). Der Speicher war also nicht
+    // knapp, als die Seite begann; was auf ihr abstürzt, sagt erst eine
+    // Spur je Block. `spurSeite` setzt die Seitenschleife, `spur` hängt
+    // den Schritt darunter und den tiefsten freien Speicher des Laufs.
+    nonisolated(unsafe) static var spurSeite: String?
+    nonisolated(unsafe) static var tiefsterSpeicher = Int.max
+
+    static func spur(_ schritt: String) {
+        guard let kopf = spurSeite else { return }
+        let frei = Int(os_proc_available_memory())
+        if frei > 0 { tiefsterSpeicher = min(tiefsterSpeicher, frei) }
+        let tief = tiefsterSpeicher == Int.max ? "" : " \u{00B7} tiefster Stand \(tiefsterSpeicher / 1_048_576) MB"
+        Absturzspur.beginnt(kopf + tief + "\n" + schritt)
+    }
+
+    static func zahl(_ wert: Double) -> String {
+        wert.isFinite ? String(format: "%.0f", wert) : "\(wert)"
+    }
+
     struct Auftrag {
         var bildkante: Int = Bildguete.vorgabe.kante
         // WIE FEIN UND WOMIT (ab 1.0.70). `bildkante` ist die Obergrenze,
@@ -783,6 +805,7 @@ enum Buchausgabe {
         let seiten = gefiltert
         let anzahl = Double(seiten.count)
         let art = auftrag.nurUmschlag ? "Umschlag" : (auftrag.ohneUmschlag ? "Innenteil" : "ganzes Buch")
+        tiefsterSpeicher = Int.max
 
         let endformat = reise.format.groesse
         let anschnitt = reise.gestaltung.anschnittPt
@@ -867,8 +890,9 @@ enum Buchausgabe {
             // Jetzt hat jede Seite und darin jedes Bild seinen eigenen Pool.
             // Die Spur nennt beim nächsten Start Seite und freien Speicher.
             // **Nicht gemessen:** auf einem Gerät.
-            Absturzspur.beginnt("PDF schreiben (\(art)): Seite \(stelle + 1) von \(seiten.count)"
-                + " \u{2014} \(buchseite.seite.bloecke.filter(\.istFoto).count) Foto(s)")
+            spurSeite = "PDF schreiben (\(art)): Seite \(stelle + 1) von \(seiten.count)"
+                + " \u{2014} \(buchseite.seite.bloecke.filter(\.istFoto).count) Foto(s)"
+            spur("Seite beginnt")
             autoreleasepool {
                 zeichneSeite(buchseite, reise: reise, karten: karten, auftrag: auftrag,
                              zeichen: zeichen, in: zusammenhang)
@@ -880,8 +904,9 @@ enum Buchausgabe {
             let anteil = 0.45 + Double(stelle + 1) / anzahl * 0.55
             await MainActor.run { fortschritt(anteil) }
         }
-        Absturzspur.beginnt("PDF schreiben (\(art)): Datei abschlie\u{00DF}en")
+        spur("Datei abschlie\u{00DF}en")
         zusammenhang.closePDF()
+        spurSeite = nil
         Absturzspur.endet()
         await MainActor.run { fortschritt(1) }
         return ziel
@@ -987,7 +1012,8 @@ enum Buchausgabe {
                 zusammenhang.rotate(by: .pi)
             }
 
-            Absturzspur.beginnt("PDF schreiben (Brosch\u{00FC}re): Bogenseite \(stelle + 1) von \(bogenfolge.count)")
+            spurSeite = "PDF schreiben (Brosch\u{00FC}re): Bogenseite \(stelle + 1) von \(bogenfolge.count)"
+            spur("Bogen beginnt")
             for (spalte, seite) in [bogenseite.links, bogenseite.rechts].enumerated() {
                 guard let seite else { continue }
                 zusammenhang.saveGState()
@@ -1006,6 +1032,7 @@ enum Buchausgabe {
             await MainActor.run { fortschritt(anteil) }
         }
         zusammenhang.closePDF()
+        spurSeite = nil
         Absturzspur.endet()
         await MainActor.run { fortschritt(1) }
         return ziel
@@ -1480,7 +1507,8 @@ enum Buchausgabe {
             zusammenhang.scaleBy(x: 1, y: -1)
             zusammenhang.translateBy(x: anschnitt, y: anschnitt)
 
-            Absturzspur.beginnt("PDF schreiben (Doppelseiten): Bogen \(stelle + 1) von \(folge.count)")
+            spurSeite = "PDF schreiben (Doppelseiten): Bogen \(stelle + 1) von \(folge.count)"
+            spur("Bogen beginnt")
             if let links = paar.links {
                 zeichneBogenhaelfte(links, reise: reise, karten: karten, auftrag: auftrag,
                                     ursprung: .zero, aussenLinks: true,
@@ -1503,6 +1531,7 @@ enum Buchausgabe {
             await MainActor.run { fortschritt(anteil) }
         }
         zusammenhang.closePDF()
+        spurSeite = nil
         Absturzspur.endet()
         await MainActor.run { fortschritt(1) }
         return ziel
@@ -1603,12 +1632,15 @@ enum Buchausgabe {
             }
             var grundbild: UIImage?
             if grund.art == .foto, let id = grund.fotoID, let foto = reise.foto(id) {
-                grundbild = Bildarchiv.shared.fuerAusgabe(
-                    foto.datei, reise: reise.id,
-                    kante: Ausgabeguete.ausgabekante(
-                        foto: foto, rahmen: (bildflaeche ?? bogenrechteck).size,
-                        ausschnitt: grund.ausschnitt,
-                        hoechstens: auftrag.bildkante, dpi: auftrag.zieldpi))
+                let kante = Ausgabeguete.ausgabekante(
+                    foto: foto, rahmen: (bildflaeche ?? bogenrechteck).size,
+                    ausschnitt: grund.ausschnitt,
+                    hoechstens: auftrag.bildkante, dpi: auftrag.zieldpi)
+                spur("Hintergrundbild \(foto.datei) (\(zahl(foto.breite)) \u{00D7} \(zahl(foto.hoehe)) px) "
+                    + "auf Kante \(kante) laden")
+                grundbild = Bildarchiv.shared.fuerAusgabe(foto.datei, reise: reise.id, kante: kante)
+                spur("Hintergrundbild \(foto.datei) zeichnen ("
+                    + (grundbild.map { "\(zahl(Double($0.size.width))) \u{00D7} \(zahl(Double($0.size.height)))" } ?? "nicht lesbar") + ")")
             }
             // Gezeichnet wird die Hälfte davon, die auf DIESE Seite fällt.
             // Gerechnet hat das dieselbe Funktion, die auch die Ansicht
@@ -1654,7 +1686,9 @@ enum Buchausgabe {
             }
         }
 
-        for block in buchseite.seite.sortiert { autoreleasepool {
+        let sortiert = buchseite.seite.sortiert
+        for (nummer, block) in sortiert.enumerated() { autoreleasepool {
+            spur("Block \(nummer + 1) von \(sortiert.count): " + String(String(describing: block.inhalt).prefix(60)))
             let rechteck = block.rahmen.rect
             zusammenhang.saveGState()
             if block.drehung != 0 {
@@ -1727,14 +1761,22 @@ enum Buchausgabe {
                 // gezeichnet wird, und nicht aus einer festen Zahl für alle
                 // (ab 1.0.70). Ein Briefmarkenfoto bekam bis dahin dieselben
                 // 3600 Bildpunkte wie ein randabfallendes.
+                let kante = reise.foto(id).map {
+                    Ausgabeguete.ausgabekante(foto: $0, rahmen: rechteck.size,
+                                              ausschnitt: block.ausschnitt,
+                                              hoechstens: auftrag.bildkante,
+                                              dpi: auftrag.zieldpi)
+                } ?? 0
+                if let foto = reise.foto(id) {
+                    spur("Block \(nummer + 1) von \(sortiert.count): Foto \(foto.datei) ("
+                        + "\(zahl(foto.breite)) \u{00D7} \(zahl(foto.hoehe)) px) auf Kante \(kante) laden")
+                }
                 if let foto = reise.foto(id),
-                   let bild = Bildarchiv.shared.fuerAusgabe(
-                       foto.datei, reise: reise.id,
-                       kante: Ausgabeguete.ausgabekante(foto: foto, rahmen: rechteck.size,
-                                                        ausschnitt: block.ausschnitt,
-                                                        hoechstens: auftrag.bildkante,
-                                                        dpi: auftrag.zieldpi))
+                   let bild = Bildarchiv.shared.fuerAusgabe(foto.datei, reise: reise.id, kante: kante)
                 {
+                    spur("Block \(nummer + 1) von \(sortiert.count): Foto \(foto.datei) zeichnen ("
+                        + "\(zahl(Double(bild.size.width))) \u{00D7} \(zahl(Double(bild.size.height))), "
+                        + (bildschatten ? "Schatten am Umriss" : "ohne Umrissschatten") + ")")
                     if bildschatten {
                         let werte = wirkung.schatten.werte
                         zusammenhang.saveGState()
