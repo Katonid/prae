@@ -51,7 +51,30 @@ enum Textmass {
         )
         // Ein Punkt Zuschlag: `SuggestFrameSize` rundet nach unten, und eine
         // abgeschnittene letzte Zeile sieht aus wie ein Fehler im Buch.
-        return ceil(groesse.height) + 1
+        var hoch = ceil(groesse.height) + 1
+        // NACHGEPRÜFT MIT DEM, WAS ZEICHNET (ab 1.0.69). Gemeldet 12/2026
+        // mit Bildschirmfoto aus dem Vorwort: „unten links wird text
+        // verschluckt" — die Spalte endete mitten im Satz, die nächste fing
+        // drei Wörter später an. `SuggestFrameSize` und ein echter
+        // `CTFrame` sind ZWEI Messungen; bei fester Zeilenhöhe (Zeilenabstand
+        // als Faktor, min = max) und einer Schrift mit hohen Ober- oder
+        // Unterlängen (Handschrift) nennt die erste eine Höhe, in die der
+        // zweite die letzte Zeile nicht mehr setzt. Geteilt wurde der Text
+        // richtig (`passtBis`, also `CTFrame`), der KASTEN aber mit dieser
+        // Höhe gebaut — und die letzte Zeile fiel unten heraus. Jetzt wächst
+        // die Höhe, bis der Rahmen, der hinterher zeichnet, alles setzt.
+        // Dieselbe Lehre wie `Textpassung.noetigeHoehe` (1.0.96 im Reisebuch).
+        let gesamt = gebraucht.length
+        if gesamt > 0 {
+            let schritt = max(bild.zeilenhoehe * 0.25, 1)
+            for _ in 0..<12 {
+                let pfad = CGPath(rect: CGRect(x: 0, y: 0, width: breite, height: hoch), transform: nil)
+                let rahmen = CTFramesetterCreateFrame(setzer, CFRange(location: 0, length: 0), pfad, nil)
+                if CTFrameGetVisibleStringRange(rahmen).length >= gesamt { break }
+                hoch += schritt
+            }
+        }
+        return hoch
     }
 
     // Wie BREIT ein Text von sich aus wird — höchstens `hoechstens`.

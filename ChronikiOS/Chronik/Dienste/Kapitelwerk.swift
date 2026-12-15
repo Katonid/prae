@@ -655,6 +655,27 @@ extension Reisewerk {
         }
     }
 
+    // VERSCHLUCKTER TEXT IM VORWORT (ab 1.0.69). Bis 1.0.68 konnte ein
+    // Kasten des Fließtextes um seine letzte Zeile zu niedrig sein (siehe
+    // `Textmass.hoehe`). Beim Öffnen wird nachgesehen: Fällt aus einem
+    // Kasten des Vorworts etwas heraus, fließt das Vorwort einmal neu —
+    // Fotos und eigene Kästen bleiben, wo sie sind. Danach findet die
+    // Prüfung nichts mehr, und der Lauf ist ein Durchsehen ohne Folgen.
+    func vorwortUeberlaufBeheben() {
+        guard let stelle = reise.vorwortIndex else { return }
+        let tag = reise.tage[stelle]
+        let satz = reise.gestaltung.satzspiegel(reise.format)
+        let spalte = (Double(satz.width) - reise.gestaltung.fugePt * 3) / 2
+        let betroffen = tag.seiten.contains { seite in
+            seite.bloecke.contains { block in
+                imVorwortfluss(block, text: tag.text, spalte: spalte)
+                    && Textpassung.pruefe(block, tag: tag, reise: reise) != nil
+            }
+        }
+        guard betroffen else { return }
+        vorwortNachfuehren(stelle)
+    }
+
     /// Eine Änderung in einem Textkasten des Vorworts in den Vorworttext
     /// übernehmen. Der alte Wortlaut des Kastens steht genau so im Text
     /// (er ist ein Stück davon); er wird ersetzt. Falsch, wenn er dort nicht
