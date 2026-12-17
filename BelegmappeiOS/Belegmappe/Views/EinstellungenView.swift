@@ -23,7 +23,8 @@ struct EinstellungenView: View {
                                 Avatar(person: p, groesse: 36)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(p.name).foregroundStyle(.primary)
-                                    Text(([p.aufteilung, p.kasse.isEmpty ? nil : p.kasse] as [String?])
+                                    Text(([p.aufteilung, p.kasse.isEmpty ? nil : p.kasse,
+                                           p.ausfertigungen.map { $0 == 1 ? "1 Ausfertigung" : "\($0) Ausfertigungen" }] as [String?])
                                         .compactMap { $0 }.joined(separator: " · "))
                                         .font(.caption).foregroundStyle(.secondary)
                                 }

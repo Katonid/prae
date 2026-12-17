@@ -40,6 +40,7 @@
   Rechnungsdatum und Stand je Teil, vier Kennzahlen über die volle Breite.
   1.0.13 (14): Bescheid scannen, Steuer-Jahresübersicht, Teilen in die App.
   1.0.14 (15): Belege durchwischen (Blätterer) in der Reihenfolge der Übersicht.
+  1.0.15 (16): Ausfertigungen je Person (eigene Vorgabe, sonst Standard).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - Zweck (Ansage des Nutzers, 12/2026): Arztrechnungen als Privatpatient mit
@@ -97,7 +98,7 @@
   Grundtypen, Leser, Rechnung, Abgleich, Zeilenbau, Bogenplan, Einreichung, Steuerjahr und Bescheidleser mit `Tests/LeserTest.swift` als
   Hauptprogramm (nachgebaute Belege: Internist, PVS, Zahnarzt, Labor mit
   OCR-Fehler in der IBAN, Privatrezept, Kassenbon, Mahnung; dazu
-  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung, Seitenarten, Bankverbindung in der Fußzeile, Bogenplan, Druckaufträge, Einreichsumme, Pflegeversicherung, Phasen, Bescheide und Steuerjahr; 273 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
+  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung, Seitenarten, Bankverbindung in der Fußzeile, Bogenplan, Druckaufträge, Einreichsumme, Pflegeversicherung, Phasen, Bescheide, Steuerjahr und Ausfertigungen je Person; 281 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
   Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die
   Tests laufen; wer eine echte Rechnung findet, an der eine Regel
   scheitert, baut sie (anonymisiert) als Fall nach.**
@@ -175,7 +176,8 @@
   1 beim Scan, 0 beim PDF; `nil` bei älteren = 1). Beim DRUCKEN wird
   eingestellt, wie viele Ausfertigungen je Beleg gebraucht werden
   (`Einstellungen.ausfertigungen`, je Gerät gemerkt, Vorgabe 2, Stepper oben
-  im Sammeldruck `DruckView`). Gedruckt wird die Differenz:
+  im Sammeldruck `DruckView`; seit 1.0.15 nur noch der STANDARD für
+  Personen ohne eigene Vorgabe, siehe unten). Gedruckt wird die Differenz:
   `fehlend(bei:)` = benötigt − (`papier` + `gedruckt`), nie unter 0.
   `Rechnung.gedruckt` zählt die Ausdrucke der App (`Belegwerk.drucken`
   zählt hoch; „Zurücksetzen", falls der Drucker nichts lieferte). Beispiel
@@ -422,6 +424,20 @@
   (`BelegSeite`, `scanBereitstellen`). Auch direkt aus der Übersicht:
   Kontextmenü der Karte → „Beleg ansehen und durchwischen". NICHT gesehen:
   ob das seitliche Wischen mit dem Zoomen im PDF hakt.
+- **Ausfertigungen je Person** (1.0.15, Ansage des Nutzers: „eine
+  Vorgabe je Person"). `Person.ausfertigungen: Int?` (1…9, `nil` =
+  Standard des Geräts `Einstellungen.ausfertigungen`), gelesen mit
+  `wahlweise` — ältere `personen.json` bleiben lesbar und gleichen sich
+  über iCloud mit ab (anders als der Standard, der je Gerät gilt).
+  **Alle Stellen fragen `Belegwerk.benoetigt(r)` / `fehlend(r)` bzw. beim
+  Erfassen `benoetigt(fuer: personID)` — nie mehr
+  `einstellungen.ausfertigungen` direkt**, sonst rechnet eine Stelle an
+  der Vorgabe der Person vorbei. Einstellbar im Personeneditor („Standard
+  (n)" | 1…9), gezeigt in der Personenliste der Einstellungen. Der
+  Sammeldruck heißt die Zahl oben „Standard je Beleg", sobald eine Person
+  eine eigene hat, nennt die Vorgaben im Fuß und zeigt je Zeile „benötigt
+  n". Beim Erfassen ersetzt bei eigener Vorgabe ein Hinweis den Stepper.
+  `ausstehend(bei:)` entfällt; `ausstehendeAusdrucke` rechnet je Beleg.
 - **Mahnungen** (`Rechnung.mahnungen`, `Mahnung`): Stufe 0 =
   Zahlungserinnerung … 3 = letzte Mahnung. Die Frist der jüngsten Mahnung
   ersetzt das Zahlungsziel (`zahlenBis`) — für Dringlichkeit, Sortierung,

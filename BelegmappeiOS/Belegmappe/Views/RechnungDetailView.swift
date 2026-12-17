@@ -108,7 +108,7 @@ struct RechnungDetailView: View {
                         Label("Seiten und Formate", systemImage: "ruler")
                     }
                     .disabled(scan == nil)
-                    let fehlt = r.fehlend(bei: werk.einstellungen.ausfertigungen)
+                    let fehlt = werk.fehlend(r)
                     if fehlt > 0 {
                         Button {
                             Task { await kopienDrucken(r, fehlt) }
@@ -345,7 +345,7 @@ struct RechnungDetailView: View {
     /// Was auf Papier da ist, was gedruckt wurde, was bei der gemerkten
     /// Zahl der Ausfertigungen noch fehlt — und gleich zu drucken.
     private func ausdrucke(_ r: Rechnung, _ p: Person?) -> some View {
-        let benoetigt = werk.einstellungen.ausfertigungen
+        let benoetigt = werk.benoetigt(r)
         let offen = r.fehlend(bei: benoetigt)
         return VStack(alignment: .leading, spacing: 12) {
             PapierWahl(anzahl: r.papierExemplare) { werk.papierSetzen($0, fuer: r.id) }
@@ -471,8 +471,9 @@ struct RechnungDetailView: View {
     }
 
     private func einreichText(_ r: Rechnung, _ p: Person?) -> String {
-        let n = r.fehlend(bei: werk.einstellungen.ausfertigungen)
-        guard r.brauchtAusdruck(p, benoetigt: werk.einstellungen.ausfertigungen), n > 0 else {
+        let benoetigt = werk.benoetigt(r)
+        let n = r.fehlend(bei: benoetigt)
+        guard r.brauchtAusdruck(p, benoetigt: benoetigt), n > 0 else {
             return "PDF an die Beihilfe- oder Kassen-App, als Foto oder auf Papier"
         }
         return (n == 1 ? "1 Ausdruck fehlt" : "\(n) Ausdrucke fehlen") + " · oder als PDF an eine App"

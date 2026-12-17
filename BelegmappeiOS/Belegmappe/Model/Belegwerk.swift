@@ -339,13 +339,23 @@ final class Belegwerk {
         .sorted { ($0.rechnungsdatum ?? Kalendertag($0.erfasstAm)) < ($1.rechnungsdatum ?? Kalendertag($1.erfasstAm)) }
     }
 
-    /// Rechnungen, denen bei `benoetigt` Ausfertigungen noch Papier fehlt.
-    func ausstehend(bei benoetigt: Int) -> [Rechnung] {
-        zumEinreichen.filter { $0.fehlend(bei: benoetigt) > 0 }
+    /// Wie viele Ausfertigungen dieser Beleg braucht: die Vorgabe seiner
+    /// Person, sonst der Standard des Geräts (1.0.15).
+    func benoetigt(_ r: Rechnung) -> Int { benoetigt(fuer: r.personID) }
+
+    /// Dasselbe für eine Person (beim Erfassen, bevor es die Rechnung gibt).
+    func benoetigt(fuer personID: UUID?) -> Int {
+        let standard = einstellungen.ausfertigungen
+        return person(personID)?.benoetigt(standard: standard) ?? standard
     }
 
-    /// Mit der gemerkten Zahl der Ausfertigungen — für das Zeichen am Drucker.
-    var ausstehendeAusdrucke: [Rechnung] { ausstehend(bei: einstellungen.ausfertigungen) }
+    /// Wie viele Ausdrucke diesem Beleg noch fehlen.
+    func fehlend(_ r: Rechnung) -> Int { r.fehlend(bei: benoetigt(r)) }
+
+    /// Rechnungen, denen noch Papier fehlt — jede nach der Vorgabe ihrer Person.
+    var ausstehendeAusdrucke: [Rechnung] {
+        zumEinreichen.filter { fehlend($0) > 0 }
+    }
 
     /// Druckt die Belege, jeden so oft wie angegeben, auf A4 — ein großer
     /// Beleg je Blatt, kleine (Rezept, Kassenbon) in Originalgröße

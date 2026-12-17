@@ -784,6 +784,26 @@ erwarte("davon geschätzt", sum2026.geschaetzt, 2, "Steuer")
 erwarte("nur Pflege", Steuerjahr.summe(p2026, versicherung: .pflege).betragCent, 20000, "Steuer")
 erwarte("je Person", Steuerjahr.jePerson(p2026).count, 1, "Steuer")
 
+// MARK: Ausfertigungen je Person (1.0.15)
+
+do {
+    let ohne = Person(name: "Karin Beispiel")
+    erwarte("ohne Vorgabe → Standard", ohne.benoetigt(standard: 2), 2, "Ausfertigungen je Person")
+    let mit = Person(name: "Lena Beispiel", ausfertigungen: 1)
+    erwarte("eigene Vorgabe", mit.benoetigt(standard: 3), 1, "Ausfertigungen je Person")
+    erwarte("Text Standard", ohne.ausfertigungenText(standard: 2), "Standard (2)", "Ausfertigungen je Person")
+    erwarte("Text eigene", mit.ausfertigungenText(standard: 2), "1 Ausfertigung", "Ausfertigungen je Person")
+    erwarte("begrenzt", Person(name: "X", ausfertigungen: 15).ausfertigungen, 9, "Ausfertigungen je Person")
+    let daten = try! JSONEncoder().encode(mit)
+    let zurueck = try! JSONDecoder().decode(Person.self, from: daten)
+    erwarte("bleibt beim Sichern", zurueck.ausfertigungen, 1, "Ausfertigungen je Person")
+    let alt = #"{"id":"\#(UUID().uuidString)","name":"Alt","beihilfeProzent":70,"kopien":2}"#
+    let altP = try! JSONDecoder().decode(Person.self, from: Data(alt.utf8))
+    erwarte("alte Daten → Standard", altP.ausfertigungen, nil, "Ausfertigungen je Person")
+    let kaputt = #"{"id":"\#(UUID().uuidString)","name":"K","ausfertigungen":0}"#
+    erwarte("0 wird 1", (try! JSONDecoder().decode(Person.self, from: Data(kaputt.utf8))).ausfertigungen, 1, "Ausfertigungen je Person")
+}
+
 // MARK: Grundtypen
 
 erwarte("Geld 1", Geld.cent(aus: "1.234,56 €"), 123456, "Geld")
