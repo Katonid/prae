@@ -41,6 +41,23 @@ final class AppHelfer: NSObject, UIApplicationDelegate, UNUserNotificationCenter
     }
 }
 
+extension WurzelView {
+    func annehmen(_ url: URL) {
+        guard url.isFileURL else { return }
+        let zugriff = url.startAccessingSecurityScopedResource()
+        defer { if zugriff { url.stopAccessingSecurityScopedResource() } }
+        guard let daten = try? Data(contentsOf: url), !daten.isEmpty else { return }
+        // Was iOS in unseren „Inbox"-Ordner kopiert hat, gehört weg.
+        if url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: url) }
+        if var e = werk.eingang {
+            e.dateien.append(daten)
+            werk.eingang = e
+        } else {
+            werk.eingang = Belegwerk.Eingang(dateien: [daten], name: url.deletingPathExtension().lastPathComponent)
+        }
+    }
+}
+
 /// Entscheidet, was zu sehen ist: Auftakt/Sperre, Einrichtung,
 /// Personenwahl oder die Übersicht.
 struct WurzelView: View {
@@ -103,6 +120,10 @@ struct WurzelView: View {
                 werk.aktivePersonID = id
             }
         }
+        // Teilen → Arztrechnungen (1.0.13): Die Datei wird gleich gelesen
+        // (das Zugriffsrecht gilt nur jetzt) und wartet in `werk.eingang`,
+        // bis die Übersicht zu sehen ist.
+        .onOpenURL { url in annehmen(url) }
         .onChange(of: phase) { _, neu in
             switch neu {
             case .background:

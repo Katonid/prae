@@ -13,5 +13,7 @@ cp "$hier/LeserTest.swift" "$arbeit/main.swift"
   "$hier/../Belegmappe/Dienste/Zeilenbau.swift" \
   "$hier/../Belegmappe/Dienste/Bogenplan.swift" \
   "$hier/../Belegmappe/Model/Einreichung.swift" \
+  "$hier/../Belegmappe/Model/Steuerjahr.swift" \
+  "$hier/../Belegmappe/Dienste/Bescheidleser.swift" \
   "$arbeit/main.swift"
 "$arbeit/lesertest"

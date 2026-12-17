@@ -646,6 +646,144 @@ erwarte("ohne Wahl alle", Einreichung.offen(gemischt, ziel: .beihilfe, person: f
 erwarte("frühere Pflege-Einreichung", Einreichung.frueher(gemischt, ziel: .beihilfe, versicherung: .pflege).first?.summe.summeCent, 4000, "Pflege")
 erwarte("frühere Kranken-Einreichung", Einreichung.frueher(gemischt, ziel: .beihilfe, versicherung: .kranken).first?.summe.summeCent, 5000, "Pflege")
 
+// MARK: Phase und Stand in der Übersicht (1.0.12)
+
+var ph = Rechnung(personID: mitBeihilfe.id)
+erwarte("unbezahlt: zahlen", ph.phase(mitBeihilfe), .zahlen, "Phase")
+ph.beihilfeEingereichtAm = Date()
+erwarte("eingereicht, aber unbezahlt: zahlen", ph.phase(mitBeihilfe), .zahlen, "Phase")
+ph.bezahltAm = Date()
+erwarte("bezahlt, Kasse fehlt: einreichen", ph.phase(mitBeihilfe), .einreichen, "Phase")
+erwarte("Kasse offen", ph.kasseStand(mitBeihilfe), .offen, "Phase")
+erwarte("Beihilfe eingereicht", ph.beihilfeStand(mitBeihilfe), .eingereicht, "Phase")
+ph.kasseEingereichtAm = Date()
+erwarte("alles eingereicht: Erstattung", ph.phase(mitBeihilfe), .erstattung, "Phase")
+ph.kasseErstattetAm = Date()
+ph.beihilfeErstattetAm = Date()
+erwarte("alles erstattet: erledigt", ph.phase(mitBeihilfe), .erledigt, "Phase")
+erwarte("Kasse erstattet", ph.kasseStand(mitBeihilfe), .erstattet, "Phase")
+var direktR = Rechnung(personID: mitBeihilfe.id)
+direktR.aufteilung = .nurBeihilfe
+erwarte("Kasse direkt", direktR.kasseStand(mitBeihilfe), .direkt, "Phase")
+var nurKasseR = Rechnung(personID: mitBeihilfe.id)
+nurKasseR.aufteilung = .nurKasse
+erwarte("Beihilfe entfällt", nurKasseR.beihilfeStand(mitBeihilfe), .entfaellt, "Phase")
+erwarte("Reihenfolge der Phasen", Rechnung.Phase.allCases.sorted(), [.zahlen, .einreichen, .erstattung, .erledigt], "Phase")
+
+// MARK: Bescheid lesen (1.0.13)
+
+let karin = Person(name: "Karin Beispiel", beihilfeProzent: 70)
+var bA = Rechnung(personID: karin.id)
+bA.aussteller = "Dr. med. Andreas Huber"
+bA.rechnungsdatum = tag(3, 11, 2026)
+bA.betragCent = 7793
+bA.rechnungsnummer = "R-2026-4711"
+var bB = Rechnung(personID: karin.id)
+bB.aussteller = "Katholisches Krankenhaus West"
+bB.rechnungsdatum = tag(12, 10, 2026)
+bB.betragCent = 342688
+var bC = Rechnung(personID: karin.id)
+bC.aussteller = "Zahnarztpraxis Sonnenberg"
+bC.rechnungsdatum = tag(20, 11, 2026)
+bC.betragCent = 12000
+var bD = Rechnung(personID: karin.id)
+bD.aussteller = "Labor Dr. Wisplinghoff"
+bD.rechnungsdatum = tag(1, 11, 2026)
+bD.betragCent = 7793
+let kandidatenB = [bA, bB, bC, bD].map { Bescheidleser.Kandidat($0) }
+
+let beihilfebescheid = """
+Landesamt für Besoldung und Versorgung NRW
+Beihilfebescheid vom 10.12.2026
+Festsetzung der Beihilfe zu Ihrem Antrag vom 25.11.2026
+Lfd.	Belegdatum	Rechnungsbetrag	beihilfefähig	Bemessungssatz	Beihilfe
+1	03.11.2026	77,93	77,93	70 %	54,55
+2	12.10.2026	3.426,88	3.100,00	70 %	2.170,00
+3	15.11.2026	45,00	45,00	70 %	31,50
+Festgesetzte Beihilfe	2.256,05
+Der Betrag wird auf Ihr Konto überwiesen.
+"""
+let zeilenB = beihilfebescheid.components(separatedBy: "\n")
+erwarte("Ziel Beihilfe", Bescheidleser.ziel(beihilfebescheid), .beihilfe, "Bescheid")
+erwarte("Bescheiddatum", Bescheidleser.datum(zeilenB), tag(10, 12, 2026), "Bescheid")
+erwarte("Gesamt laut Bescheid", Bescheidleser.gesamt(zeilenB), 225605, "Bescheid")
+let trefferB = Bescheidleser.zuordnen(zeilenB, kandidaten: kandidatenB)
+erwarte("zwei Treffer", trefferB.count, 2, "Bescheid")
+erwarte("Huber erkannt", trefferB.first { $0.rechnungID == bA.id }?.erstattetCent, 5455, "Bescheid")
+erwarte("Huber sicher", trefferB.first { $0.rechnungID == bA.id }?.sicher, true, "Bescheid")
+erwarte("Krankenhaus: Beihilfe, nicht beihilfefähig", trefferB.first { $0.rechnungID == bB.id }?.erstattetCent, 217000, "Bescheid")
+erwarte("gleicher Betrag, anderes Datum: kein Treffer", trefferB.contains { $0.rechnungID == bD.id }, false, "Bescheid")
+erwarte("nicht im Bescheid: kein Treffer", trefferB.contains { $0.rechnungID == bC.id }, false, "Bescheid")
+
+let leistungsabrechnung = """
+Debeka Krankenversicherungsverein a. G.
+Leistungsabrechnung	Datum: 14.12.2026
+Versicherungsnummer 1234567 · Versicherte Person: Karin Beispiel
+Rechnung R-2026-4711 Huber	77,93 EUR	erstattungsfähig 77,93	Erstattung 23,38
+Zahnarztpraxis Sonnenberg	120,00	36,00
+Auszahlungsbetrag	59,38
+"""
+let zeilenL = leistungsabrechnung.components(separatedBy: "\n")
+erwarte("Ziel Versicherung", Bescheidleser.ziel(leistungsabrechnung), .kasse, "Bescheid")
+erwarte("Datum der Abrechnung", Bescheidleser.datum(zeilenL), tag(14, 12, 2026), "Bescheid")
+erwarte("Auszahlung", Bescheidleser.gesamt(zeilenL), 5938, "Bescheid")
+let trefferL = Bescheidleser.zuordnen(zeilenL, kandidaten: kandidatenB)
+erwarte("über Nummer sicher", trefferL.first { $0.rechnungID == bA.id }?.sicher, true, "Bescheid")
+erwarte("Erstattung Huber", trefferL.first { $0.rechnungID == bA.id }?.erstattetCent, 2338, "Bescheid")
+erwarte("über Namen, bitte prüfen", trefferL.first { $0.rechnungID == bC.id }?.sicher, false, "Bescheid")
+erwarte("Erstattung Zahnarzt", trefferL.first { $0.rechnungID == bC.id }?.erstattetCent, 3600, "Bescheid")
+erwarte("Labor nicht verwechselt", trefferL.contains { $0.rechnungID == bD.id }, false, "Bescheid")
+erwarte("Prozent ist kein Betrag", Bescheidleser.betraege("77,93 70,00 % 54,55"), [7793, 5455], "Bescheid")
+erwarte("Pflegebescheid", Bescheidleser.pflege("Leistungen der Pflegepflichtversicherung"), true, "Bescheid")
+erwarte("ohne Hinweis kein Ziel", Bescheidleser.ziel("Sehr geehrte Frau Beispiel"), nil, "Bescheid")
+
+// MARK: Steuer-Jahresübersicht (1.0.13)
+
+func bezahltAm(_ t: Int, _ m: Int, _ j: Int) -> Date {
+    Calendar.current.date(from: DateComponents(year: j, month: m, day: t, hour: 12))!
+}
+var s1 = Rechnung(personID: karin.id)
+s1.betragCent = 10000
+s1.bezahltAm = bezahltAm(5, 3, 2026)
+s1.kasseErstattetAm = Date()
+s1.kasseErstattetCent = 3000
+s1.beihilfeErstattetAm = Date()
+s1.beihilfeErstattetCent = 6500
+var s2 = Rechnung(personID: karin.id)
+s2.betragCent = 20000
+s2.bezahltAm = bezahltAm(1, 6, 2026)
+s2.versicherung = .pflege
+var s3 = Rechnung(personID: karin.id)
+s3.betragCent = 5000
+s3.bezahltAm = bezahltAm(30, 12, 2025)
+var s4 = Rechnung(personID: karin.id)
+s4.betragCent = 9999
+var s5 = Rechnung(personID: karin.id)
+s5.betragCent = 40000
+s5.bezahltAm = bezahltAm(2, 2, 2026)
+s5.aufteilung = .nurBeihilfe
+let findeK: (UUID?) -> Person? = { $0 == karin.id ? karin : nil }
+let alleS = [s1, s2, s3, s4, s5]
+erwarte("Steuerjahre", Steuerjahr.jahre(alleS), [2026, 2025], "Steuer")
+let p2026 = Steuerjahr.posten(alleS, jahr: 2026, person: findeK)
+erwarte("drei bezahlte Posten 2026", p2026.count, 3, "Steuer")
+erwarte("nach Datum", p2026.first?.rechnungID, s5.id, "Steuer")
+let st1 = p2026.first { $0.rechnungID == s1.id }
+erwarte("echte Erstattung", st1?.eigenanteilCent, 500, "Steuer")
+erwarte("nicht geschätzt", st1?.geschaetzt, false, "Steuer")
+let st2 = p2026.first { $0.rechnungID == s2.id }
+erwarte("geschätzt nach Satz", st2?.eigenanteilCent, 0, "Steuer")
+erwarte("als geschätzt markiert", st2?.geschaetzt, true, "Steuer")
+let st5 = p2026.first { $0.rechnungID == s5.id }
+erwarte("Kasse direkt: nur Beihilfe", st5?.kasseCent, 0, "Steuer")
+erwarte("Kasse direkt: Beihilfe voll", st5?.beihilfeCent, 40000, "Steuer")
+let sum2026 = Steuerjahr.summe(p2026)
+erwarte("Summe Aufwendungen", sum2026.betragCent, 70000, "Steuer")
+erwarte("Summe Eigenanteil", sum2026.eigenanteilCent, 500, "Steuer")
+erwarte("davon geschätzt", sum2026.geschaetzt, 2, "Steuer")
+erwarte("nur Pflege", Steuerjahr.summe(p2026, versicherung: .pflege).betragCent, 20000, "Steuer")
+erwarte("je Person", Steuerjahr.jePerson(p2026).count, 1, "Steuer")
+
 // MARK: Grundtypen
 
 erwarte("Geld 1", Geld.cent(aus: "1.234,56 €"), 123456, "Geld")

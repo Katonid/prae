@@ -341,6 +341,15 @@ final class Ablage: @unchecked Sendable {
         return ziel
     }
 
+    /// Legt eine Datei in einen Unterordner des sichtbaren Ordners
+    /// („Bescheide", „Steuer"). Gleichnamiges wird ersetzt.
+    func ablegen(_ daten: Data, ordner: String, name: String) throws -> URL {
+        let ziel = belegOrdner.appendingPathComponent(ordner, isDirectory: true)
+            .appendingPathComponent(Ablage.sauber(name))
+        try schreiben(daten, nach: ziel)
+        return ziel
+    }
+
     /// „Thomas/2026/2026-12-03 – Dr. med. Andreas Huber – Innere Medizin – 77,93 €.pdf"
     static func belegpfad(_ r: Rechnung, person: Person?) -> String {
         let tag = r.rechnungsdatum ?? Kalendertag(r.erfasstAm)

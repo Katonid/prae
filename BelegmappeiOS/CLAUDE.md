@@ -35,6 +35,11 @@
   1.0.9 (10): Beidseitig drucken (`Bogenplan`), „Einreichen" mit Anzahl
   und Summe für den Antrag, Druckaufträge zurücknehmen.
   1.0.10 (11): Kranken- oder Pflegeversicherung je Beleg.
+  1.0.11 (12): Dokumentansicht (Rechnung und Mahnung) bildschirmfüllend.
+  1.0.12 (13): Übersicht neu — Gruppen nach nächstem Schritt, Karten mit
+  Rechnungsdatum und Stand je Teil, vier Kennzahlen über die volle Breite.
+  1.0.13 (14): Bescheid scannen, Steuer-Jahresübersicht, Teilen in die App.
+  1.0.14 (15): Belege durchwischen (Blätterer) in der Reihenfolge der Übersicht.
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - Zweck (Ansage des Nutzers, 12/2026): Arztrechnungen als Privatpatient mit
@@ -89,10 +94,10 @@
   Leistung (Fachgebiet + erkannte Leistungsarten), Behandlungszeitraum,
   Patient (ordnet die Person automatisch zu).
 - **Tests ohne iPhone:** `sh BelegmappeiOS/Tests/pruefen.sh` übersetzt
-  Grundtypen, Leser, Rechnung, Abgleich, Zeilenbau, Bogenplan und Einreichung mit `Tests/LeserTest.swift` als
+  Grundtypen, Leser, Rechnung, Abgleich, Zeilenbau, Bogenplan, Einreichung, Steuerjahr und Bescheidleser mit `Tests/LeserTest.swift` als
   Hauptprogramm (nachgebaute Belege: Internist, PVS, Zahnarzt, Labor mit
   OCR-Fehler in der IBAN, Privatrezept, Kassenbon, Mahnung; dazu
-  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung, Seitenarten, Bankverbindung in der Fußzeile, Bogenplan, Druckaufträge, Einreichsumme und Pflegeversicherung; 228 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
+  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung, Seitenarten, Bankverbindung in der Fußzeile, Bogenplan, Druckaufträge, Einreichsumme, Pflegeversicherung, Phasen, Bescheide und Steuerjahr; 273 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
   Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die
   Tests laufen; wer eine echte Rechnung findet, an der eine Regel
   scheitert, baut sie (anonymisiert) als Fall nach.**
@@ -337,6 +342,86 @@
   einen zweiten Umschalter: Anzahl, Summe, Liste und frühere Einreichungen
   je Versicherung (`Einreichung.offen/frueher(…, versicherung:)`), weil
   beide getrennt eingereicht werden. Tabelle: Spalte „Versicherung".
+- **Dokumentansicht bildschirmfüllend** (1.0.11, Ansage des Nutzers:
+  „es öffnet sich nur ein kleines Fenster"). `DokumentView` (Rechnung und
+  Mahnung) kommt als `fullScreenCover` statt `sheet` — auf dem iPad ist ein
+  Blatt ein Formular in der Mitte. Fertig, Teilen und Drucken bleiben in
+  der Leiste; Wegwischen gibt es im Vollbild nicht, also nie ohne
+  „Fertig"-Knopf zeigen.
+- **Übersicht neu gefasst** (1.0.12, Ansage des Nutzers mit Bildschirmfoto
+  vom iPad: „nicht so übersichtlich, Rechnungsdatum und so weiter müssten
+  da sein"). `Rechnung.phase(p)` (`zahlen` → `einreichen` → `erstattung`
+  → `erledigt`; Zahlen geht vor, auch wenn schon eingereicht ist) und
+  `kasseStand`/`beihilfeStand` (`Teilstand`: offen, eingereicht,
+  erstattet, direkt, entfällt) — reine Foundation, mit Tests. Offen +
+  Sortierung „Dringlichkeit" + keine Suche: Gruppen mit Kopf (Titel,
+  Anzahl, Summe); sonst eine Liste wie bisher. `RechnungKarte`: Titel +
+  Betrag, Infozeile (Person, „Rechnung vom", Nummer, bezahlt am bzw.
+  zahlbar bis, Seiten), Standzeile (Fälligkeit oder „bezahlt", Mahnung,
+  „Kasse/Pflegekasse …" und „Beihilfe …" als Marken). Der Ring „2/5" ist
+  von der Karte verschwunden (in der Rechnung bleibt er) — er sagte nicht,
+  WAS fehlt. Info- und Standzeile brechen mit `Fluss` (eigenes `Layout`)
+  um. Kennzahlen: vier (neu „Einzureichen" = `Kennzahlen.anzahlEinzureichen`),
+  per `ViewThatFits` auf dem iPad gleich hoch über die volle Breite, auf
+  dem iPhone zum Wischen; Werte einzeilig mit `minimumScaleFactor` (vorher
+  brach „21.228,60 €" auf dem iPad um).
+- **Bescheid scannen** (1.0.13, vom Nutzer gewählt aus Vorschlägen).
+  Plus-Menü → „Bescheid scannen / aus Dateien / aus Fotos" (`fuerBescheid`
+  leitet Scanner, Fotos und Dateien über `weiter(_:)` an `BescheidView`
+  statt an die Erfassung). `Dienste/Bescheidleser.swift` (reine
+  Foundation, mit nachgebauten Bescheiden von Beihilfe und Versicherung):
+  `ziel` (Beihilfe/Versicherung nach Stichworten), `pflege`, `datum`
+  („Bescheid vom", „Datum:", sonst spätestes Datum oben), `gesamt`
+  (Auszahlungsbetrag, festgesetzte Beihilfe …), `zuordnen`: je Zeile muss
+  der RECHNUNGSBETRAG stehen, dazu Rechnungsdatum oder -nummer („sicher",
+  grün) oder ein Namenswort des Ausstellers („bitte prüfen", orange). Der
+  Betrag allein reicht NIE (zwei Rechnungen über 77,93 € sind häufig). Je
+  Rechnung eine Zeile, je Zeile eine Rechnung, beste Wertung zuerst.
+  Erstattet = LETZTER Betrag hinter dem Rechnungsbetrag, nicht größer als
+  dieser; Prozente („70 %") werden vorher entfernt. Kandidaten: alle
+  Personen (ein Bescheid deckt die Familie ab), Teil vorhanden, dort noch
+  nicht erstattet. Ansicht: Ziel, Datum, Summe der Auswahl gegen „laut
+  Bescheid" (grün/orange), Beträge änderbar, weitere offene Rechnungen von
+  Hand dazu, Bescheid ansehen, ablegen unter `Bescheide/` (`Ablage.ablegen`).
+  `Belegwerk.bescheidUebernehmen`: erstattet am = Bescheiddatum, Betrag,
+  eingereicht mitsetzen (`Einreichziel.erstattetBetrag`). NICHT gemessen:
+  an echten Bescheiden — Aufbau je Beihilfestelle verschieden.
+- **Steuer-Jahresübersicht** (1.0.13). Tabellen-Knopf der Übersicht ist ein
+  Menü (Excel-Tabelle | Jahresübersicht für die Steuer). `Model/Steuerjahr.swift`
+  (reine Foundation, mit Tests): Jahr = Jahr der ZAHLUNG (`bezahltAm`),
+  nur Rechnungen mit Betrag; Kasse/Beihilfe = eingetragene Erstattung,
+  sonst mit dem Satz GESCHÄTZT und markiert (`kasseErwartet` …);
+  Kasse direkt → Kassenteil 0, Beihilfe voll. Summen gesamt, je Person,
+  davon Pflege. `SteuerView` (Vorgabe: Vorjahr, aktive Person) und
+  `Dienste/Steuerbericht.swift` (PDF A4 quer, je Person Tabelle, * für
+  geschätzt, Hinweis „keine Steuerberatung, zumutbare Belastung zieht das
+  Finanzamt ab"). Teilen (dort auch Drucken) und Ablage unter `Steuer/`.
+  Bewusst KEIN Knopf über `Druckwerk` — das druckt 1 : 1 auf A4 hoch.
+- **Teilen in die App** (1.0.13). `CFBundleDocumentTypes` in
+  `Config/Info.plist` (PDF und `public.image`, `LSHandlerRank` Alternate)
+  — dadurch erscheint „Arztrechnungen" im Teilen-Blatt von Mail, Dateien,
+  Safari. Keine Teilen-Erweiterung (eigenes Ziel, App Group, Entitlements)
+  — absichtlich. `WurzelView.onOpenURL` → `annehmen`: liest sofort
+  (Sicherheitszugriff gilt nur jetzt), löscht Kopien unter `Inbox/`, legt
+  `Belegwerk.eingang` an. Die Übersicht fragt, sobald sie zu sehen ist
+  (also nach Face ID und Personenwahl): „Rechnung oder Beleg erfassen" |
+  „Bescheid einlesen". NICHT gesehen: wie das Teilen-Blatt die App zeigt.
+- **Belege durchwischen** (1.0.14, Ansage des Nutzers: „Beleg suchen,
+  dessen Datum ich ungefähr weiß — aufrufen und schnell weiterwischen").
+  `BlaettererView` ersetzt in der Rechnung die Einzelansicht des Scans
+  (Mahnungen zeigen weiter `DokumentView`): `TabView` im Seitenstil,
+  seitwärts = nächster Beleg, die Seiten EINES Belegs scrollen senkrecht im
+  `PDFView`. Reihenfolge = `Belegwerk.blaetterfolge`, die die Übersicht per
+  `onChange(of: folgeIDs, initial: true)` aktuell hält (Offen/Archiv,
+  Sortierung, Suche, Gruppen — genau wie sichtbar). Steht der Beleg nicht
+  darin (etwa aus einer Erinnerung geöffnet), nur er allein. Leiste unten:
+  Pfeile, Titel, Person · Datum · Betrag · „3 von 40", Schieber zum
+  Springen (ab drei Belegen). Oben: Fertig, Teilen (mit gutem Dateinamen),
+  Drucken (`Druckwerk.einzeln`), „Zur Rechnung" (über `werk.oeffnen` bzw.
+  den Pfad der Übersicht). Scans werden erst beim Zeigen geladen
+  (`BelegSeite`, `scanBereitstellen`). Auch direkt aus der Übersicht:
+  Kontextmenü der Karte → „Beleg ansehen und durchwischen". NICHT gesehen:
+  ob das seitliche Wischen mit dem Zoomen im PDF hakt.
 - **Mahnungen** (`Rechnung.mahnungen`, `Mahnung`): Stufe 0 =
   Zahlungserinnerung … 3 = letzte Mahnung. Die Frist der jüngsten Mahnung
   ersetzt das Zahlungsziel (`zahlenBis`) — für Dringlichkeit, Sortierung,

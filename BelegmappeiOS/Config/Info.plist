@@ -38,6 +38,39 @@
 		</dict>
 	</dict>
 
+	<!-- Teilen in die App (1.0.13): Mit diesen Dokumenttypen erscheint
+	     „Arztrechnungen“ im Teilen-Blatt anderer Apps (Mail, Dateien,
+	     Safari) für PDFs und Bilder. „Alternate“: die App wird angeboten,
+	     reißt aber nicht das Öffnen aller PDFs an sich. Angenommen wird
+	     in WurzelView.onOpenURL. -->
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>PDF-Dokument</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.adobe.pdf</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Bild</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.image</string>
+			</array>
+		</dict>
+	</array>
+
 	<!-- Ohne iCloud: der Ordner unter „Auf meinem iPhone“ in Dateien. -->
 	<key>UIFileSharingEnabled</key>
 	<true/>

@@ -62,6 +62,13 @@ enum Einreichziel: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
+    var erstattetBetrag: WritableKeyPath<Rechnung, Int?> {
+        switch self {
+        case .beihilfe: return \.beihilfeErstattetCent
+        case .kasse: return \.kasseErstattetCent
+        }
+    }
+
     var erstattet: WritableKeyPath<Rechnung, Date?> {
         switch self {
         case .beihilfe: return \.beihilfeErstattetAm
