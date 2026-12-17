@@ -1,4 +1,5 @@
 #!/bin/sh
+# linux-pruefung — läuft in „iOS-Apps bauen" auf Linux (Auftrag „Linux-Prüfungen").
 # Baut die Beispiel-Arbeitsmappe aus Tests/TabelleTest.swift und prüft sie:
 # Zip lesbar, jedes XML wohlgeformt, openpyxl (falls da) liest Blätter,
 # Formeln und Formate. Mit LibreOffice (falls da) zusätzlich als PDF

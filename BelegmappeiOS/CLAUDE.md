@@ -105,7 +105,8 @@
   Person, Rechnungsjahr), zeigt eine Mini-Vorschau, öffnet die fertige
   Datei gleich in QuickLook und legt sie auf Wunsch in
   `Arztrechnungen/Tabellen/` ab. **Prüfen ohne iPhone:**
-  `sh BelegmappeiOS/Tests/tabelle-pruefen.sh` (Zip, XML, openpyxl;
+  `sh BelegmappeiOS/Tests/tabelle-pruefen.sh` (Zip, XML, openpyxl; läuft
+  dank `# linux-pruefung` auch im Bau auf Linux;
   rendert mit LibreOffice ein PDF zum Ansehen). Lehre: Bitschiebereien mit
   `??` in EINEM Ausdruck bringen den Swift-Compiler an seine Zeitgrenze —
   in Zwischenwerte mit Typangabe zerlegen.

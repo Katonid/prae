@@ -73,11 +73,16 @@ Auftrag, für Bauten, die niemand angefordert hatte.
   **Linux**-Auftrag (Sekunden, belegt keinen macOS-Läufer). Die Liste
   der Apps steht dort und NUR dort — eine neue App wird in `APPS`
   eingetragen und in die `options` des Arbeitsablaufs.
-- **Alles gebaut wird trotzdem**, wenn sich der Arbeitsablauf selbst,
-  das Auswahlskript oder `scripts/swift-quelltext-pruefen.py` ändert —
+- **Alles gebaut wird trotzdem**, wenn sich am Übersetzen selbst etwas
+  ändert: am macOS-Auftrag `build` in `ios-apps-build.yml` (Kommentare
+  zählen nicht), an `.github/scripts/xcode-waehlen.sh` oder an
+  `scripts/swift-quelltext-pruefen.py` —
   und immer dann, wenn sich nicht feststellen lässt, was sich geändert
   hat (gekürzte Historie). Ein Bau zu viel ist harmlos, ein Bau zu wenig
-  nicht. Beim ersten Push eines neuen Zweiges gibt es keinen Vorgänger;
+  nicht. Seit 12/2026 lösen Änderungen an Auswahl, Linux-Prüfung oder
+  Läuferwache (auch an `welche-apps.py`) KEINEN Rundumbau mehr aus — sie
+  übersetzen keine App anders, kosteten aber jedes Mal über zwanzig
+  macOS-Aufträge. Beim ersten Push eines neuen Zweiges gibt es keinen Vorgänger;
   dann wird gegen `main` verglichen — sonst wäre der Rundumbau der
   Regelfall, denn Arbeit beginnt hier fast immer auf einem frischen
   Zweig.
@@ -91,8 +96,122 @@ Auftrag, für Bauten, die niemand angefordert hatte.
 - **Beim Warten auf einen Bau den richtigen AUFTRAG beobachten, nicht
   den ganzen Lauf.** In `tafelbild-build.yml` ist „Übersetzen
   (iOS-Simulator)" nach gut einer Minute fertig; „Starten (Simulator)"
-  läuft danach noch fünf bis sieben Minuten und sagt über
-  Compiler-Fehler nichts aus.
+  läuft danach — seit 12/2026 erst NACH dem Übersetzen, nicht mehr
+  parallel — noch fünf bis sieben Minuten und sagt über Compiler-Fehler
+  nichts aus.
+
+## macOS-Läufer — Engpässe sind kein Programmfehler
+
+Ansage des Nutzers, 12/2026. GitHub hat zu wenige macOS-Läufer; ein
+Auftrag, der keinen bekommt, wird nach rund 15 Minuten mit „The job was not
+acquired by Runner of type hosted even after multiple attempts" abgebrochen
+und der Lauf steht ROT da. Gezählt im Dezember 2026: von 185 roten
+Aufträgen waren 56 solche Engpässe — darunter der Merge-Bau auf `main`.
+**Ein roter Bau beweist für sich allein keinen Fehler im Code.**
+
+**Verbindliche Vorgehensweise bei jedem roten Bau:**
+
+1. **Erst einordnen, dann handeln:**
+   `python3 .github/scripts/laeufer.py pruefen <Lauf-Id>` (Lauf-Id aus der
+   Adresse `…/actions/runs/<Id>`). Ergebnis je Auftrag: Programmfehler,
+   Läufer-Engpass, Umgebungsfehler (Schritt „Quelltext holen", „Xcode
+   wählen", „Simulator wählen" …), überholt (neuerer Push), Zeitgrenze,
+   unklar. Woran es erkannt wird: die Anmerkungen des Auftrags
+   (`check-runs/<Auftrag>/annotations`) — NICHT „kein Läufer, keine
+   Schritte", denn so sehen auch von einem neueren Push abgelöste Aufträge
+   aus.
+2. **Engpass/Umgebung: keinen funktionierenden Code ändern.** Nichts
+   „reparieren", nichts umbauen, keinen Commit nur zum Neuanstoßen. Die
+   Läuferwache (unten) wiederholt selbst; von Hand genügt
+   `gh api -X POST repos/Katonid/prae/actions/runs/<Id>/rerun-failed-jobs`.
+3. **Nur bei „Programmfehler"** das Protokoll lesen
+   (`gh api repos/Katonid/prae/actions/jobs/<Auftrag>/logs`, nach `error:`
+   suchen) und den Code anfassen.
+4. **Gescheitert auf einem ERSATZläufer** (Versuch 3 oder 4): vor jeder
+   Codeänderung auf `macos-latest` gegenprüfen — `macos-15` hat höchstens
+   Xcode 26.3, ein Fehler dort kann am älteren SDK liegen.
+5. Dem Nutzer bei einem Engpass sagen, dass es ein Engpass war — nicht
+   „der Bau ist fehlgeschlagen".
+
+**Die Läuferwache** (Auftrag „Läuferwache" am Ende von `ios-apps-build`,
+`tafelbild-build`, `galerie360app-test`, `insta360datum-test`,
+`photolocator-test`; Logik in `.github/scripts/laeufer.py`): Läuft auf
+Linux, nur wenn ein macOS-Auftrag rot ist. Bei Engpass oder
+Umgebungsfehler wartet sie und stößt denselben Ablauf neu an (über
+`workflow_dispatch` mit `versuch` und bei „iOS-Apps bauen" `apps` = nur die
+betroffenen Apps). Höchstens drei Wiederholungen:
+
+| Versuch | Pause davor | Läufer | Xcode |
+|---|---|---|---|
+| 1 | — | `macos-latest` (Apple Silicon, macOS 26) | 26.6 |
+| 2 | 3 min | `macos-latest` | 26.6 |
+| 3 | 6 min | `macos-26-intel` (Intel, eigener Pool) | 26.6 |
+| 4 | 10 min | `macos-15` (Apple Silicon, macOS 15) | 26.3, gewählt von `xcode-waehlen.sh` |
+
+Die Wache startet mit `always() && needs.X.result != 'success' &&
+needs.X.result != 'skipped'` — NICHT mit `!cancelled()` und nicht mit
+„`== 'failure' || == 'cancelled'`": Ein Auftrag ohne Läufer meldet keinen
+dieser Werte, die Wache wurde 12/2026 so zweimal übersprungen. Ob ein
+neuerer Lauf übernimmt, fragt sie nach Läufen DESSELBEN Ablaufs, nicht nach
+dem Zweigkopf (ein Commit, der die Pfade nicht berührt, stößt den Ablauf
+nicht an). Erprobt 12/2026: Engpass → Versuch 2 von selbst angestoßen;
+Versuch 3 auf `macos-26-intel` bekam sofort Läufer, während Apple Silicon
+über eine Stunde wartete — Tests, tvOS-Bau und -Start grün.
+
+Programmfehler und Zeitgrenzen werden nie wiederholt (eine Zeitgrenze
+kostet bis zu 45 macOS-Minuten je Versuch). Ist der Zweig inzwischen
+weiter, wiederholt sie nicht — der neuere Push baut. Sie wirkt auf jedem
+Zweig (Push-Läufe nehmen den Arbeitsablauf des Zweiges).
+Läuferfolge und Pausen stehen NUR in `laeufer.py` (`LAEUFER`, `WARTEN`).
+Stand der Läufer: <https://github.com/actions/runner-images> — ändert
+GitHub dort etwas (neues `macos-latest`, Intel-Ende), dort nachziehen.
+
+**Nur kostenlose Standardläufer.** Das Repo ist PRIVAT: Jede macOS-Minute
+zählt zehnfach gegen das Freikontingent; ein Auftrag, der nie einen Läufer
+bekam, kostet nichts. `-large`/`-xlarge`-Läufer (auch
+`macos-latest-large`), Fremdanbieter-Läufer oder sonst Kostenpflichtiges
+nur nach ausdrücklicher Zustimmung des Nutzers.
+
+**Was kein macOS braucht, läuft auf Linux** — vor den macOS-Aufträgen,
+damit ein Fehler dort gar keinen macOS-Läufer anfordert:
+- Quelltext-Vorprüfung (`scripts/swift-quelltext-pruefen.py`) — früher in
+  jedem macOS-Auftrag, wo ein Tippfehler 48 Aufträge auf einmal rot werden
+  ließ.
+- Tafelbilds Ressourcen-Dopplungsprüfung (`.github/scripts/tafelbild-ressourcen.py`).
+- Prüfskripte unter `<App>/Tests/*.sh` mit der Zeile `# linux-pruefung`
+  (Swift liegt auf `ubuntu-latest` bei), wenn ihre App gebaut wird. Neue
+  Linux-taugliche Prüfungen so anmelden, nicht in einen macOS-Auftrag
+  schreiben.
+- Auswahl, Läuferwahl, Merge-Prüfung, Läuferwache.
+
+**Keine unnötigen parallelen Aufträge:**
+- Kein `pull_request`-Auslöser in „iOS-Apps bauen" — er baute beim
+  Öffnen jedes PRs denselben Commit ein zweites Mal.
+- **Merge auf `main`:** Trägt der Merge-Commit genau den Stand des Zweiges
+  und wurde dieser dort grün gebaut, baut `main` ihn nicht noch einmal
+  (je App bzw. je Ablauf geprüft; im Zweifel wird gebaut). Nachgeprüft an
+  den letzten acht Merges: jeder davon war ein reiner Doppelbau.
+  Voraussetzung: Der Zweig enthält den neuesten `main`. **Ist `main`
+  weitergerückt, nachdem auf dem Zweig schon gebaut wurde, `main` per
+  MERGE hereinholen, nicht per Rebase** — ein Rebase gibt allen Commits
+  neue Kennungen, die grünen Bauten hängen dann an keinem davon, und
+  `main` baut alles noch einmal. (Die Regel „Arbeit beginnt mit Rebase"
+  oben gilt für den BEGINN einer Arbeit, wenn noch nichts gebaut ist.)
+- Tafelbild, Galerie360, Insta360Datum und PhotoLocator übersetzt ihr
+  eigener Ablauf; „iOS-Apps bauen" lässt sie bei gewöhnlichen Änderungen
+  aus (`EIGENER_ABLAUF` in `welche-apps.py`). Beim Rundumbau und von Hand
+  sind sie dabei.
+- `max-parallel: 4` in der Matrix; Tafelbilds „Starten" wartet auf
+  „Übersetzen", Galerie360s Apple-TV-Start auf die Apple-TV-Übersetzung.
+- `concurrency` mit `cancel-in-progress` bleibt: Ein neuer Push löst
+  Bauten des alten ab (auch wartende Wiederholungen).
+
+**Neuer macOS-Arbeitsablauf:** Muster aus `photolocator-test.yml` nehmen —
+Linux-„Vorprüfung" (Quelltext, `laeufer.py waehlen`), macOS-Aufträge mit
+`runs-on: ${{ needs.vorpruefung.outputs.laeufer }}` und Schritt „Xcode
+wählen", Eingabe `versuch` unter `workflow_dispatch`, „Läuferwache" am
+Ende. Ausnahme: Abläufe nur auf Knopfdruck (`tafelbild-ansicht`,
+`kalenderstudio-ansicht`) brauchen keine Wache — wer drückt, sieht es.
 
 ## Wo die Projektregeln stehen
 

@@ -15,6 +15,17 @@
 #
 # Jede App läuft in einem eigenen Auftrag (fail-fast: false), damit ein
 # Fehler in einer App die anderen nicht verdeckt.
+#
+# **macOS-Läufer sind knapp** (Ansage des Nutzers 12/2026, Einzelheiten in
+# der CLAUDE.md im Wurzelverzeichnis):
+# - Alles, was kein macOS braucht, läuft VORHER auf Linux („Linux-
+#   Prüfungen"). Scheitert es, wird gar kein macOS-Läufer angefordert.
+# - Die „Läuferwache" am Ende ordnet jeden roten Auftrag ein. Nur bei einem
+#   Engpass oder Umgebungsfehler stößt sie den Bau NEU an — mit Pause und
+#   bei Bedarf auf einem anderen Läufer (`.github/scripts/laeufer.py`),
+#   höchstens dreimal. Programmfehler werden nie wiederholt.
+# - Kein `pull_request`-Auslöser mehr: Er baute beim Öffnen jedes PRs
+#   denselben Commit ein zweites Mal. Der Push-Bau hängt ohnehin am PR.
 name: iOS-Apps bauen
 
 on:
@@ -26,14 +37,8 @@ on:
       - '**/*.entitlements'
       - '.github/workflows/ios-apps-build.yml'
       - '.github/scripts/welche-apps.py'
-  pull_request:
-    paths:
-      - '**/*.xcodeproj/**'
-      - '**/*.swift'
-      - '**/*.plist'
-      - '**/*.entitlements'
-      - '.github/workflows/ios-apps-build.yml'
-      - '.github/scripts/welche-apps.py'
+      - '.github/scripts/xcode-waehlen.sh'
+      - '**/Tests/*.sh'
   workflow_dispatch:
     inputs:
       app:
@@ -68,6 +73,14 @@ on:
           - Tagesspur
           - Tankbuch
           - Urlaubstagebuch
+      apps:
+        description: 'Mehrere Apps, mit Komma getrennt (setzt die Läuferwache bei Wiederholungen)'
+        type: string
+        default: ''
+      versuch:
+        description: 'Versuch 1–4 (setzt die Läuferwache; bestimmt den macOS-Läufer)'
+        type: string
+        default: '1'
 
 concurrency:
   group: ios-apps-${{ github.ref }}
@@ -79,11 +92,15 @@ jobs:
     # Läuft auf Linux: Diese Auswahl kostet Sekunden und soll keinen
     # macOS-Läufer belegen, von denen es nur wenige gibt.
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read   # Merge-Prüfung: Wurde der Stand auf dem Zweig schon gebaut?
     outputs:
       matrix: ${{ steps.waehlen.outputs.matrix }}
       anzahl: ${{ steps.waehlen.outputs.anzahl }}
       grund: ${{ steps.waehlen.outputs.grund }}
+      laeufer: ${{ steps.laeufer.outputs.laeufer }}
     steps:
       - name: Quelltext holen
         uses: actions/checkout@v4
@@ -97,27 +114,82 @@ jobs:
         env:
           EREIGNIS: ${{ github.event_name }}
           WUNSCH: ${{ inputs.app }}
+          LISTE: ${{ inputs.apps }}
+          VERSUCH: ${{ inputs.versuch }}
           VORHER: ${{ github.event.before }}
-          BASIS: ${{ github.event.pull_request.base.sha }}
           SHA: ${{ github.sha }}
+          ZWEIG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}
         run: python3 .github/scripts/welche-apps.py >> "$GITHUB_OUTPUT"
+
+      - name: Läufer wählen
+        id: laeufer
+        env:
+          VERSUCH: ${{ inputs.versuch }}
+          ABLAUF: ios-apps-build.yml
+        run: python3 .github/scripts/laeufer.py waehlen | grep '^laeufer=' >> "$GITHUB_OUTPUT"
 
       - name: Ergebnis anzeigen
         run: |
           echo "### ${{ steps.waehlen.outputs.grund }}" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
-          echo "Aufträge auf macOS: ${{ steps.waehlen.outputs.anzahl }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "Aufträge auf macOS: ${{ steps.waehlen.outputs.anzahl }} · Läufer: ${{ steps.laeufer.outputs.laeufer }}" >> "$GITHUB_STEP_SUMMARY"
+
+  # Alles, was KEIN macOS braucht. Läuft parallel zur Auswahl und kostet
+  # Sekunden; scheitert es, startet kein einziger macOS-Auftrag. Vorher
+  # lief die Vorprüfung in JEDEM macOS-Auftrag — ein Tippfehler ließ sie
+  # so gleich in allen Apps scheitern (gezählt: 48 Aufträge).
+  linux:
+    name: Linux-Prüfungen
+    needs: vorbereiten
+    if: needs.vorbereiten.outputs.anzahl != '0'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Quelltext holen
+        uses: actions/checkout@v4
+
+      - name: Quelltext vorprüfen
+        run: python3 scripts/swift-quelltext-pruefen.py .
+
+      # Prüfskripte, die ohne iPhone und ohne Xcode laufen (z. B. die
+      # Leserregeln und der Tabellenexport der Belegmappe). Ein Skript
+      # meldet sich mit der Zeile „# linux-pruefung" an und läuft, wenn
+      # seine App in der Auswahl ist. Swift liegt auf ubuntu-latest bei.
+      - name: Prüfskripte der gewählten Apps
+        env:
+          MATRIX: ${{ needs.vorbereiten.outputs.matrix }}
+        run: |
+          set -e
+          ordner=$(python3 -c "import json,os;print(' '.join(e['ordner'] for e in json.loads(os.environ['MATRIX'])['include']))")
+          gelaufen=0
+          for o in $ordner; do
+            for skript in "$o"/Tests/*.sh; do
+              [ -f "$skript" ] || continue
+              grep -q "^# linux-pruefung" "$skript" || continue
+              echo "::group::$skript"
+              SWIFTC=swiftc sh "$skript"
+              echo "::endgroup::"
+              gelaufen=$((gelaufen + 1))
+            done
+          done
+          echo "$gelaufen Prüfskript(e) gelaufen."
 
   build:
     name: ${{ matrix.app }}
-    needs: vorbereiten
+    needs: [vorbereiten, linux]
     # Ohne diesen Riegel scheitert der Auftrag an einer leeren Matrix,
     # statt einfach ausgelassen zu werden.
     if: needs.vorbereiten.outputs.anzahl != '0'
-    runs-on: macos-latest
+    # Versuch 1–2: macos-latest; 3: macos-26-intel; 4: macos-15 (laeufer.py).
+    runs-on: ${{ needs.vorbereiten.outputs.laeufer }}
     timeout-minutes: 45
     strategy:
       fail-fast: false
+      # Höchstens vier gleichzeitig: Beim Rundumbau stünden sonst über
+      # zwanzig Aufträge zugleich an und ließen keinem anderen Ablauf
+      # (Tafelbild, Tests) einen Läufer.
+      max-parallel: 4
       matrix: ${{ fromJSON(needs.vorbereiten.outputs.matrix) }}
 
     steps:
@@ -127,11 +199,8 @@ jobs:
           # Vollständige Historie: Manche Projekte zählen daraus die Build-Nummer.
           fetch-depth: 0
 
-      - name: Quelltext vorprüfen
-        run: python3 scripts/swift-quelltext-pruefen.py .
-
-      - name: Werkzeuge zeigen
-        run: xcodebuild -version
+      - name: Xcode wählen
+        run: bash .github/scripts/xcode-waehlen.sh
 
       - name: ${{ matrix.app }} übersetzen
         run: |
@@ -191,3 +260,39 @@ jobs:
           path: |
             /tmp/build.log
             /tmp/mac-build.log
+
+  # Ordnet rote Aufträge ein; nur bei Läufer-Engpass oder Umgebungsfehler
+  # (nicht bei Programmfehlern!) stößt sie nach einer Pause einen neuen
+  # Versuch an — nur für die betroffenen Apps, bei Bedarf auf einem
+  # anderen Läufer. Läuft auf Linux; die Pause kostet keine macOS-Minuten.
+  # Bedingung bewusst „weder grün noch übersprungen": Ein Auftrag, der nie
+  # einen Läufer bekam, meldet hier weder 'failure' noch 'cancelled' — mit
+  # `!cancelled()` und auch mit „== 'failure' || == 'cancelled'" wurde die
+  # Wache übersprungen (12/2026 zweimal so geschehen). Was es war,
+  # entscheidet das Skript; abgelöste Läufe erkennt es selbst.
+  laeuferwache:
+    name: Läuferwache
+    needs: [vorbereiten, build]
+    if: ${{ always() && needs.build.result != 'success' && needs.build.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: write   # neuen Versuch anstoßen
+      contents: read
+      checks: read     # Anmerkungen der Aufträge lesen
+    steps:
+      - name: Quelltext holen
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+
+      - name: Einordnen und gegebenenfalls neu anstoßen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ABLAUF: ios-apps-build.yml
+          VERSUCH: ${{ inputs.versuch }}
+          ZWEIG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          EIGENE_AUFTRAEGE: Läuferwache,Welche Apps?,Linux-Prüfungen
+          APP_AUFTRAEGE: ${{ join(fromJSON(needs.vorbereiten.outputs.matrix).include.*.app, ',') }}
+        run: python3 .github/scripts/laeufer.py wache
