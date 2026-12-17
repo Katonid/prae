@@ -531,6 +531,7 @@ struct ErfassungView: View {
         setze(v.behandlung, \.behandlung, "behandlung")
         setze(v.rechnungsnummer, \.rechnungsnummer, "rechnungsnummer")
         setze(v.iban, \.iban, "iban")
+        if v.ibanErrechnet, v.iban != nil { e.insert("iban.errechnet") }
         setze(v.bic, \.bic, "bic")
         setze(v.empfaenger, \.empfaenger, "empfaenger")
         setze(v.verwendungszweck, \.verwendungszweck, "verwendungszweck")
@@ -551,6 +552,7 @@ struct ErfassungView: View {
             if !Rechnungsleser.ibanGueltig(r.iban) {
                 r.iban = bekannt.ibanGruppiert
                 e.remove("iban")
+                e.remove("iban.errechnet")
                 g.insert("iban")
                 if !bekannt.bic.isEmpty { r.bic = bekannt.bic; e.remove("bic"); g.insert("bic") }
                 r.empfaenger = bekannt.name
@@ -853,6 +855,11 @@ struct RechnungsFormular: View {
                         .font(.caption.weight(.bold))
                         .foregroundStyle(Stil.violett)
                         .accessibilityLabel("aus einer früheren Rechnung")
+                }
+                if erkannt.contains(schluessel + ".errechnet") {
+                    Text("aus Konto-Nr. und BLZ errechnet – bitte vergleichen")
+                        .font(.caption2.weight(.semibold))
+                        .foregroundStyle(Stil.koralle)
                 }
             }
             TextField(titel, text: wert, axis: .vertical)

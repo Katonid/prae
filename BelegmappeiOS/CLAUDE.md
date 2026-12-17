@@ -30,6 +30,8 @@
   1.0.7 (8): Ausfertigungen — „auf Papier vorhanden" je Beleg, „benötigt"
   beim Drucken, gedruckt wird die Differenz (ersetzt Ausdrucke je
   Person/Rechnung).
+  1.0.8 (9): Bankverbindung aus der Fußzeile (Spalten, Kontoinhaber ohne
+  Doppelpunkt, Konto-Nr. + BLZ, umbrochene IBAN, zweiter Lesedurchgang).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - Zweck (Ansage des Nutzers, 12/2026): Arztrechnungen als Privatpatient mit
@@ -84,10 +86,10 @@
   Leistung (Fachgebiet + erkannte Leistungsarten), Behandlungszeitraum,
   Patient (ordnet die Person automatisch zu).
 - **Tests ohne iPhone:** `sh BelegmappeiOS/Tests/pruefen.sh` übersetzt
-  Grundtypen, Leser, Rechnung und Abgleich mit `Tests/LeserTest.swift` als
+  Grundtypen, Leser, Rechnung, Abgleich und Zeilenbau mit `Tests/LeserTest.swift` als
   Hauptprogramm (nachgebaute Belege: Internist, PVS, Zahnarzt, Labor mit
   OCR-Fehler in der IBAN, Privatrezept, Kassenbon, Mahnung; dazu
-  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung und Seitenarten; 155 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
+  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung, Seitenarten und Bankverbindung in der Fußzeile; 181 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
   Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die
   Tests laufen; wer eine echte Rechnung findet, an der eine Regel
   scheitert, baut sie (anonymisiert) als Fall nach.**
@@ -241,6 +243,37 @@
   blaetter:)` je Seite. Der Seiteneditor trägt die Angaben beim Umstellen
   mit und ordnet neue Seiten ein; `FormatView` heißt jetzt „Seiten und
   Formate".
+- **Bankverbindung aus der Fußzeile** (1.0.8, Ansage des Nutzers: „steht
+  Kontonummer und Empfänger explizit in der Fußzeile, warum wird das nicht
+  übernommen?"). Ursachen bis 1.0.7 und was jetzt gilt:
+  - Die Spalten einer Fußzeile kamen als EINE Zeile mit Leerzeichen an;
+    „Kontoinhaber: Dr. Huber" lief in „IBAN …" der Nachbarspalte hinein,
+    und der ganze Name wurde verworfen. Jetzt setzt `Zeilenbau` (eigene
+    Datei, reine Foundation, mit Tests) zwischen weit auseinanderliegende
+    Stücke einen TABULATOR (Lücke > 2,5 × Schrifthöhe, umgerechnet mit dem
+    Seitenverhältnis). Für Regeln ist `\t` Leerraum wie ein Leerzeichen;
+    wer an Leerzeichen trennt, trennt jetzt an beidem (Rechnungsnummer im
+    Kopfblock). Zusätzlich endet ein Name vor „IBAN", „Bank", „Tel." …
+  - Kontoinhaber nur mit Doppelpunkt — jetzt starke Marken
+    (Kontoinhaber, Kto.-Inh., Zahlungsempfänger, Begünstigter) auch ohne.
+    **Fehler bis 1.0.7:** „Leistungsempfänger:"/„Rechnungsempfänger:"
+    (der PATIENT) passte auf „empfänger:" — jetzt per Rückschau
+    ausgeschlossen.
+  - IBAN-Suche als Vorausschau (`(?=(…))`): Jede Stelle ist ein Kandidat.
+    Vorher schluckte „…CHEN IBAN DE89 …" als falscher Treffer die echte
+    IBAN. Dazu: Punkte/Bindestriche zwischen Blöcken, über zwei Zeilen
+    umbrochen, eine verlesene Prüfziffer (DEB9).
+  - Nur „Konto-Nr. + BLZ": IBAN wird errechnet (`ibanAusKonto`) und am
+    Feld als „errechnet – bitte vergleichen" markiert
+    (`Lesevorschlag.ibanErrechnet`, Schlüssel `iban.errechnet`).
+  - BIC auch ohne Beschriftung (`bicOhneMarke`: Großbuchstabenwort mit
+    BIC-Aufbau und dem Land der IBAN, nur in Bankzeilen) und als „B1C".
+  - `Texterkennung`: bis zu fünf Lesarten je Stück (`besteLesart` nimmt
+    die erste mit gültiger IBAN), `minimumTextHeight` 0,004 für kleine
+    Fußzeilen, und ein ZWEITER Durchgang ohne Sprachkorrektur, wenn
+    „IBAN/Konto" dasteht, aber keine gültige IBAN gelesen wurde
+    (`bankdatenNachlesen`); davon zählen nur Zeilen mit gültiger IBAN.
+  NICHT gemessen: an echten Rechnungen auf dem Gerät.
 - **Mahnungen** (`Rechnung.mahnungen`, `Mahnung`): Stufe 0 =
   Zahlungserinnerung … 3 = letzte Mahnung. Die Frist der jüngsten Mahnung
   ersetzt das Zahlungsziel (`zahlenBis`) — für Dringlichkeit, Sortierung,

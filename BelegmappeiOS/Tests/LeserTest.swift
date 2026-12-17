@@ -450,6 +450,53 @@ let kaputtGelesen = try? JSONDecoder().decode(Rechnung.self, from: Data(kaputt.u
 erwarte("unbekannte Seitenart stört nicht", kaputtGelesen?.blaetter.first?.art, .sonstiges, "Seiten")
 erwarte("Format daneben bleibt", kaputtGelesen?.blaetter.first?.format, .a5, "Seiten")
 
+// MARK: Bankverbindung in der Fußzeile (1.0.8)
+
+// Drei Spalten einer Fußzeile, wie Vision sie liefert: Stücke mit Lage.
+let fuss: [Zeilenbau.Stueck] = [
+    .init(text: "Dr. med. Andreas Huber", rahmen: CGRect(x: 0.06, y: 0.060, width: 0.22, height: 0.008)),
+    .init(text: "Kontoinhaber: Dr. med. Andreas Huber", rahmen: CGRect(x: 0.36, y: 0.060, width: 0.30, height: 0.008)),
+    .init(text: "Tel. 089 123456", rahmen: CGRect(x: 0.74, y: 0.060, width: 0.16, height: 0.008)),
+    .init(text: "Leopoldstr. 12", rahmen: CGRect(x: 0.06, y: 0.048, width: 0.14, height: 0.008)),
+    .init(text: "IBAN DE89 3704 0044 0532 0130 00", rahmen: CGRect(x: 0.36, y: 0.048, width: 0.30, height: 0.008)),
+    .init(text: "Fax 089 123457", rahmen: CGRect(x: 0.74, y: 0.048, width: 0.16, height: 0.008)),
+    .init(text: "80802 München", rahmen: CGRect(x: 0.06, y: 0.036, width: 0.14, height: 0.008)),
+    .init(text: "BIC COBADEFFXXX", rahmen: CGRect(x: 0.36, y: 0.036, width: 0.16, height: 0.008)),
+]
+let fusszeilen = Zeilenbau.zeilen(aus: fuss)
+erwarte("drei Zeilen", fusszeilen.count, 3, "Fußzeile")
+erwarte("Spalten mit Tab", fusszeilen.first?.contains("\t"), true, "Fußzeile")
+erwarte("Wörter einer Spalte mit Leerzeichen", Zeilenbau.zeilen(aus: [
+    .init(text: "Rechnungsbetrag", rahmen: CGRect(x: 0.10, y: 0.5, width: 0.2, height: 0.01)),
+    .init(text: "77,93 €", rahmen: CGRect(x: 0.305, y: 0.5, width: 0.08, height: 0.01)),
+]).first, "Rechnungsbetrag 77,93 €", "Fußzeile")
+v = Rechnungsleser.lesen("Praxis Dr. med. Andreas Huber\nRechnungsbetrag 77,93 €\n" + fusszeilen.joined(separator: "\n"), heute: heute)
+erwarte("Kontoinhaber aus der Spalte", v.empfaenger, "Dr. med. Andreas Huber", "Fußzeile")
+erwarte("IBAN aus der Spalte", v.iban, "DE89 3704 0044 0532 0130 00", "Fußzeile")
+erwarte("BIC aus der Spalte", v.bic, "COBADEFFXXX", "Fußzeile")
+// Bis 1.0.7: Spalten nur mit Leerzeichen — der Name lief in „IBAN" hinein und fiel weg.
+erwarte("Name endet vor IBAN", Rechnungsleser.kontoinhaber(["Kontoinhaber: Praxis Dr. Weber IBAN DE89 3704 0044 0532 0130 00"]), "Praxis Dr. Weber", "Fußzeile")
+erwarte("ohne Doppelpunkt", Rechnungsleser.kontoinhaber(["Kontoinhaber Gemeinschaftspraxis Weber & Partner"]), "Gemeinschaftspraxis Weber & Partner", "Fußzeile")
+erwarte("Zahlungsempfänger", Rechnungsleser.kontoinhaber(["Zahlungsempfänger: PVS Südwest GmbH, Postfach 1234"]), "PVS Südwest GmbH", "Fußzeile")
+erwarte("Kto.-Inh.", Rechnungsleser.kontoinhaber(["Kto.-Inh.: Dr. Anna Schmidt Bank: Sparkasse Köln"]), "Dr. Anna Schmidt", "Fußzeile")
+erwarte("Leistungsempfänger ist nicht der Empfänger", Rechnungsleser.kontoinhaber(["Leistungsempfänger: Thomas Beispiel"]), nil, "Fußzeile")
+erwarte("Rechnungsempfänger auch nicht", Rechnungsleser.kontoinhaber(["Rechnungsempfänger: Thomas Beispiel"]), nil, "Fußzeile")
+erwarte("IBAN über zwei Zeilen", Rechnungsleser.iban(["IBAN: DE89 3704 0044", "0532 0130 00"]), "DE89 3704 0044 0532 0130 00", "Fußzeile")
+erwarte("IBAN mit Punkten", Rechnungsleser.iban(["IBAN DE89.3704.0044.0532.0130.00"]), "DE89 3704 0044 0532 0130 00", "Fußzeile")
+erwarte("Prüfziffer verlesen", Rechnungsleser.iban(["IBAN DEB9 3704 0044 0532 0130 00"]), "DE89 3704 0044 0532 0130 00", "Fußzeile")
+erwarte("IBAN hinter Bankname", Rechnungsleser.iban(["Sparkasse München IBAN DE89 3704 0044 0532 0130 00"]), "DE89 3704 0044 0532 0130 00", "Fußzeile")
+erwarte("BIC ohne Beschriftung", Rechnungsleser.bicOhneMarke(["Stadtsparkasse IBAN DE89 3704 0044 0532 0130 00 COBADEFFXXX"], iban: "DE89 3704"), "COBADEFFXXX", "Fußzeile")
+erwarte("kein BIC aus Fließtext", Rechnungsleser.bicOhneMarke(["BEHANDLUNG DEUTSCHLAND"], iban: nil), nil, "Fußzeile")
+v = Rechnungsleser.lesen("Dr. Weber\nRechnungsbetrag 50,00 €\nKonto-Nr. 532013000 · BLZ 370 400 44 · Stadtsparkasse", heute: heute)
+erwarte("IBAN aus Konto und BLZ", v.iban, "DE89 3704 0044 0532 0130 00", "Fußzeile")
+erwarte("als errechnet markiert", v.ibanErrechnet, true, "Fußzeile")
+erwarte("echte IBAN nicht errechnet", Rechnungsleser.lesen(internist, heute: heute).ibanErrechnet, false, "Fußzeile")
+erwarte("beste Lesart", Rechnungsleser.besteLesart(["IBAN DE89 3704 0044 0532 0130 08", "IBAN DE89 3704 0044 0532 0130 00"]), "IBAN DE89 3704 0044 0532 0130 00", "Fußzeile")
+erwarte("Lesart ohne IBAN bleibt", Rechnungsleser.besteLesart(["Rechnungsbetrag 77,93", "Rechnungsbetrag 77.93"]), "Rechnungsbetrag 77,93", "Fußzeile")
+erwarte("nachlesen bei kaputter IBAN", Rechnungsleser.bankdatenNachlesen(["IBAN DE89 3704 0044 0532 0130 08"]), true, "Fußzeile")
+erwarte("nicht nachlesen bei guter", Rechnungsleser.bankdatenNachlesen(["IBAN DE89 3704 0044 0532 0130 00"]), false, "Fußzeile")
+erwarte("nicht nachlesen ohne Bank", Rechnungsleser.bankdatenNachlesen(["Rechnungsbetrag 77,93 €"]), false, "Fußzeile")
+
 // MARK: Grundtypen
 
 erwarte("Geld 1", Geld.cent(aus: "1.234,56 €"), 123456, "Geld")

@@ -6,51 +6,45 @@ import Vision
 /// Texterkennung auf dem Gerät (Vision). Nichts geht ins Netz.
 enum Texterkennung {
 
-    /// Text einer Seite, ZEILENWEISE in Lesereihenfolge.
+    /// Text einer Seite, ZEILENWEISE in Lesereihenfolge (`Zeilenbau`).
     ///
-    /// Vision liefert Textstücke mit Lage, aber keine Zeilen: Eine Zeile der
-    /// Leistungstabelle („12.11.2026 · 1 · Beratung · 2,3 · 10,72") kommt
-    /// oft als fünf getrennte Stücke an. Der Rechnungsleser braucht sie aber
-    /// beisammen — „Rechnungsbetrag" und „77,93 €" stehen nur in derselben
-    /// Zeile, wenn man sie wieder zusammensetzt. Zusammengesetzt wird nach
-    /// der senkrechten Mitte: Stücke, deren Mitten weniger als eine halbe
-    /// Zeilenhöhe auseinanderliegen, gehören zu einer Zeile.
+    /// Bankdaten bekommen eine zweite Chance (1.0.8, Ansage des Nutzers:
+    /// „die Bankverbindung steht doch in der Fußzeile"):
+    /// - Je Textstück fragt die App bis zu fünf Lesarten ab; scheitert die
+    ///   erste an der IBAN-Prüfsumme, gilt die erste, die sie besteht.
+    /// - Steht „IBAN" oder „Konto" auf der Seite, aber keine gültige IBAN
+    ///   wurde gefunden, wird die Seite ein zweites Mal OHNE Sprachkorrektur
+    ///   gelesen — die „verbessert" Ziffernblöcke gern zu Wörtern. Von
+    ///   diesem Durchgang zählen nur Zeilen mit gültiger IBAN.
     static func text(aus bild: CGImage) async -> String {
-        await Task.detached(priority: .userInitiated) { () -> String in
-            let anfrage = VNRecognizeTextRequest()
-            anfrage.recognitionLevel = .accurate
-            anfrage.recognitionLanguages = ["de-DE", "en-US"]
-            anfrage.usesLanguageCorrection = true
-            let ausfuehrer = VNImageRequestHandler(cgImage: bild, options: [:])
-            do {
-                try ausfuehrer.perform([anfrage])
-            } catch {
-                return ""
+        let verhaeltnis = Double(bild.height) / Double(max(bild.width, 1))
+        return await Task.detached(priority: .userInitiated) { () -> String in
+            var zeilen = Zeilenbau.zeilen(aus: erkennen(bild, sprachkorrektur: true), verhaeltnis: verhaeltnis)
+            if Rechnungsleser.bankdatenNachlesen(zeilen) {
+                let zweite = Zeilenbau.zeilen(aus: erkennen(bild, sprachkorrektur: false), verhaeltnis: verhaeltnis)
+                zeilen += zweite.filter { Rechnungsleser.iban([$0]) != nil || Rechnungsleser.ibanAusKonto([$0]) != nil }
             }
-            let stuecke: [(text: String, rahmen: CGRect)] = (anfrage.results ?? []).compactMap { b in
-                guard let t = b.topCandidates(1).first?.string else { return nil }
-                return (t, b.boundingBox)
-            }
-            return zeilen(aus: stuecke).joined(separator: "\n")
+            return zeilen.joined(separator: "\n")
         }.value
     }
 
-    static func zeilen(aus stuecke: [(text: String, rahmen: CGRect)]) -> [String] {
-        // Vision rechnet von unten nach oben — oben ist also das größere y.
-        let sortiert = stuecke.sorted { $0.rahmen.midY > $1.rahmen.midY }
-        var gruppen: [[(text: String, rahmen: CGRect)]] = []
-        for s in sortiert {
-            if let letzte = gruppen.last, let erste = letzte.first {
-                let hoehe = max(erste.rahmen.height, s.rahmen.height)
-                if abs(erste.rahmen.midY - s.rahmen.midY) < hoehe * 0.5 {
-                    gruppen[gruppen.count - 1].append(s)
-                    continue
-                }
-            }
-            gruppen.append([s])
+    private static func erkennen(_ bild: CGImage, sprachkorrektur: Bool) -> [Zeilenbau.Stueck] {
+        let anfrage = VNRecognizeTextRequest()
+        anfrage.recognitionLevel = .accurate
+        anfrage.recognitionLanguages = ["de-DE", "en-US"]
+        anfrage.usesLanguageCorrection = sprachkorrektur
+        // Fußzeilen stehen oft in 6-Punkt-Schrift — nicht übergehen.
+        anfrage.minimumTextHeight = 0.004
+        let ausfuehrer = VNImageRequestHandler(cgImage: bild, options: [:])
+        do {
+            try ausfuehrer.perform([anfrage])
+        } catch {
+            return []
         }
-        return gruppen.map { g in
-            g.sorted { $0.rahmen.minX < $1.rahmen.minX }.map(\.text).joined(separator: " ")
+        return (anfrage.results ?? []).compactMap { b in
+            let lesarten = b.topCandidates(5).map(\.string)
+            guard !lesarten.isEmpty else { return nil }
+            return Zeilenbau.Stueck(text: Rechnungsleser.besteLesart(lesarten), rahmen: b.boundingBox)
         }
     }
 
