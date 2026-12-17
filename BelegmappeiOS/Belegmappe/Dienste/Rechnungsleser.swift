@@ -31,6 +31,8 @@ struct Lesevorschlag: Equatable, Sendable {
     /// Die Kasse hat direkt abgerechnet (Krankenhaus), die Rechnung geht
     /// nur noch an die Beihilfe.
     var direktabrechnung = false
+    /// Ein Beleg der Pflegeversicherung (Pflegedienst, Pflegegrad, SGB XI …).
+    var pflege = false
     /// Die IBAN stand nicht da, sondern ist aus Kontonummer und BLZ
     /// errechnet — bitte mit der Rechnung vergleichen.
     var ibanErrechnet = false
@@ -91,6 +93,7 @@ enum Rechnungsleser {
         }
 
         v.direktabrechnung = istDirektabrechnung(zeilen)
+        v.pflege = istPflege(zeilen)
 
         if istApothekenbeleg(zeilen) {
             // Der Arzt steht auf dem Rezept, die Apotheke hat abgerechnet.
@@ -133,6 +136,14 @@ enum Rechnungsleser {
 
     /// Krankenhaus oder Klinik hat mit der privaten Krankenversicherung
     /// direkt abgerechnet; berechnet wird nur der Rest (der Beihilfeanteil).
+    static func istPflege(_ zeilen: [String]) -> Bool {
+        let text = zeilen.joined(separator: "\n")
+        // Häusliche KRANKENpflege und Behandlungspflege zahlt die
+        // Krankenversicherung (SGB V), auch wenn ein Pflegedienst abrechnet.
+        if enthaelt(text, #"häusliche krankenpflege|behandlungspflege|sgb v\b"#) { return false }
+        return enthaelt(text, #"pflegeversicherung|pflegepflichtversicherung|pflegekasse|pflegegrad|pflegestufe|pflegesachleistung|pflegegeld|verhinderungspflege|kurzzeitpflege|tagespflege|nachtpflege|entlastungsbetrag|entlastungsleistung|pflegehilfsmittel|wohnumfeldverbesserung|pflegeberatung|beratungseinsatz|sgb xi|sgb 11|§ ?\d+[a-z]? (abs\. ?\d+ )?sgb xi|pflegeleistung"#)
+    }
+
     static func istDirektabrechnung(_ zeilen: [String]) -> Bool {
         let text = zeilen.joined(separator: "\n")
         return enthaelt(text, #"direktabrechnung|direkt mit ihrer (privaten )?kranken(versicherung|kasse)|klinik-?card|card für privatversicherte|(abzüglich|abzgl\.?) (der )?(zahlung|leistung|erstattung|anteil)\w* (ihrer|der) (privaten )?kranken(versicherung|kasse)|von ihrer (privaten )?kranken(versicherung|kasse) (bereits |direkt )?(bezahlt|beglichen|übernommen)|beihilfeanteil|beihilfefähiger restbetrag"#)

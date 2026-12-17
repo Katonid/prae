@@ -6,41 +6,52 @@ import SwiftUI
 /// Belege zum An- und Abwählen. „Als eingereicht markieren" setzt bei allen
 /// gewählten das Datum von heute — danach stehen sie unter „Frühere
 /// Einreichungen" mit Tag, Anzahl und Summe.
+///
+/// Kranken- und Pflegekosten werden getrennt eingereicht (1.0.10): Der
+/// zweite Umschalter wählt die Versicherung, Zahlen und Liste gelten nur
+/// für sie.
 struct EinreichungView: View {
     @Environment(Belegwerk.self) private var werk
     @Environment(\.dismiss) private var schliessen
 
     @State private var ziel: Einreichziel = .beihilfe
+    @State private var versicherung: Versicherung = .kranken
     @State private var abgewaehlt: Set<UUID> = []
     @State private var fragen = false
 
     var body: some View {
-        let offen = Einreichung.offen(sichtbar, ziel: ziel, person: { werk.person($0) })
+        let offen = Einreichung.offen(sichtbar, ziel: ziel, versicherung: versicherung, person: { werk.person($0) })
         let gewaehlt = offen.filter { !abgewaehlt.contains($0.id) }
         let summe = Einreichung.summe(gewaehlt)
-        let frueher = Einreichung.frueher(sichtbar, ziel: ziel)
+        let frueher = Einreichung.frueher(sichtbar, ziel: ziel, versicherung: versicherung)
         NavigationStack {
             List {
                 Section {
                     Picker("Einreichen bei", selection: $ziel.animation(.spring)) {
-                        ForEach(Einreichziel.allCases) { z in Text(z.titel).tag(z) }
+                        ForEach(Einreichziel.allCases) { z in Text(titel(z)).tag(z) }
                     }
                     .pickerStyle(.segmented)
-                    .listRowBackground(Color.clear)
-                    .listRowInsets(EdgeInsets())
+                    Picker("Versicherung", selection: $versicherung.animation(.spring)) {
+                        ForEach(Versicherung.allCases) { v in
+                            Label(v.titel, systemImage: v.symbol).tag(v)
+                        }
+                    }
+                    .pickerStyle(.segmented)
                 }
+                .listRowBackground(Color.clear)
+                .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                 if offen.isEmpty {
                     ContentUnavailableView {
                         Label("Nichts einzureichen", systemImage: "paperplane")
                     } description: {
-                        Text("Alle Belege sind bei der \(ziel.titel) eingereicht.")
+                        Text("Keine offenen Belege der \(versicherung.titel) für die \(titel(ziel)).")
                     }
                 } else {
                     karte(summe, gewaehlt: gewaehlt)
                     Section {
                         ForEach(offen) { r in zeile(r, an: !abgewaehlt.contains(r.id)) }
                     } header: {
-                        Text("Noch nicht bei der \(ziel.titel) eingereicht")
+                        Text("\(versicherung.kurz) · noch nicht bei der \(titel(ziel)) eingereicht")
                     } footer: {
                         Text("Abgewählte Belege zählen nicht mit und bleiben offen.")
                     }
@@ -48,7 +59,7 @@ struct EinreichungView: View {
                         Button {
                             fragen = true
                         } label: {
-                            Label("Als bei der \(ziel.titel) eingereicht markieren", systemImage: "paperplane.fill")
+                            Label("Als bei der \(titel(ziel)) eingereicht markieren", systemImage: "paperplane.fill")
                                 .fontWeight(.semibold)
                         }
                         .disabled(gewaehlt.isEmpty)
@@ -78,16 +89,22 @@ struct EinreichungView: View {
                 ToolbarItem(placement: .confirmationAction) { Button("Fertig") { schliessen() } }
             }
             .onChange(of: ziel) { abgewaehlt = [] }
+            .onChange(of: versicherung) { abgewaehlt = [] }
             .confirmationDialog("\(summe.anzahl) \(summe.anzahl == 1 ? "Beleg" : "Belege") als eingereicht markieren?",
                                 isPresented: $fragen, titleVisibility: .visible) {
-                Button("Bei der \(ziel.titel) eingereicht") {
+                Button("Bei der \(titel(ziel)) eingereicht") {
                     werk.einreichen(gewaehlt.map(\.id), ziel: ziel)
                     abgewaehlt = []
                 }
             } message: {
-                Text("Datum: heute. Summe der Aufwendungen: \(Geld.text(summe.summeCent)).")
+                Text("\(versicherung.titel). Datum: heute. Summe der Aufwendungen: \(Geld.text(summe.summeCent)).")
             }
         }
+    }
+
+    /// „Beihilfe", „Krankenkasse" oder „Pflegekasse".
+    private func titel(_ z: Einreichziel) -> String {
+        z == .kasse ? versicherung.kasse : z.titel
     }
 
     /// Die Rechnungen der gewählten Person (oder aller).

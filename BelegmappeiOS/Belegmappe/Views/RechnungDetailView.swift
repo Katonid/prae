@@ -71,6 +71,19 @@ struct RechnungDetailView: View {
                     if !r.istApotheke {
                         Button { neueMahnung = true } label: { Label("Mahnung eintragen", systemImage: "envelope.badge") }
                     }
+                    Menu {
+                        Picker("Versicherung", selection: Binding(get: { r.versicherung }, set: { neu in
+                            var n = werk.rechnung(r.id) ?? r
+                            n.versicherung = neu
+                            withAnimation(.spring) { werk.sichern(n) }
+                        })) {
+                            ForEach(Versicherung.allCases) { v in
+                                Label(v.titel, systemImage: v.symbol).tag(v)
+                            }
+                        }
+                    } label: {
+                        Label("Versicherung: " + r.versicherung.kurz, systemImage: r.versicherung.symbol)
+                    }
                     if r.aufteilung != .geteilt || ((p?.hatKasse ?? true) && (p?.hatBeihilfe ?? true)) {
                         Menu {
                             Picker("Abrechnung", selection: Binding(get: { r.aufteilung }, set: { neu in
@@ -79,7 +92,8 @@ struct RechnungDetailView: View {
                                 withAnimation(.spring) { werk.sichern(n) }
                             })) {
                                 ForEach(Aufteilung.allCases) { a in
-                                    Label(a == .geteilt ? "Nach Satz (\(p?.aufteilung ?? "50 : 50"))" : a.titel,
+                                    Label(a == .geteilt ? "Nach Satz (\(p?.aufteilung ?? "50 : 50"))"
+                                          : a == .nurKasse ? "Ganz an die " + r.versicherung.kasse : a.titel,
                                           systemImage: a.symbol).tag(a)
                                 }
                             }
@@ -177,6 +191,9 @@ struct RechnungDetailView: View {
                     .foregroundStyle(r.betragCent == nil ? AnyShapeStyle(HierarchicalShapeStyle.secondary) : AnyShapeStyle(Stil.marke))
                 if let t = r.faelligText() {
                     Plakette(text: t, symbol: d == .bezahlt ? "checkmark.circle.fill" : "clock.fill", farbe: Stil.farbe(d))
+                }
+                if r.istPflege {
+                    Plakette(text: Versicherung.pflege.titel, symbol: Versicherung.pflege.symbol, farbe: Stil.koralle)
                 }
             }
             Spacer(minLength: 0)
@@ -498,7 +515,7 @@ struct RechnungDetailView: View {
                 direktStation(p)
             }
             if r.hatKasse(p) {
-                station(r, \.kasseEingereichtAm, "Bei der Krankenkasse eingereicht", "paperplane", Stil.petrol,
+                station(r, \.kasseEingereichtAm, "Bei der \(r.versicherung.kasse) eingereicht", "paperplane", Stil.petrol,
                         untertitel: p?.kasse.isEmpty == false ? p?.kasse : nil, letzte: false)
             }
             if r.hatBeihilfe(p) {
@@ -506,7 +523,7 @@ struct RechnungDetailView: View {
                         untertitel: p?.beihilfestelle.isEmpty == false ? p?.beihilfestelle : nil, letzte: false)
             }
             if r.hatKasse(p) {
-                station(r, \.kasseErstattetAm, "Von der Krankenkasse erstattet", "arrow.uturn.backward", Stil.petrol,
+                station(r, \.kasseErstattetAm, "Von der \(r.versicherung.kasse) erstattet", "arrow.uturn.backward", Stil.petrol,
                         untertitel: r.erwartetKasse(p).map { "erwartet \(Geld.text($0))" }, letzte: !r.hatBeihilfe(p))
             }
             if r.hatBeihilfe(p) {
@@ -536,7 +553,7 @@ struct RechnungDetailView: View {
                     .frame(width: 44, height: 44)
                     .background(Stil.petrol.gradient, in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Krankenkasse: direkt abgerechnet").font(.subheadline.weight(.semibold))
+                    Text("\(r.versicherung.kasse): direkt abgerechnet").font(.subheadline.weight(.semibold))
                     Text(direktText(p)).font(.caption).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -586,7 +603,7 @@ struct RechnungDetailView: View {
                 Text(r.aufteilungText(p)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             }
             if r.hatKasse(p) {
-                vergleich(r, titel: "Krankenkasse", prozent: r.kasseSatz(p), farbe: Stil.petrol,
+                vergleich(r, titel: r.versicherung.kasse, prozent: r.kasseSatz(p), farbe: Stil.petrol,
                           erwartet: r.erwartetKasse(p) ?? 0, pfad: \.kasseErstattetCent, gesetzt: r.kasseErstattetAm != nil)
             }
             if r.hatBeihilfe(p) {

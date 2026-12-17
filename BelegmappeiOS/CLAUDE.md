@@ -34,6 +34,7 @@
   Doppelpunkt, Konto-Nr. + BLZ, umbrochene IBAN, zweiter Lesedurchgang).
   1.0.9 (10): Beidseitig drucken (`Bogenplan`), „Einreichen" mit Anzahl
   und Summe für den Antrag, Druckaufträge zurücknehmen.
+  1.0.10 (11): Kranken- oder Pflegeversicherung je Beleg.
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - Zweck (Ansage des Nutzers, 12/2026): Arztrechnungen als Privatpatient mit
@@ -91,7 +92,7 @@
   Grundtypen, Leser, Rechnung, Abgleich, Zeilenbau, Bogenplan und Einreichung mit `Tests/LeserTest.swift` als
   Hauptprogramm (nachgebaute Belege: Internist, PVS, Zahnarzt, Labor mit
   OCR-Fehler in der IBAN, Privatrezept, Kassenbon, Mahnung; dazu
-  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung, Seitenarten, Bankverbindung in der Fußzeile, Bogenplan, Druckaufträge und Einreichsumme; 212 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
+  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung, Seitenarten, Bankverbindung in der Fußzeile, Bogenplan, Druckaufträge, Einreichsumme und Pflegeversicherung; 228 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
   Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die
   Tests laufen; wer eine echte Rechnung findet, an der eine Regel
   scheitert, baut sie (anonymisiert) als Fall nach.**
@@ -114,7 +115,7 @@
   SpreadsheetML). Warum .xlsx (Frage des Nutzers, 12/2026): Das
   Numbers-Format ist nicht offengelegt und nicht schreibbar, CSV kennt
   keine Formatierung; .xlsx öffnen Numbers, Excel, Google Tabellen und die
-  iOS-Vorschau. Blatt „Rechnungen" (20 Spalten, Bänder „Krankenkasse" und
+  iOS-Vorschau. Blatt „Rechnungen" (21 Spalten, zuletzt „Versicherung", Bänder „Krankenkasse" und
   „Beihilfe", farbige Stand-Zellen, Streifen, echte Datums- und Eurozellen,
   Summen als Formel mit hinterlegtem Wert, Filter, fixierter Kopf,
   Druck quer auf Seitenbreite) und Blatt „Übersicht" (Kennzahlen, je Jahr,
@@ -318,6 +319,24 @@
   Person, „Als eingereicht markieren" (alle auf heute,
   `Belegwerk.einreichen`), „Frühere Einreichungen" je Tag
   (`Einreichung.frueher`). Gilt für die gewählte Person bzw. alle.
+- **Kranken- oder Pflegeversicherung** (1.0.10, Ansage des Nutzers: „bei
+  künftigen Erfassungen einstellen, ob die Belege zur Krankenversicherung
+  gehören oder zur Pflegeversicherung"). `Versicherung` (`kranken` |
+  `pflege`) in `Grundtypen.swift`, `Rechnung.versicherung` (Vorgabe und
+  bei älteren Rechnungen: `kranken`). Umschalter „Versicherung"
+  (Krankheit | Pflege) im Formular, immer sichtbar; Menü in der Rechnung;
+  Plakette im Kopf und Herzsymbol auf der Karte. Erkannt
+  (`Rechnungsleser.istPflege` → `Lesevorschlag.pflege`): Pflegegrad,
+  Pflegekasse, Pflegesachleistung, Verhinderungs-/Kurzzeit-/Tagespflege,
+  Entlastungsbetrag, SGB XI … — aber NICHT „häusliche Krankenpflege",
+  „Behandlungspflege" oder „SGB V": Das zahlt die KRANKENversicherung,
+  auch wenn ein Pflegedienst abrechnet. Bei Pflege heißt die „Kasse"
+  überall „Pflegekasse" (`Versicherung.kasse`: Stationen, Aufteilung,
+  Vergleich, Weitergeben). Der Satz der Person (und die Aufteilung) gilt
+  für beide — getrennte Sätze für Pflege gibt es NICHT. Einreichen hat
+  einen zweiten Umschalter: Anzahl, Summe, Liste und frühere Einreichungen
+  je Versicherung (`Einreichung.offen/frueher(…, versicherung:)`), weil
+  beide getrennt eingereicht werden. Tabelle: Spalte „Versicherung".
 - **Mahnungen** (`Rechnung.mahnungen`, `Mahnung`): Stufe 0 =
   Zahlungserinnerung … 3 = letzte Mahnung. Die Frist der jüngsten Mahnung
   ersetzt das Zahlungsziel (`zahlenBis`) — für Dringlichkeit, Sortierung,

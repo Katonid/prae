@@ -406,6 +406,10 @@ struct RechnungKarte: View {
                         Image(systemName: "pills.fill").font(.subheadline).foregroundStyle(Stil.minze)
                             .accessibilityLabel("Apotheke")
                     }
+                    if r.istPflege {
+                        Image(systemName: Versicherung.pflege.symbol).font(.subheadline).foregroundStyle(Stil.koralle)
+                            .accessibilityLabel("Pflegeversicherung")
+                    }
                     Text(r.titel)
                         .font(.headline)
                         .lineLimit(1)

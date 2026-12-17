@@ -32,10 +32,11 @@ assert ws["A4"].value == "Person" and ws["G4"].value == "Betrag"
 assert ws["G10"].value == "=SUM(G5:G9)", ws["G10"].value
 assert abs(sum(ws.cell(r, 7).value for r in range(5, 10)) - 687.65) < 0.001
 assert ws["B5"].number_format == "dd.mm.yyyy"
-assert ws.freeze_panes == "B5" and ws.auto_filter.ref == "A4:T9"
+assert ws.freeze_panes == "B5" and ws.auto_filter.ref == "A4:U9"
 assert ws["J8"].value == "Überfällig" and ws["J6"].value == "Erledigt"
 assert ws["H6"].font.i, "angenommenes Zahlungsziel kursiv"
 assert ws["T6"].value.startswith("Beihilfe hat 2,56")
+assert ws["U4"].value == "Versicherung" and ws["U5"].value == "Krankheit", ws["U5"].value
 print("Tabelle geprüft: alles in Ordnung")
 PY
 if command -v soffice >/dev/null 2>&1; then
