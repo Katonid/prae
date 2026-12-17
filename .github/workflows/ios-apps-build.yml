@@ -265,13 +265,15 @@ jobs:
   # (nicht bei Programmfehlern!) stößt sie nach einer Pause einen neuen
   # Versuch an — nur für die betroffenen Apps, bei Bedarf auf einem
   # anderen Läufer. Läuft auf Linux; die Pause kostet keine macOS-Minuten.
-  # `always()`, nicht `!cancelled()`: Ein Auftrag ohne Läufer endet als
-  # „cancelled", und dann wäre auch die Wache übersprungen worden (12/2026
-  # so geschehen). Abgelöste Läufe erkennt das Skript selbst.
+  # Bedingung bewusst „weder grün noch übersprungen": Ein Auftrag, der nie
+  # einen Läufer bekam, meldet hier weder 'failure' noch 'cancelled' — mit
+  # `!cancelled()` und auch mit „== 'failure' || == 'cancelled'" wurde die
+  # Wache übersprungen (12/2026 zweimal so geschehen). Was es war,
+  # entscheidet das Skript; abgelöste Läufe erkennt es selbst.
   laeuferwache:
     name: Läuferwache
     needs: [vorbereiten, build]
-    if: ${{ always() && (needs.build.result == 'failure' || needs.build.result == 'cancelled') }}
+    if: ${{ always() && needs.build.result != 'success' && needs.build.result != 'skipped' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:
