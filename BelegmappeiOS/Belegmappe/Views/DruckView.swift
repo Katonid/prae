@@ -5,6 +5,11 @@ import SwiftUI
 /// was auf Papier schon da ist (Original, Duplikat) und was die App schon
 /// gedruckt hat; gedruckt wird nur die DIFFERENZ. Beispiel: 2 benötigt,
 /// Original + Duplikat da → nichts; 3 benötigt → einer.
+///
+/// Sicherheitsnetz (1.0.9): iOS meldet nur „abgeschickt", nicht „Papier
+/// herausgekommen". Nach dem Senden fragt die Ansicht deshalb nach; „Nein"
+/// nimmt den Auftrag zurück, und die Belege stehen wieder in der Liste.
+/// Unten lassen sich die letzten Aufträge auch später noch zurücknehmen.
 struct DruckView: View {
     @Environment(Belegwerk.self) private var werk
     @Environment(\.dismiss) private var schliessen
@@ -12,6 +17,9 @@ struct DruckView: View {
     @State private var abgewaehlt: Set<UUID> = []
     @State private var druckt = false
     @State private var fehlt: [String] = []
+    /// Der eben geschickte Auftrag — solange er hier steht, fragt die Karte nach.
+    @State private var gesendet: Druckauftrag?
+    @State private var zuruecknehmen: Druckauftrag?
 
     var body: some View {
         @Bindable var e = werk.einstellungen
@@ -22,6 +30,7 @@ struct DruckView: View {
         let blaetter = gewaehlt.reduce(0) { $0 + ($1.seiten * $1.fehlend(bei: benoetigt)) }
         NavigationStack {
             List {
+                if let a = gesendet { rueckfrage(a) }
                 Section {
                     Stepper(value: $e.ausfertigungen.animation(.spring), in: 1...9) {
                         HStack {
@@ -33,8 +42,13 @@ struct DruckView: View {
                                 .foregroundStyle(Stil.petrol)
                         }
                     }
+                    Toggle(isOn: $e.beidseitig) {
+                        Label("Beidseitig drucken", systemImage: "doc.on.doc")
+                    }
+                    .tint(Stil.petrol)
                 } footer: {
-                    Text("So viele Ausfertigungen braucht jeder Beleg insgesamt. Gedruckt wird nur, was über das vorhandene Papier hinaus fehlt.")
+                    Text("So viele Ausfertigungen braucht jeder Beleg insgesamt. Gedruckt wird nur, was über das vorhandene Papier hinaus fehlt."
+                         + (e.beidseitig ? " Beidseitig: eine zweiseitige Rechnung kommt auf ein Blatt, jeder Beleg beginnt auf einem neuen Blatt." : ""))
                 }
                 if liste.isEmpty {
                     ContentUnavailableView {
@@ -74,6 +88,17 @@ struct DruckView: View {
                         }
                     }
                 }
+                letzteAuftraege
+            }
+            .confirmationDialog("Druckauftrag zurücknehmen?", isPresented: Binding(get: { zuruecknehmen != nil },
+                                                                              set: { if !$0 { zuruecknehmen = nil } }),
+                                titleVisibility: .visible, presenting: zuruecknehmen) { a in
+                Button("Zurücknehmen", role: .destructive) {
+                    werk.auftragZuruecknehmen(a.id)
+                    if gesendet?.id == a.id { withAnimation(.spring) { gesendet = nil } }
+                }
+            } message: { a in
+                Text("Die \(a.exemplare) \(a.exemplare == 1 ? "Ausfertigung zählt" : "Ausfertigungen zählen") dann nicht mehr als gedruckt; die Belege stehen wieder in der Liste und lassen sich neu drucken.")
             }
             .navigationTitle("Ausfertigungen drucken")
             .navigationBarTitleDisplayMode(.inline)
@@ -90,6 +115,81 @@ struct DruckView: View {
                 }
             }
         }
+    }
+
+    /// Die Nachfrage nach dem Senden.
+    private func rueckfrage(_ a: Druckauftrag) -> some View {
+        Section {
+            VStack(alignment: .leading, spacing: 12) {
+                Label("Ist alles aus dem Drucker gekommen?", systemImage: "printer.dotmatrix.fill")
+                    .font(.headline)
+                    .foregroundStyle(Stil.petrol)
+                Text("\(a.exemplare) \(a.exemplare == 1 ? "Ausfertigung" : "Ausfertigungen") von \(a.posten.count) \(a.posten.count == 1 ? "Beleg" : "Belegen") wurden geschickt. Bitte am Drucker nachzählen.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                HStack(spacing: 10) {
+                    Button {
+                        withAnimation(.spring) { gesendet = nil }
+                        if fehlt.isEmpty && werk.ausstehend(bei: werk.einstellungen.ausfertigungen).isEmpty { schliessen() }
+                    } label: {
+                        Label("Ja, alles da", systemImage: "checkmark")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(Stil.petrol)
+                    Button {
+                        zuruecknehmen = a
+                    } label: {
+                        Label("Nein", systemImage: "arrow.uturn.backward")
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(Stil.koralle)
+                }
+            }
+            .padding(.vertical, 4)
+        } footer: {
+            Text("„Nein“ nimmt den ganzen Auftrag zurück. Kam nur ein Teil heraus, beim Beleg über das Menü rechts „auf Papier vorhanden“ anpassen.")
+        }
+    }
+
+    /// Die letzten Aufträge, auch später noch zurücknehmbar.
+    @ViewBuilder private var letzteAuftraege: some View {
+        let auftraege = Array(werk.einstellungen.druckauftraege.prefix(8))
+        if !auftraege.isEmpty {
+            Section {
+                ForEach(auftraege) { a in
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(a.datum.formatted(.dateTime.day().month(.abbreviated).hour().minute()))
+                                .font(.subheadline.weight(.semibold))
+                                .strikethrough(a.zurueckgenommen)
+                            Text(auftragText(a))
+                                .font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                        }
+                        Spacer(minLength: 0)
+                        if a.zurueckgenommen {
+                            Text("zurückgenommen").font(.caption).foregroundStyle(.secondary)
+                        } else {
+                            Button("Zurücknehmen") { zuruecknehmen = a }
+                                .font(.caption.weight(.semibold))
+                                .buttonStyle(.bordered)
+                                .tint(Stil.koralle)
+                        }
+                    }
+                }
+            } header: {
+                Text("Letzte Druckaufträge")
+            } footer: {
+                Text("Kam ein Auftrag nicht aus dem Drucker (Papierstau, Toner leer), hier zurücknehmen — dann fehlen die Ausfertigungen wieder und lassen sich neu drucken.")
+            }
+        }
+    }
+
+    private func auftragText(_ a: Druckauftrag) -> String {
+        var teile: [String] = []
+        for p in a.posten { teile.append(p.exemplare > 1 ? "\(p.titel) (\(p.exemplare)×)" : p.titel) }
+        return teile.joined(separator: ", ")
     }
 
     private func listenFuss(_ genug: Int) -> String {
@@ -165,7 +265,9 @@ struct DruckView: View {
         }
         fehlt = fehlend
         guard !eintraege.isEmpty else { return }
-        let ok = await werk.drucken(eintraege, name: eintraege.count == 1 ? eintraege[0].rechnung.titel : "Arztrechnungen – \(eintraege.count) Belege")
-        if ok && fehlend.isEmpty { schliessen() }
+        let name = eintraege.count == 1 ? eintraege[0].rechnung.titel : "Arztrechnungen – \(eintraege.count) Belege"
+        if let a = await werk.drucken(eintraege, name: name) {
+            withAnimation(.spring) { gesendet = a }
+        }
     }
 }

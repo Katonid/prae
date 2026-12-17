@@ -30,6 +30,10 @@
   1.0.7 (8): Ausfertigungen — „auf Papier vorhanden" je Beleg, „benötigt"
   beim Drucken, gedruckt wird die Differenz (ersetzt Ausdrucke je
   Person/Rechnung).
+  1.0.8 (9): Bankverbindung aus der Fußzeile (Spalten, Kontoinhaber ohne
+  Doppelpunkt, Konto-Nr. + BLZ, umbrochene IBAN, zweiter Lesedurchgang).
+  1.0.9 (10): Beidseitig drucken (`Bogenplan`), „Einreichen" mit Anzahl
+  und Summe für den Antrag, Druckaufträge zurücknehmen.
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - Zweck (Ansage des Nutzers, 12/2026): Arztrechnungen als Privatpatient mit
@@ -84,10 +88,10 @@
   Leistung (Fachgebiet + erkannte Leistungsarten), Behandlungszeitraum,
   Patient (ordnet die Person automatisch zu).
 - **Tests ohne iPhone:** `sh BelegmappeiOS/Tests/pruefen.sh` übersetzt
-  Grundtypen, Leser, Rechnung und Abgleich mit `Tests/LeserTest.swift` als
+  Grundtypen, Leser, Rechnung, Abgleich, Zeilenbau, Bogenplan und Einreichung mit `Tests/LeserTest.swift` als
   Hauptprogramm (nachgebaute Belege: Internist, PVS, Zahnarzt, Labor mit
   OCR-Fehler in der IBAN, Privatrezept, Kassenbon, Mahnung; dazu
-  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung und Seitenarten; 155 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
+  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung, Seitenarten, Bankverbindung in der Fußzeile, Bogenplan, Druckaufträge und Einreichsumme; 212 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
   Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die
   Tests laufen; wer eine echte Rechnung findet, an der eine Regel
   scheitert, baut sie (anonymisiert) als Fall nach.**
@@ -241,6 +245,79 @@
   blaetter:)` je Seite. Der Seiteneditor trägt die Angaben beim Umstellen
   mit und ordnet neue Seiten ein; `FormatView` heißt jetzt „Seiten und
   Formate".
+- **Bankverbindung aus der Fußzeile** (1.0.8, Ansage des Nutzers: „steht
+  Kontonummer und Empfänger explizit in der Fußzeile, warum wird das nicht
+  übernommen?"). Ursachen bis 1.0.7 und was jetzt gilt:
+  - Die Spalten einer Fußzeile kamen als EINE Zeile mit Leerzeichen an;
+    „Kontoinhaber: Dr. Huber" lief in „IBAN …" der Nachbarspalte hinein,
+    und der ganze Name wurde verworfen. Jetzt setzt `Zeilenbau` (eigene
+    Datei, reine Foundation, mit Tests) zwischen weit auseinanderliegende
+    Stücke einen TABULATOR (Lücke > 2,5 × Schrifthöhe, umgerechnet mit dem
+    Seitenverhältnis). Für Regeln ist `\t` Leerraum wie ein Leerzeichen;
+    wer an Leerzeichen trennt, trennt jetzt an beidem (Rechnungsnummer im
+    Kopfblock). Zusätzlich endet ein Name vor „IBAN", „Bank", „Tel." …
+  - Kontoinhaber nur mit Doppelpunkt — jetzt starke Marken
+    (Kontoinhaber, Kto.-Inh., Zahlungsempfänger, Begünstigter) auch ohne.
+    **Fehler bis 1.0.7:** „Leistungsempfänger:"/„Rechnungsempfänger:"
+    (der PATIENT) passte auf „empfänger:" — jetzt per Rückschau
+    ausgeschlossen.
+  - IBAN-Suche als Vorausschau (`(?=(…))`): Jede Stelle ist ein Kandidat.
+    Vorher schluckte „…CHEN IBAN DE89 …" als falscher Treffer die echte
+    IBAN. Dazu: Punkte/Bindestriche zwischen Blöcken, über zwei Zeilen
+    umbrochen, eine verlesene Prüfziffer (DEB9).
+  - Nur „Konto-Nr. + BLZ": IBAN wird errechnet (`ibanAusKonto`) und am
+    Feld als „errechnet – bitte vergleichen" markiert
+    (`Lesevorschlag.ibanErrechnet`, Schlüssel `iban.errechnet`).
+  - BIC auch ohne Beschriftung (`bicOhneMarke`: Großbuchstabenwort mit
+    BIC-Aufbau und dem Land der IBAN, nur in Bankzeilen) und als „B1C".
+  - `Texterkennung`: bis zu fünf Lesarten je Stück (`besteLesart` nimmt
+    die erste mit gültiger IBAN), `minimumTextHeight` 0,004 für kleine
+    Fußzeilen, und ein ZWEITER Durchgang ohne Sprachkorrektur, wenn
+    „IBAN/Konto" dasteht, aber keine gültige IBAN gelesen wurde
+    (`bankdatenNachlesen`); davon zählen nur Zeilen mit gültiger IBAN.
+  NICHT gemessen: an echten Rechnungen auf dem Gerät.
+- **Beidseitig drucken** (1.0.9, Ansage des Nutzers: „doppelseitige
+  Rechnungen werden als zwei einzelne Ausdrucke geschickt"). Ursache:
+  `info.duplex = .none`, und die Belege liefen ohne Rücksicht auf Blätter
+  hintereinander. Jetzt plant `Dienste/Bogenplan.swift` (reine
+  Foundation, mit Tests), `Druckwerk.bogen` zeichnet nur noch nach:
+  `.seite` je Seite eines großen/mehrseitigen Belegs, `.sammel` für kleine
+  einseitige (Regalprinzip wie bisher), `.leer` als Rückseite. Beidseitig
+  bekommt jeder Beleg mit UNGERADER Seitenzahl und jedes Sammelblatt eine
+  leere Rückseite — jeder Beleg beginnt auf einem neuen Blatt und lässt
+  sich getrennt einreichen; Rezepte auf der Rückseite würde man beim
+  Ausschneiden zerschneiden. Leere Seiten am Ende fallen weg.
+  `info.duplex = .longEdge`. Schalter `Einstellungen.beidseitig`
+  (Schlüssel „beidseitig", Vorgabe an) im Sammeldruck und unter
+  Einstellungen → Drucker; `Druckwerk.beidseitig` liest denselben
+  Schlüssel (für `einzeln`). NICHT gemessen: ob der Drucker des Nutzers
+  über `print(to:)` wirklich beidseitig druckt und leere Seiten nicht
+  überspringt.
+- **Druckaufträge zurücknehmen** (1.0.9, Ansage des Nutzers: „wäre der
+  Druck fehlgeschlagen, müsste ich mühsam zusammensuchen, was noch gedruckt
+  werden muss"). iOS meldet nur „abgeschickt", nie „Papier herausgekommen".
+  `Druckauftrag` (`Model/Einreichung.swift`: Datum, Name, Posten je
+  Rechnung mit Exemplaren, `zurueckgenommen`) merkt `Belegwerk.drucken` in
+  `Einstellungen.druckauftraege` (UserDefaults als JSON, je Gerät, die
+  letzten 20, höchstens 60 Tage — `Druckauftrag.aufraeumen`).
+  `Belegwerk.auftragZuruecknehmen` zieht GENAU die Exemplare des Auftrags
+  von `gedruckt` ab (nie unter 0, `gedrucktAm` weg bei 0) — die Belege
+  stehen wieder in der Druckliste. Der Sammeldruck schließt nach dem Senden
+  NICHT mehr, sondern fragt „Ist alles aus dem Drucker gekommen?"
+  (Ja / Nein → Zurücknehmen); unten „Letzte Druckaufträge" — auch die aus
+  der Rechnung, dem Erfassen und „Weitergeben" — mit „Zurücknehmen".
+  `drucken` liefert jetzt den Auftrag (`Druckauftrag?`) statt `Bool`.
+- **Einreichen: Anzahl und Summe** (1.0.9, Ansage des Nutzers: „für die
+  Beihilfe muss ich eingeben, wie viele Belege und wie hoch die
+  Gesamtsumme der Aufwendungen"). Papierflieger in der Übersicht →
+  `EinreichungView`: Beihilfe/Krankenkasse, offene Belege (Teil vorhanden,
+  dort weder eingereicht noch erstattet, nicht im Archiv —
+  `Einreichung.offen`, respektiert die Aufteilung) zum An- und Abwählen,
+  Karte mit Anzahl und Summe der VOLLEN Rechnungsbeträge (kopierbar, ohne
+  €-Zeichen für Formulare), Warnung bei Belegen ohne Betrag, Aufteilung je
+  Person, „Als eingereicht markieren" (alle auf heute,
+  `Belegwerk.einreichen`), „Frühere Einreichungen" je Tag
+  (`Einreichung.frueher`). Gilt für die gewählte Person bzw. alle.
 - **Mahnungen** (`Rechnung.mahnungen`, `Mahnung`): Stufe 0 =
   Zahlungserinnerung … 3 = letzte Mahnung. Die Frist der jüngsten Mahnung
   ersetzt das Zahlungsziel (`zahlenBis`) — für Dringlichkeit, Sortierung,

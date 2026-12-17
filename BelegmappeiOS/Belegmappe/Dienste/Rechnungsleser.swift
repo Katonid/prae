@@ -31,6 +31,9 @@ struct Lesevorschlag: Equatable, Sendable {
     /// Die Kasse hat direkt abgerechnet (Krankenhaus), die Rechnung geht
     /// nur noch an die Beihilfe.
     var direktabrechnung = false
+    /// Die IBAN stand nicht da, sondern ist aus Kontonummer und BLZ
+    /// errechnet — bitte mit der Rechnung vergleichen.
+    var ibanErrechnet = false
 }
 
 /// Liest aus dem erkannten Text einer deutschen Arztrechnung die Felder
@@ -54,7 +57,11 @@ enum Rechnungsleser {
             .filter { !$0.isEmpty }
         var v = Lesevorschlag()
         v.iban = iban(zeilen)
-        v.bic = bic(zeilen)
+        if v.iban == nil, let errechnet = ibanAusKonto(zeilen) {
+            v.iban = errechnet
+            v.ibanErrechnet = true
+        }
+        v.bic = bic(zeilen) ?? bicOhneMarke(zeilen, iban: v.iban)
         v.rechnungsdatum = rechnungsdatum(zeilen, heute: heute)
         v.rechnungsnummer = rechnungsnummer(zeilen)
         v.betragCent = betrag(zeilen)
@@ -377,14 +384,14 @@ enum Rechnungsleser {
             if i + 1 < zeilen.count {
                 // Kopfblock: „Rechnungsdatum  Rechnungsnummer  Kundennummer" und
                 // darunter „03.12.2026  4711  0815" — die Spalte zählt.
-                let kopf = z.split(separator: " ").map(String.init)
-                let werte = zeilen[i + 1].split(separator: " ").map(String.init)
+                let kopf = z.split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
+                let werte = zeilen[i + 1].split(whereSeparator: { $0 == " " || $0 == "\t" }).map(String.init)
                 if kopf.count == werte.count,
                    let spalte = kopf.firstIndex(where: { !treffer(schluessel, $0).isEmpty }),
                    let n = nummer(werte[spalte]) {
                     return n
                 }
-                if let n = ohneDaten(zeilen[i + 1]).split(separator: " ").lazy.compactMap({ nummer(String($0)) }).first {
+                if let n = ohneDaten(zeilen[i + 1]).split(whereSeparator: { $0 == " " || $0 == "\t" }).lazy.compactMap({ nummer(String($0)) }).first {
                     return n
                 }
             }
@@ -395,14 +402,74 @@ enum Rechnungsleser {
     // MARK: - Bank
 
     static func iban(_ zeilen: [String]) -> String? {
+        if let i = ibanSuchen(zeilen) { return i }
+        // Über zwei Zeilen umbrochen: „IBAN DE89 3704 0044" / „0532 0130 00".
+        guard zeilen.count > 1 else { return nil }
+        var paare: [String] = []
+        for i in 0..<(zeilen.count - 1) {
+            let paar: String = zeilen[i] + " " + zeilen[i + 1]
+            paare.append(paar)
+        }
+        return ibanSuchen(paare)
+    }
+
+    /// Sucht Kandidaten: Ländercode, zwei Prüfziffern (eine davon darf als
+    /// O, I, S … verlesen sein), dann Blöcke — getrennt durch Leerzeichen, Punkt oder
+    /// Bindestrich, wie die Texterkennung Lücken eben liest.
+    private static func ibanSuchen(_ zeilen: [String]) -> String? {
         for z in zeilen {
             let gross = z.uppercased()
-            for g in treffer(#"([A-Z]{2}\s?\d{2}(?:\s?[A-Z0-9]){11,30})"#, gross, optionen: []) {
+            // Als Vorausschau: Jede Stelle ist ein eigener Kandidat. Sonst
+            // schluckte „…CHEN IBAN DE89 …" als ein falscher Treffer die
+            // echte IBAN dahinter.
+            let muster = #"(?=([A-Z]{2}[\s.\-]?(?:[0-9][0-9OIDQLSBZG]|[0-9OIDQLSBZG][0-9])(?:[\s.\-]?[A-Z0-9]){11,30}))"#
+            for g in treffer(muster, gross, optionen: []) {
                 guard let roh = g[1] else { continue }
                 if let i = ibanPruefen(roh) { return i }
             }
         }
         return nil
+    }
+
+    /// Alte Angabe „Konto-Nr. 1234567 · BLZ 370 400 44": die deutsche IBAN
+    /// daraus errechnen (DE + Prüfziffern + BLZ + Kontonummer auf zehn
+    /// Stellen). Das stimmt für fast alle Banken; einige wenige haben
+    /// Sonderregeln — deshalb als „errechnet" markiert.
+    static func ibanAusKonto(_ zeilen: [String]) -> String? {
+        let text = zeilen.joined(separator: "\n")
+        guard let b = treffer(#"\bblz\.?\s*:?\s*(\d{3}\s?\d{3}\s?\d{2})(?!\d)"#, text).first?[1],
+              let k = treffer(#"(?:\bkonto(?:-?\s?nr\.?|nummer)|\bkto\.?(?:\s?-?\s?nr\.?)?)\s*:?\s*(\d(?:\s?\d){2,9})(?!\d)"#, text).first?[1]
+        else { return nil }
+        let blz = b.filter(\.isNumber)
+        let konto = k.filter(\.isNumber)
+        guard blz.count == 8, (3...10).contains(konto.count) else { return nil }
+        let bban = blz + String(repeating: "0", count: 10 - konto.count) + konto
+        // Prüfziffern nach ISO 7064: BBAN + „DE00" als Zahl (D = 13, E = 14).
+        var rest = 0
+        for c in bban + "131400" {
+            rest = (rest * 10 + (c.wholeNumberValue ?? 0)) % 97
+        }
+        let pruef = 98 - rest
+        let iban = "DE" + (pruef < 10 ? "0" : "") + String(pruef) + bban
+        return ibanGueltig(iban) ? ibanGruppiert(iban) : nil
+    }
+
+    /// Für die Texterkennung: Vision liefert je Textstück mehrere Lesarten.
+    /// Sieht die erste nach IBAN aus, besteht aber die Prüfsumme nicht,
+    /// gilt die erste Lesart, die sie besteht.
+    static func besteLesart(_ lesarten: [String]) -> String {
+        guard let erste = lesarten.first else { return "" }
+        guard lesarten.count > 1, iban([erste]) == nil,
+              !treffer(#"[A-Z]{2}\s?[0-9OIS]{2}(?:\s?[A-Z0-9]){8,}"#, erste.uppercased(), optionen: []).isEmpty
+        else { return erste }
+        return lesarten.dropFirst().first { iban([$0]) != nil } ?? erste
+    }
+
+    /// Steht eine Bankverbindung auf der Seite, aber keine gültige IBAN
+    /// wurde gelesen? Dann lohnt ein zweiter Durchgang.
+    static func bankdatenNachlesen(_ zeilen: [String]) -> Bool {
+        guard iban(zeilen) == nil, ibanAusKonto(zeilen) == nil else { return false }
+        return zeilen.contains { enthaelt($0, #"\biban\b|\bkonto\b|\bkto\b|bankverbindung"#) }
     }
 
     /// Prüft und bereinigt eine IBAN. Für deutsche IBANs werden typische
@@ -457,7 +524,8 @@ enum Rechnungsleser {
 
     static func bic(_ zeilen: [String]) -> String? {
         for z in zeilen {
-            if let g = treffer(#"(?:bic|swift)(?:[\s\-/]*code)?\s*[:.]?\s*([A-Z]{4}\s?[A-Z]{2}\s?[A-Z0-9]{2}(?:\s?[A-Z0-9]{3})?)(?![A-Z0-9])"#, z).first,
+            // „BIC", auch als „B1C"/„BlC" gelesen, oder „SWIFT".
+            if let g = treffer(#"(?:\bb[i1l]c|swift)(?:[\s\-/]*code)?\s*[:.]?\s*([A-Z]{4}\s?[A-Z]{2}\s?[A-Z0-9]{2}(?:\s?[A-Z0-9]{3})?)(?![A-Z0-9])"#, z).first,
                let b = g[1] {
                 let rein = b.uppercased().filter { !$0.isWhitespace }
                 if rein.count == 8 || rein.count == 11 { return rein }
@@ -466,16 +534,45 @@ enum Rechnungsleser {
         return nil
     }
 
-    static func kontoinhaber(_ zeilen: [String]) -> String? {
-        for z in zeilen {
-            if let g = treffer(#"(?:kontoinhaber(?:in)?|zahlungsempfänger|empfänger)\s*:\s*(.{3,70})"#, z).first,
-               let n = g[1] {
-                let rein = n.components(separatedBy: CharacterSet(charactersIn: "·•|")).first ?? n
-                let t = rein.trimmingCharacters(in: .whitespaces)
-                if !t.isEmpty, !enthaelt(t, #"\biban\b|\bbic\b"#) { return t }
+    /// Ohne „BIC" davor: ein Wort aus GROSSBUCHSTABEN mit dem Aufbau einer
+    /// BIC (vier Buchstaben Bank, Land der IBAN, zwei Zeichen Ort,
+    /// wahlweise drei Zeichen Filiale) — nur in Zeilen der Bankverbindung.
+    static func bicOhneMarke(_ zeilen: [String], iban: String?) -> String? {
+        let land = iban.map { String($0.prefix(2)) } ?? "DE"
+        for z in zeilen where enthaelt(z, #"iban|bank|konto|kto|sparkasse|swift|blz"#) {
+            for g in treffer(#"(?<![A-Za-z0-9])([A-Z]{4}"# + land + #"[A-Z0-9]{2}(?:[A-Z0-9]{3})?)(?![A-Za-z0-9])"#, z, optionen: []) {
+                if let b = g[1], b.count == 8 || b.count == 11 { return b }
             }
         }
         return nil
+    }
+
+    /// Wer das Geld bekommt. Starke Marken gelten auch ohne Doppelpunkt
+    /// („Kontoinhaber Dr. med. Huber"), schwache nur mit („Empfänger:").
+    /// NIE „Leistungsempfänger" oder „Rechnungsempfänger" — das ist der
+    /// Patient. Der Name endet an der Nachbarspalte (Tabulator) oder vor
+    /// „IBAN", „Bank", „Tel." …
+    static func kontoinhaber(_ zeilen: [String]) -> String? {
+        let stark = #"(?<![a-zäöüß])(?:konto-?\s?inhaber(?:in)?|kto\.?-?\s?inh(?:aber(?:in)?|\.)|zahlungsempfänger(?:in)?|begünstigte[r]?|account\s+holder)\s*[:.]?\s+([^\t]{3,90})"#
+        let schwach = #"(?<![a-zäöüß])(?:empfänger(?:in)?|inhaber(?:in)?)\s*:\s*([^\t]{3,90})"#
+        for muster in [stark, schwach] {
+            for z in zeilen {
+                guard let n = treffer(muster, z).first?[1] else { continue }
+                if let name = namenEnde(n) { return name }
+            }
+        }
+        return nil
+    }
+
+    private static func namenEnde(_ roh: String) -> String? {
+        var t = roh.components(separatedBy: CharacterSet(charactersIn: "·•|,;")).first ?? roh
+        if let r = t.range(of: #"\s+(?:iban|bic|swift|bankverbindung|bank\b|konto|kto\b|blz|tel\b|tel\.|telefon|fax|e-?mail|www\.|ust|steuer|st\.-?nr|sparkasse|volksbank|raiffeisen|apobank|apotheker-\s?und|deutsche\s+bank|commerzbank|postbank|hypovereinsbank|unicredit)"#,
+                           options: [.regularExpression, .caseInsensitive]) {
+            t = String(t[..<r.lowerBound])
+        }
+        t = t.trimmingCharacters(in: CharacterSet(charactersIn: " \t:.-–"))
+        guard t.count >= 3, t.contains(where: \.isLetter), !enthaelt(t, #"\biban\b|\bbic\b|^\d"#) else { return nil }
+        return t
     }
 
     static func verwendungszweck(_ zeilen: [String]) -> String? {
@@ -571,7 +668,7 @@ enum Rechnungsleser {
         let teile = zeile
             .replacingOccurrences(of: " - ", with: "·")
             .replacingOccurrences(of: " – ", with: "·")
-            .components(separatedBy: CharacterSet(charactersIn: "·•|,;"))
+            .components(separatedBy: CharacterSet(charactersIn: "·•|,;\t"))
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
         return teile.first(where: { enthaelt($0, marke) }) ?? zeile
@@ -579,7 +676,7 @@ enum Rechnungsleser {
 
     private static func aufraeumen(_ s: String) -> String {
         var t = s.replacingOccurrences(of: #"^(absender|von)\s*:\s*"#, with: "", options: [.regularExpression, .caseInsensitive])
-        t = t.components(separatedBy: CharacterSet(charactersIn: "·•|")).first ?? t
+        t = t.components(separatedBy: CharacterSet(charactersIn: "·•|\t")).first ?? t
         t = t.trimmingCharacters(in: CharacterSet(charactersIn: " ,;:-–"))
         if t.count > 70 { t = String(t.prefix(70)) }
         return t

@@ -73,6 +73,10 @@ struct EinstellungenView: View {
                             }
                         }
                     }
+                    Toggle(isOn: $e.beidseitig) {
+                        Label("Beidseitig drucken", systemImage: "doc.on.doc")
+                    }
+                    .tint(Stil.petrol)
                     if e.druckerName != nil {
                         Button("Drucker vergessen", role: .destructive) {
                             e.druckerURL = nil
@@ -82,7 +86,7 @@ struct EinstellungenView: View {
                 } header: {
                     Text("Drucker")
                 } footer: {
-                    Text("Mit gemerktem Drucker gehen Ausdrucke ohne Rückfrage hinaus – beim Erfassen und über das Druckersymbol der Übersicht. Ohne erscheint jedes Mal der Druckdialog. Gilt nur für dieses Gerät.")
+                    Text("Mit gemerktem Drucker gehen Ausdrucke ohne Rückfrage hinaus – beim Erfassen und über das Druckersymbol der Übersicht. Ohne erscheint jedes Mal der Druckdialog. Beidseitig: Eine zweiseitige Rechnung kommt auf ein Blatt, jeder Beleg beginnt auf einem neuen Blatt. Gilt nur für dieses Gerät.")
                 }
 
                 Section {

@@ -2,8 +2,8 @@ import UIKit
 
 /// Ausdrucke für die Einreichung auf Papier.
 ///
-/// Wie viele Exemplare gebraucht werden, steht an der Person (0, 1 oder 2 —
-/// Ansage des Nutzers, 12/2026). Gedruckt wird immer auf A4:
+/// Wie viele Ausfertigungen fehlen, rechnet `Rechnung.fehlend(bei:)`.
+/// Gedruckt wird immer auf A4, nach `Bogenplan` (beidseitig je Beleg):
 /// - Ein großer Beleg (Arztrechnung) bekommt je Seite ein Blatt.
 /// - Kleine Belege (Privatrezept, Apothekenquittung, Kassenbon) kommen in
 ///   ORIGINALGRÖSSE nebeneinander auf ein Blatt, mit einer feinen
@@ -16,14 +16,11 @@ import UIKit
 @MainActor
 enum Druckwerk {
     static let a4 = CGSize(width: 595, height: 842)
-    private static let rand: CGFloat = 28
-    private static let abstand: CGFloat = 14
 
     /// Eine Seite eines Belegs mit ihrer sichtbaren Größe (Drehung beachtet).
     private struct Stueck {
         let seite: CGPDFPage
         let groesse: CGSize
-        var klein: Bool { groesse.width <= 440 && groesse.height <= 440 }
     }
 
     private static func stuecke(_ daten: Data) -> [Stueck] {
@@ -37,47 +34,45 @@ enum Druckwerk {
         }
     }
 
-    /// Setzt die Belege, jeden `exemplare`-mal, auf A4-Blätter.
-    static func bogen(_ belege: [(pdf: Data, exemplare: Int)]) -> Data? {
-        var folge: [Stueck] = []
-        for beleg in belege where beleg.exemplare > 0 {
-            let seiten = stuecke(beleg.pdf)
-            for _ in 0..<beleg.exemplare { folge += seiten }
-        }
-        guard !folge.isEmpty else { return nil }
+    /// Beidseitig drucken? Gerätesache (Einstellungen → Drucker), Vorgabe ja.
+    nonisolated static var beidseitig: Bool {
+        UserDefaults.standard.object(forKey: "beidseitig") as? Bool ?? true
+    }
 
+    /// Setzt die Belege, jeden `exemplare`-mal, auf A4-Blätter — nach
+    /// `Bogenplan` (beidseitig: jeder Beleg beginnt auf einem neuen Blatt).
+    static func bogen(_ belege: [(pdf: Data, exemplare: Int)], beidseitig: Bool = Druckwerk.beidseitig) -> Data? {
+        let quellen = belege.map { stuecke($0.pdf) }
+        var eingabe: [(seiten: [CGSize], exemplare: Int)] = []
+        for (i, beleg) in belege.enumerated() {
+            let groessen: [CGSize] = quellen[i].map { $0.groesse }
+            eingabe.append((seiten: groessen, exemplare: beleg.exemplare))
+        }
+        let plan = Bogenplan.planen(eingabe, beidseitig: beidseitig)
+        guard !plan.isEmpty else { return nil }
         let blatt = CGRect(origin: .zero, size: a4)
         return UIGraphicsPDFRenderer(bounds: blatt).pdfData { k in
-            // Regalprinzip für die kleinen: von links nach rechts, Reihe um Reihe.
-            var x = rand, y = rand, reihe: CGFloat = 0
-            var offen = false
-            for s in folge {
-                if !s.klein {
-                    k.beginPage()
-                    offen = false
-                    zeichnen(s, in: blatt, k.cgContext)
-                    continue
+            for eintrag in plan {
+                k.beginPage()
+                switch eintrag {
+                case .leer:
+                    break
+                case let .seite(beleg, seite, klein):
+                    let s = quellen[beleg][seite]
+                    if klein {
+                        let ziel = CGRect(x: Bogenplan.rand, y: Bogenplan.rand, width: s.groesse.width, height: s.groesse.height)
+                        zeichnen(s, in: ziel, k.cgContext)
+                        schnittlinie(um: ziel, k.cgContext)
+                    } else {
+                        zeichnen(s, in: blatt, k.cgContext)
+                    }
+                case let .sammel(plaetze):
+                    for p in plaetze {
+                        guard let s = quellen[p.beleg].first else { continue }
+                        zeichnen(s, in: p.rahmen, k.cgContext)
+                        schnittlinie(um: p.rahmen, k.cgContext)
+                    }
                 }
-                let nutzbar = a4.width - 2 * rand
-                var g = s.groesse
-                if g.width > nutzbar { g = CGSize(width: nutzbar, height: g.height * nutzbar / g.width) }
-                if offen, x + g.width > a4.width - rand + 0.5 {
-                    x = rand
-                    y += reihe + abstand
-                    reihe = 0
-                }
-                if !offen || y + g.height > a4.height - rand + 0.5 {
-                    k.beginPage()
-                    offen = true
-                    x = rand
-                    y = rand
-                    reihe = 0
-                }
-                let ziel = CGRect(x: x, y: y, width: g.width, height: g.height)
-                zeichnen(s, in: ziel, k.cgContext)
-                schnittlinie(um: ziel, k.cgContext)
-                x += g.width + abstand
-                reihe = max(reihe, g.height)
             }
         }
     }
@@ -111,7 +106,9 @@ enum Druckwerk {
         let info = UIPrintInfo(dictionary: nil)
         info.jobName = name
         info.outputType = .general
-        info.duplex = .none
+        // Beidseitig an der langen Kante: Vorder- und Rückseite einer
+        // Rechnung auf einem Blatt (der Plan legt dazu leere Rückseiten ein).
+        info.duplex = beidseitig ? .longEdge : .none
         steuerung.printInfo = info
         // In ECHTER Größe drucken: Ein PDF als `printingItem` zieht iOS auf
         // den bedruckbaren Bereich — ein Rezept käme dann ein paar Prozent
