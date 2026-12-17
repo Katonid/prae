@@ -39,6 +39,7 @@
   1.0.12 (13): Übersicht neu — Gruppen nach nächstem Schritt, Karten mit
   Rechnungsdatum und Stand je Teil, vier Kennzahlen über die volle Breite.
   1.0.13 (14): Bescheid scannen, Steuer-Jahresübersicht, Teilen in die App.
+  1.0.14 (15): Belege durchwischen (Blätterer) in der Reihenfolge der Übersicht.
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - Zweck (Ansage des Nutzers, 12/2026): Arztrechnungen als Privatpatient mit
@@ -405,6 +406,22 @@
   `Belegwerk.eingang` an. Die Übersicht fragt, sobald sie zu sehen ist
   (also nach Face ID und Personenwahl): „Rechnung oder Beleg erfassen" |
   „Bescheid einlesen". NICHT gesehen: wie das Teilen-Blatt die App zeigt.
+- **Belege durchwischen** (1.0.14, Ansage des Nutzers: „Beleg suchen,
+  dessen Datum ich ungefähr weiß — aufrufen und schnell weiterwischen").
+  `BlaettererView` ersetzt in der Rechnung die Einzelansicht des Scans
+  (Mahnungen zeigen weiter `DokumentView`): `TabView` im Seitenstil,
+  seitwärts = nächster Beleg, die Seiten EINES Belegs scrollen senkrecht im
+  `PDFView`. Reihenfolge = `Belegwerk.blaetterfolge`, die die Übersicht per
+  `onChange(of: folgeIDs, initial: true)` aktuell hält (Offen/Archiv,
+  Sortierung, Suche, Gruppen — genau wie sichtbar). Steht der Beleg nicht
+  darin (etwa aus einer Erinnerung geöffnet), nur er allein. Leiste unten:
+  Pfeile, Titel, Person · Datum · Betrag · „3 von 40", Schieber zum
+  Springen (ab drei Belegen). Oben: Fertig, Teilen (mit gutem Dateinamen),
+  Drucken (`Druckwerk.einzeln`), „Zur Rechnung" (über `werk.oeffnen` bzw.
+  den Pfad der Übersicht). Scans werden erst beim Zeigen geladen
+  (`BelegSeite`, `scanBereitstellen`). Auch direkt aus der Übersicht:
+  Kontextmenü der Karte → „Beleg ansehen und durchwischen". NICHT gesehen:
+  ob das seitliche Wischen mit dem Zoomen im PDF hakt.
 - **Mahnungen** (`Rechnung.mahnungen`, `Mahnung`): Stufe 0 =
   Zahlungserinnerung … 3 = letzte Mahnung. Die Frist der jüngsten Mahnung
   ersetzt das Zahlungsziel (`zahlenBis`) — für Dringlichkeit, Sortierung,

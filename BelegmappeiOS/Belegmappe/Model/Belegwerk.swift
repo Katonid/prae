@@ -78,6 +78,11 @@ final class Belegwerk {
 
     /// Aus einer Benachrichtigung heraus zu öffnen.
     var oeffnen: UUID?
+    /// Die Reihenfolge der Belege, wie die Übersicht sie gerade zeigt
+    /// (Offen/Archiv, Sortierung, Suche, Gruppen) — zum Durchwischen in der
+    /// Dokumentansicht (1.0.14).
+    var blaetterfolge: [UUID] = []
+
     /// Von außen geteilte Dateien („Teilen → Arztrechnungen", 1.0.13).
     /// Die Übersicht fragt, ob Rechnung oder Bescheid, sobald sie zu sehen
     /// ist — also erst nach Face ID und Personenwahl.

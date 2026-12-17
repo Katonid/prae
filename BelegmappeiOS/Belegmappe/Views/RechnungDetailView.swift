@@ -156,8 +156,11 @@ struct RechnungDetailView: View {
         .sheet(isPresented: $formatOffen) {
             if let scan { FormatView(rechnungID: r.id, scan: scan, vorschlag: formatVorschlag) }
         }
+        // Durchwischen in der Reihenfolge der Übersicht (1.0.14).
         .fullScreenCover(isPresented: $dokumentOffen) {
-            if let scan { DokumentView(url: scan, titel: r.titel, teilen: teilen) }
+            BlaettererView(folge: werk.blaetterfolge, start: r.id) { id in
+                if id != r.id { werk.oeffnen = id }
+            }
         }
         .confirmationDialog("Rechnung löschen?", isPresented: $loeschfrage, titleVisibility: .visible) {
             Button("Löschen", role: .destructive) {

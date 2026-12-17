@@ -20,6 +20,10 @@ struct UebersichtView: View {
     @State private var fuerBescheid = false
     @State private var bescheidQuelle: Erfassungsquelle?
     @State private var eingangFrage: Belegwerk.Eingang?
+    /// Blätterer direkt aus der Übersicht (Kontextmenü „Beleg ansehen").
+    @State private var blaettern: Ansicht2?
+
+    struct Ansicht2: Identifiable { let id: UUID }
     /// Was der Scanner liefern soll: `nil` = der Leser entscheidet.
     @State private var scanArt: Belegart?
     @State private var quelle: Erfassungsquelle?
@@ -160,6 +164,12 @@ struct UebersichtView: View {
         .sheet(isPresented: $kopien) { DruckView() }
         .sheet(isPresented: $einreichen) { EinreichungView() }
         .sheet(isPresented: $steuer) { SteuerView() }
+        .fullScreenCover(item: $blaettern) { start in
+            BlaettererView(folge: werk.blaetterfolge, start: start.id) { id in
+                pfad = NavigationPath([id])
+            }
+        }
+        .onChange(of: folgeIDs, initial: true) { _, neu in werk.blaetterfolge = neu }
         .sheet(item: $bescheidQuelle) { q in BescheidView(quelle: q) }
         .confirmationDialog("Was ist das?", isPresented: Binding(get: { eingangFrage != nil },
                                                                  set: { if !$0 { eingangFrage = nil; werk.eingang = nil } }),
@@ -437,9 +447,22 @@ struct UebersichtView: View {
         .padding(.bottom, 8)
     }
 
+    /// Die Belege in der Reihenfolge, in der sie gerade zu sehen sind —
+    /// für das Durchwischen.
+    private var folgeIDs: [UUID] {
+        var ids: [UUID] = []
+        for g in gruppen(werk.sichtbar(archiv: archiv, suche: suche)) {
+            for r in g.rechnungen { ids.append(r.id) }
+        }
+        return ids
+    }
+
     @ViewBuilder
     private func kontextmenue(_ r: Rechnung) -> some View {
         let p = werk.person(r.personID)
+        Button { blaettern = Ansicht2(id: r.id) } label: {
+            Label("Beleg ansehen und durchwischen", systemImage: "rectangle.stack")
+        }
         if !r.bezahlt {
             Button { werk.schritt(\.bezahltAm, an: r.id, gesetzt: true) } label: {
                 Label("Als bezahlt markieren", systemImage: "checkmark.circle")
