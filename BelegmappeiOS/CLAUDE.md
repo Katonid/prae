@@ -23,6 +23,8 @@
   1.0.3 (4): Ausdrucke je Rechnung einstellbar.
   1.0.4 (5): Face ID startet von selbst, auch nach der Rückkehr aus dem
   Hintergrund.
+  1.0.5 (6): Papierformat je Beleg (Rezept, A5, A6, Bon, eigene Breite),
+  Druck in echter Größe auch aus der Rechnung heraus.
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - Zweck (Ansage des Nutzers, 12/2026): Arztrechnungen als Privatpatient mit
@@ -80,7 +82,7 @@
   Grundtypen, Leser, Rechnung und Abgleich mit `Tests/LeserTest.swift` als
   Hauptprogramm (nachgebaute Belege: Internist, PVS, Zahnarzt, Labor mit
   OCR-Fehler in der IBAN, Privatrezept, Kassenbon, Mahnung; dazu
-  Doppelerkennung, Empfängerbuch und Ausdrucke je Rechnung; 97 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
+  Doppelerkennung, Empfängerbuch, Ausdrucke je Rechnung und Papierformat; 115 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
   Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die
   Tests laufen; wer eine echte Rechnung findet, an der eine Regel
   scheitert, baut sie (anonymisiert) als Fall nach.**
@@ -173,6 +175,31 @@
   in der Sammelliste (`DruckView`) je Zeile über das „n×"-Menü — dort
   Haken und Menü als ZWEI Tippflächen, ein Menü in einem Knopf bekäme in
   der Liste keinen eigenen Tipp.
+- **Papierformat** (1.0.5, Ansage des Nutzers: „ein Rezept in A6 wird
+  flächenfüllend auf A4 gedruckt"). `Papierformat` in `Grundtypen.swift`
+  (A4, A5, A6, Rezept = DIN A6 quer 148 × 105 mm/Muster 16, Kassenbon
+  80 mm, eigene Breite), `Rechnung.format` (`nil` = wie die Datei — ältere
+  Rechnungen, eingelesene PDFs mit passender Größe) und `formatBreiteMM`.
+  `PDFWerk.formatieren` setzt jede Seite VERLUSTFREI auf die echte Größe
+  (zeichnet die alte Seite skaliert, Textebene bleibt). Erkannt wird
+  (`Papierformat.erkennen`): lang und schmal → Bon; eindeutige Rezeptmarke
+  im Text („Muster 16", „aut idem", „Gebühr frei", „Privatrezept" … — NICHT
+  „Rezept" allein, das steht als GOÄ 2 auf Arztrechnungen) → Rezept; quer →
+  Rezept; sonst A4 bzw. A5 beim Apothekenbeleg. **A4 und A5 sind an der
+  Form nicht zu unterscheiden** (beide 1 : 1,41) — dafür die Wahl beim
+  Erfassen (Karte mit `BlattSkizze`) und in der Rechnung (`FormatView`,
+  Menü und Karte „Ausdrucke"). Ältere Belege, deren PDF nicht zur
+  erkannten Größe passt (`PDFWerk.passt`, 8 %), bekommen in der Rechnung
+  den Hinweis „Wird blattfüllend gedruckt" mit einem Tipp zum Umstellen.
+  Der Seiteneditor bringt neue/gedrehte Seiten in dasselbe Format.
+  **Zwei Fehler bis 1.0.4:** „Drucken" in der Rechnung und in der
+  Dokumentansicht gab das PDF unverändert an iOS, das jede Seite aufs Blatt
+  zieht — jetzt `Druckwerk.einzeln` (über `bogen`). Und `Druckwerk.drucken`
+  druckt über `Bogenrenderer` (`UIPrintPageRenderer`) im Maßstab 1 : 1
+  statt als `printingItem` (iOS verkleinert auf den bedruckbaren Bereich,
+  ein Rezept käme ein paar Prozent zu klein heraus); `Papierwahl` wählt A4.
+  NICHT gemessen: ob der Renderer auf einem echten Drucker genau 148 mm
+  liefert.
 - **Mahnungen** (`Rechnung.mahnungen`, `Mahnung`): Stufe 0 =
   Zahlungserinnerung … 3 = letzte Mahnung. Die Frist der jüngsten Mahnung
   ersetzt das Zahlungsziel (`zahlenBis`) — für Dringlichkeit, Sortierung,

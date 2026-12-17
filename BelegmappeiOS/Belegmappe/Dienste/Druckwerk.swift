@@ -113,7 +113,20 @@ enum Druckwerk {
         info.outputType = .general
         info.duplex = .none
         steuerung.printInfo = info
-        steuerung.printingItem = daten
+        // In ECHTER Größe drucken: Ein PDF als `printingItem` zieht iOS auf
+        // den bedruckbaren Bereich — ein Rezept käme dann ein paar Prozent
+        // kleiner heraus. Der eigene Renderer setzt das A4-Blatt 1 : 1 aufs
+        // Papier (nur auf kleinerem Papier wie Letter wird verkleinert).
+        steuerung.printingItem = nil
+        steuerung.printingItems = nil
+        steuerung.printFormatter = nil
+        if let renderer = Bogenrenderer(daten: daten) {
+            steuerung.printPageRenderer = renderer
+        } else {
+            steuerung.printPageRenderer = nil
+            steuerung.printingItem = daten
+        }
+        steuerung.delegate = papierwahl
         return await withCheckedContinuation { fortsetzung in
             let fertig: UIPrintInteractionController.CompletionHandler = { _, gedruckt, _ in
                 fortsetzung.resume(returning: gedruckt)
@@ -127,6 +140,16 @@ enum Druckwerk {
             }
         }
     }
+
+    /// Druckt EINEN Beleg einmal, in Originalgröße auf A4 — mit Druckdialog.
+    /// Für „Drucken" in der Rechnung und in der Dokumentansicht; bis 1.0.4
+    /// ging das PDF dort unverändert an iOS und wurde blattfüllend gedruckt.
+    static func einzeln(_ daten: Data, name: String) async {
+        guard let bogen = bogen([(pdf: daten, exemplare: 1)]) else { return }
+        _ = await drucken(bogen, name: name, drucker: nil)
+    }
+
+    private static let papierwahl = Papierwahl()
 
     /// Einmal einen Drucker wählen und merken.
     static func druckerWaehlen(vorher: URL?) async -> UIPrinter? {
@@ -156,5 +179,47 @@ enum Druckwerk {
         guard let ansicht = oben?.view else { return nil }
         let b = ansicht.bounds
         return (ansicht, CGRect(x: b.midX - 1, y: b.midY - 1, width: 2, height: 2))
+    }
+}
+
+/// Wählt A4 aus dem, was der Drucker anbietet.
+@MainActor
+private final class Papierwahl: NSObject, UIPrintInteractionControllerDelegate {
+    func printInteractionController(_ printInteractionController: UIPrintInteractionController,
+                                    choosePaper paperList: [UIPrintPaper]) -> UIPrintPaper {
+        UIPrintPaper.bestPaper(forPageSize: Druckwerk.a4, withPapersFrom: paperList)
+    }
+}
+
+/// Zeichnet die Blätter des Bogens im Maßstab 1 : 1 auf das Papier.
+/// Die Koordinaten in `drawPage` sind die des Papiers (oben links = 0, 0).
+final class Bogenrenderer: UIPrintPageRenderer {
+    private let dokument: CGPDFDocument
+
+    init?(daten: Data) {
+        guard let quelle = CGDataProvider(data: daten as CFData),
+              let dokument = CGPDFDocument(quelle), dokument.numberOfPages > 0 else { return nil }
+        self.dokument = dokument
+        super.init()
+    }
+
+    override var numberOfPages: Int { dokument.numberOfPages }
+
+    override func drawPage(at pageIndex: Int, in printableRect: CGRect) {
+        guard let seite = dokument.page(at: pageIndex + 1),
+              let c = UIGraphicsGetCurrentContext() else { return }
+        let papier = paperRect
+        let box = seite.getBoxRect(.mediaBox)
+        guard box.width > 0, box.height > 0, papier.width > 0 else { return }
+        let s = min(1, papier.width / box.width, papier.height / box.height)
+        let w = box.width * s, h = box.height * s
+        let x = papier.minX + (papier.width - w) / 2
+        let y = papier.minY + (papier.height - h) / 2
+        c.saveGState()
+        c.translateBy(x: x, y: y + h)
+        c.scaleBy(x: s, y: -s)
+        c.translateBy(x: -box.minX, y: -box.minY)
+        c.drawPDFPage(seite)
+        c.restoreGState()
     }
 }

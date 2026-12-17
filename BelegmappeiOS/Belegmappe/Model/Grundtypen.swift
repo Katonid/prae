@@ -219,3 +219,109 @@ enum Belegart: String, Codable, CaseIterable, Identifiable, Sendable {
         }
     }
 }
+
+// MARK: - Papierformat
+
+/// Wie groß ein Beleg in Wirklichkeit ist — damit er in DIESER Größe gedruckt
+/// wird und nicht auf A4 aufgeblasen (Ansage des Nutzers, 12/2026: „ein
+/// Rezept im A6-Format wird flächenfüllend auf A4 gedruckt").
+///
+/// Das Kassen- und Privatrezept (Muster 16) ist DIN A6 quer, 148 × 105 mm.
+/// Die Form eines Scans sagt A4 und A5 NICHT auseinander (beide 1 : 1,41);
+/// deshalb erkennt die App nur, was sie sicher erkennen kann, und der Nutzer
+/// stellt den Rest ein.
+enum Papierformat: String, Codable, CaseIterable, Identifiable, Sendable {
+    case a4, a5, a6, rezept, bon, eigen
+
+    var id: String { rawValue }
+
+    var titel: String {
+        switch self {
+        case .a4: return "DIN A4"
+        case .a5: return "DIN A5"
+        case .a6: return "DIN A6"
+        case .rezept: return "Rezept"
+        case .bon: return "Kassenbon"
+        case .eigen: return "Eigene Breite"
+        }
+    }
+
+    var hinweis: String {
+        switch self {
+        case .a4: return "210 × 297 mm · Rechnung, Brief"
+        case .a5: return "148 × 210 mm · halbe Seite"
+        case .a6: return "105 × 148 mm · Postkarte, Quittung"
+        case .rezept: return "148 × 105 mm · DIN A6 quer, Muster 16"
+        case .bon: return "8 cm breit · Kasse, Apotheke"
+        case .eigen: return "Breite selbst angeben"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .a4, .a5, .a6: return "doc"
+        case .rezept: return "cross.case"
+        case .bon: return "scroll"
+        case .eigen: return "ruler"
+        }
+    }
+
+    /// Kurze und lange Seite in mm; `nil` = nur die Breite steht fest, die
+    /// Höhe ergibt sich aus dem Scan.
+    var masse: (kurz: Double, lang: Double)? {
+        switch self {
+        case .a4: return (210, 297)
+        case .a5: return (148, 210)
+        case .a6, .rezept: return (105, 148)
+        case .bon, .eigen: return nil
+        }
+    }
+
+    static let bonBreiteMM = 80
+    static let eigeneVorgabeMM = 120
+
+    /// Die Seitengröße in mm für eine Seite mit dieser Form (Breite und Höhe
+    /// in beliebiger Einheit). Bei den DIN-Formaten wird die Seite so groß,
+    /// dass sie in das Format passt — hochkant oder quer, wie der Scan liegt.
+    /// Ein Scan ist nie genau 1 : 1,41; er wird nicht verzerrt.
+    func seite(breite: Double, hoehe: Double, eigeneBreiteMM: Int? = nil) -> (breite: Double, hoehe: Double) {
+        let b = max(breite, 1), h = max(hoehe, 1)
+        if let m = masse {
+            let quer = b > h
+            let fb = quer ? m.lang : m.kurz
+            let fh = quer ? m.kurz : m.lang
+            let s = min(fb / b, fh / h)
+            return (b * s, h * s)
+        }
+        let breiteMM = Double(self == .bon ? Papierformat.bonBreiteMM : (eigeneBreiteMM ?? Papierformat.eigeneVorgabeMM))
+        return (breiteMM, breiteMM * h / b)
+    }
+
+    /// Millimeter in PDF-Punkt (1/72 Zoll).
+    static func punkte(_ mm: Double) -> Double { mm * 72 / 25.4 }
+    static func millimeter(_ punkte: Double) -> Double { punkte * 25.4 / 72 }
+
+    /// Steht auf dem Beleg, dass er ein Rezept ist? Nur eindeutige Marken —
+    /// „Rezept" allein steht auch auf Arztrechnungen (GOÄ 2:
+    /// „Wiederholungsrezept").
+    static func rezeptMarke(_ text: String) -> Bool {
+        let t = text.lowercased()
+        let marken = ["muster 16", "privatrezept", "privat-rezept", "aut idem", "aut-idem", "noctu",
+                      "gebühr frei", "gebühr pfl", "geb.-pfl", "gebühren-pfl", "betriebsstätten-nr",
+                      "kostenträgerkennung", "btm-rezept", "grünes rezept", "apotheken-nummer", "apotheken-nr"]
+        return marken.contains { t.contains($0) }
+    }
+
+    /// Format aus der Form der ersten Seite und dem gelesenen Text.
+    /// - Lang und schmal (Höhe > 1,8 × Breite): Kassenbon.
+    /// - Rezeptmarke im Text: Rezept — auch wenn es hochkant gescannt wurde.
+    /// - Quer: Rezept (das häufigste querliegende Blatt beim Arzt).
+    /// - Hochkant: Apothekenbeleg A5, sonst A4.
+    static func erkennen(breite: Double, hoehe: Double, text: String, art: Belegart) -> Papierformat {
+        let verhaeltnis = hoehe / max(breite, 1)
+        if verhaeltnis > 1.8 { return .bon }
+        if rezeptMarke(text) { return .rezept }
+        if verhaeltnis < 0.85 { return .rezept }
+        return art == .apotheke ? .a5 : .a4
+    }
+}

@@ -338,6 +338,35 @@ if var r = gelesen {
     erwarte("Zahl gesichert", wieder?.kopien, 2, "Kopien")
 }
 
+// MARK: Papierformat
+
+func mm(_ w: (breite: Double, hoehe: Double)) -> String { "\(Int(w.breite.rounded())) × \(Int(w.hoehe.rounded()))" }
+let rezepttext = "Muster 16\nGebühr frei\naut idem\nBetriebsstätten-Nr 123456789"
+erwarte("Rezept quer", Papierformat.erkennen(breite: 1480, hoehe: 1050, text: "", art: .arztrechnung), .rezept, "Format")
+erwarte("Rezept hochkant mit Marke", Papierformat.erkennen(breite: 1050, hoehe: 1480, text: rezepttext, art: .arztrechnung), .rezept, "Format")
+erwarte("Privatrezept", Papierformat.erkennen(breite: 2100, hoehe: 2970, text: "PRIVATREZEPT\nRp.", art: .apotheke), .rezept, "Format")
+erwarte("Arztrechnung", Papierformat.erkennen(breite: 2100, hoehe: 2970, text: "Ausstellung Wiederholungsrezept", art: .arztrechnung), .a4, "Format")
+erwarte("Kassenbon", Papierformat.erkennen(breite: 600, hoehe: 1800, text: "Apotheke am Markt", art: .apotheke), .bon, "Format")
+erwarte("Apothekenquittung", Papierformat.erkennen(breite: 1480, hoehe: 2100, text: "Quittung", art: .apotheke), .a5, "Format")
+erwarte("Rezept quer mm", mm(Papierformat.rezept.seite(breite: 1480, hoehe: 1050)), "148 × 105", "Format")
+erwarte("Rezept hochkant mm", mm(Papierformat.rezept.seite(breite: 1050, hoehe: 1480)), "105 × 148", "Format")
+erwarte("A4 mm", mm(Papierformat.a4.seite(breite: 1000, hoehe: 1414)), "210 × 297", "Format")
+erwarte("A4 schmaler Scan passt hinein", mm(Papierformat.a4.seite(breite: 1000, hoehe: 1500)), "198 × 297", "Format")
+erwarte("A5 mm", mm(Papierformat.a5.seite(breite: 1000, hoehe: 1414)), "148 × 209", "Format")
+erwarte("Bon mm", mm(Papierformat.bon.seite(breite: 600, hoehe: 1800)), "80 × 240", "Format")
+erwarte("Eigen mm", mm(Papierformat.eigen.seite(breite: 1000, hoehe: 500, eigeneBreiteMM: 170)), "170 × 85", "Format")
+erwarte("Punkte A4", Int(Papierformat.punkte(210).rounded()), 595, "Format")
+if var r = gelesen {
+    r.format = .eigen
+    r.formatBreiteMM = 170
+    let wieder = try? JSONDecoder().decode(Rechnung.self, from: JSONEncoder().encode(r))
+    erwarte("Format gesichert", wieder?.format, .eigen, "Format")
+    erwarte("Breite gesichert", wieder?.formatBreiteMM, 170, "Format")
+}
+erwarte("alte Rechnung ohne Format", gelesen.map { $0.format == nil }, true, "Format")
+let unbekannt = #"{"id":"6F1C2E9A-1111-4E0B-9C7A-2B1D3E4F5A6B","format":"b5"}"#
+erwarte("unbekanntes Format stört nicht", (try? JSONDecoder().decode(Rechnung.self, from: Data(unbekannt.utf8))).map { $0.format == nil }, true, "Format")
+
 // MARK: Grundtypen
 
 erwarte("Geld 1", Geld.cent(aus: "1.234,56 €"), 123456, "Geld")

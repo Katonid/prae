@@ -193,6 +193,12 @@ struct Rechnung: Identifiable, Hashable, Codable, Sendable {
     /// Wann die Ausdrucke für die Einreichung gedruckt wurden — damit
     /// „Kopien drucken" in der Übersicht nur noch Fehlendes druckt.
     var gedrucktAm: Date?
+    /// Wie groß der Beleg in Wirklichkeit ist; das PDF hat genau diese
+    /// Größe, und so wird er gedruckt. `nil` = wie die Datei ist (ältere
+    /// Rechnungen, eingelesene PDFs).
+    var format: Papierformat?
+    /// Nur bei `format == .eigen`: Breite in mm.
+    var formatBreiteMM: Int?
 
     /// `nil` = automatisch (archiviert, wenn alles erledigt ist);
     /// `true`/`false` = von Hand ins Archiv gelegt bzw. herausgeholt.
@@ -238,7 +244,7 @@ struct Rechnung: Identifiable, Hashable, Codable, Sendable {
         case rechnungsdatum, betragCent, faelligAm, faelligAngenommen
         case empfaenger, iban, bic, verwendungszweck
         case bezahltAm, kasseEingereichtAm, beihilfeEingereichtAm, kasseErstattetAm, beihilfeErstattetAm
-        case kasseErstattetCent, beihilfeErstattetCent, mahnungen, kopien, gedrucktAm, archivVonHand
+        case kasseErstattetCent, beihilfeErstattetCent, mahnungen, kopien, gedrucktAm, format, formatBreiteMM, archivVonHand
         case notiz, seiten, texterkennung, erfasstAm, geaendert, ordnerpfad
     }
 
@@ -271,6 +277,8 @@ struct Rechnung: Identifiable, Hashable, Codable, Sendable {
         mahnungen = c.wert(.mahnungen, [Mahnung]())
         kopien = (c.wahlweise(.kopien) as Int?).map { max(0, min(9, $0)) }
         gedrucktAm = c.wahlweise(.gedrucktAm)
+        format = c.wahlweise(.format)
+        formatBreiteMM = (c.wahlweise(.formatBreiteMM) as Int?).map { max(30, min(300, $0)) }
         archivVonHand = c.wahlweise(.archivVonHand)
         notiz = c.wert(.notiz, "")
         seiten = c.wert(.seiten, 0)

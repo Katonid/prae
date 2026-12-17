@@ -216,9 +216,17 @@ struct SeitenEditorView: View {
             }
             return (neu.pageCount > 0 ? neu.dataRepresentation() : nil, neueBilder)
         }.value
-        guard let daten = ergebnis.0 else {
+        guard var daten = ergebnis.0 else {
             sichert = false
             return
+        }
+        // Neue und gedrehte Seiten in die Größe der übrigen bringen.
+        if let f = (werk.rechnung(rechnung.id) ?? rechnung).format {
+            let roh = daten
+            let breite = (werk.rechnung(rechnung.id) ?? rechnung).formatBreiteMM
+            daten = await Task.detached(priority: .userInitiated) {
+                PDFWerk.formatieren(roh, format: f, eigeneBreiteMM: breite)
+            }.value
         }
         // Neue Seiten lesen und nur ergänzen, was bisher fehlte.
         var zusatz = ""

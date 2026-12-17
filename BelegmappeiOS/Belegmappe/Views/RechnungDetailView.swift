@@ -21,6 +21,10 @@ struct RechnungDetailView: View {
     @State private var mahnungBearbeiten: Mahnung?
     @State private var mahnungAnsehen: URL?
     @State private var druckt = false
+    @State private var formatOffen = false
+    /// Für Belege ohne Format (vor 1.0.5 erfasst), deren PDF nicht zur
+    /// erkannten Größe passt — etwa ein Rezept, das als A4 abgelegt wurde.
+    @State private var formatVorschlag: Papierformat?
 
     var body: some View {
         if let r = werk.rechnung(id) {
@@ -35,6 +39,7 @@ struct RechnungDetailView: View {
         return ScrollView {
             VStack(spacing: 18) {
                 kopf(r, p)
+                if let f = formatVorschlag, r.format == nil { formatHinweis(r, f) }
                 if !r.mahnungen.isEmpty { mahnungen(r) }
                 if !r.bezahlt { zahlung(r) }
                 if !r.eingereicht(p) && !r.imArchiv(p) {
@@ -69,6 +74,10 @@ struct RechnungDetailView: View {
                     Divider()
                     Button { drucken(r) } label: { Label("Drucken", systemImage: "printer") }
                         .disabled(scan == nil)
+                    Button { formatOffen = true } label: {
+                        Label("Papierformat: " + Formattext.titel(r.format), systemImage: "ruler")
+                    }
+                    .disabled(scan == nil)
                     if r.exemplare(p) > 0 {
                         Button {
                             Task { await kopienDrucken(r, max(1, r.offeneKopien(p) > 0 ? r.offeneKopien(p) : r.exemplare(p))) }
@@ -111,6 +120,9 @@ struct RechnungDetailView: View {
             DokumentView(url: a.url, titel: "Mahnung", teilen: nil)
         }
         .sheet(isPresented: $ueberweisen) { UeberweisungView(id: r.id) }
+        .sheet(isPresented: $formatOffen) {
+            if let scan { FormatView(rechnungID: r.id, scan: scan, vorschlag: formatVorschlag) }
+        }
         .sheet(isPresented: $dokumentOffen) {
             if let scan { DokumentView(url: scan, titel: r.titel, teilen: teilen) }
         }
@@ -299,6 +311,18 @@ struct RechnungDetailView: View {
             KopienWahl(anzahl: offen, vorgabe: p?.kopien ?? 0, gedrucktAm: r.gedrucktAm) { neu in
                 werk.kopienSetzen(neu, fuer: r.id)
             }
+            Button { formatOffen = true } label: {
+                HStack {
+                    Label("Papierformat", systemImage: "ruler")
+                    Spacer()
+                    Text(Formattext.titel(r.format)).foregroundStyle(.secondary)
+                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
+                }
+                .font(.subheadline)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(scan == nil)
             if offen > 0 {
                 Button {
                     Task { await kopienDrucken(r, offen) }
@@ -316,6 +340,50 @@ struct RechnungDetailView: View {
         }
         .padding(18)
         .karte()
+    }
+
+    /// Älterer Beleg, der nach seiner Form kein A4 ist: in einem Tipp auf
+    /// die richtige Größe stellen.
+    private func formatHinweis(_ r: Rechnung, _ f: Papierformat) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 14) {
+                BlattSkizze(belegMM: (210, 297), bild: vorschau, breite: 44)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Wird blattfüllend gedruckt").font(.headline)
+                    Text("Sieht aus wie: \(f.titel) (\(f.hinweis)). In dieser Größe ablegen und drucken?")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            HStack {
+                Button {
+                    Task { await formatSetzen(r, f) }
+                } label: {
+                    Label("Auf \(f.titel) stellen", systemImage: "arrow.down.right.and.arrow.up.left")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Stil.petrol)
+                Button("Anderes Format …") { formatOffen = true }
+                    .buttonStyle(.borderless)
+                    .font(.subheadline)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .karte()
+    }
+
+    private func formatSetzen(_ r: Rechnung, _ f: Papierformat) async {
+        guard let scan, let daten = try? Data(contentsOf: scan) else { return }
+        let neu = await Task.detached(priority: .userInitiated) {
+            PDFWerk.formatieren(daten, format: f, eigeneBreiteMM: nil)
+        }.value
+        var geaendert = werk.rechnung(r.id) ?? r
+        geaendert.format = f
+        werk.scanErsetzen(neu, seiten: PDFWerk.seitenzahl(neu), rechnung: geaendert)
+        withAnimation { formatVorschlag = nil }
+        werk.meldung = .init(text: "Papierformat: \(f.titel)", symbol: "ruler")
     }
 
     private func einreichText(_ r: Rechnung, _ p: Person?) -> String {
@@ -540,6 +608,12 @@ struct RechnungDetailView: View {
         guard let ablage = werk.ablage, let url = await ablage.scanBereitstellen(r.id) else { return }
         scan = url
         vorschau = await Vorschaubilder.shared.laden(url: url, schluessel: r.id.uuidString, breite: 300)
+        formatVorschlag = nil
+        if r.format == nil, let daten = try? Data(contentsOf: url), let g = PDFWerk.ersteSeite(daten) {
+            let f = Papierformat.erkennen(breite: Double(g.width), hoehe: Double(g.height),
+                                          text: r.texterkennung, art: r.art)
+            if !PDFWerk.passt(daten, zu: f) { formatVorschlag = f }
+        }
         teilen = Teilen.kopie(von: url, name: (Ablage.belegpfad(r, person: p) as NSString).lastPathComponent)
     }
 
@@ -551,14 +625,8 @@ struct RechnungDetailView: View {
     }
 
     private func drucken(_ r: Rechnung) {
-        guard let scan else { return }
-        let info = UIPrintInfo(dictionary: nil)
-        info.jobName = r.titel
-        info.outputType = .general
-        let steuerung = UIPrintInteractionController.shared
-        steuerung.printInfo = info
-        steuerung.printingItem = scan
-        steuerung.present(animated: true)
+        guard let scan, let daten = try? Data(contentsOf: scan) else { return }
+        Task { await Druckwerk.einzeln(daten, name: r.titel) }
     }
 }
 
@@ -639,12 +707,8 @@ struct DokumentView: View {
                     ToolbarItemGroup(placement: .topBarLeading) {
                         ShareLink(item: teilen ?? url) { Image(systemName: "square.and.arrow.up") }
                         Button {
-                            let s = UIPrintInteractionController.shared
-                            let info = UIPrintInfo(dictionary: nil)
-                            info.jobName = titel
-                            s.printInfo = info
-                            s.printingItem = url
-                            s.present(animated: true)
+                            guard let daten = try? Data(contentsOf: url) else { return }
+                            Task { await Druckwerk.einzeln(daten, name: titel) }
                         } label: {
                             Image(systemName: "printer")
                         }
