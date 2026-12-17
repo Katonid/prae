@@ -250,6 +250,15 @@ final class Ablage: @unchecked Sendable {
         return pfad
     }
 
+    /// Legt eine exportierte Tabelle in den sichtbaren Ordner („Tabellen").
+    /// Gleichnamiges wird ersetzt — derselbe Export am selben Tag ist
+    /// dieselbe Datei.
+    func tabelleAblegen(_ daten: Data, name: String) throws -> URL {
+        let ziel = belegOrdner.appendingPathComponent("Tabellen", isDirectory: true).appendingPathComponent(name)
+        try schreiben(daten, nach: ziel)
+        return ziel
+    }
+
     /// „Thomas/2026/2026-12-03 – Dr. med. Andreas Huber – Innere Medizin – 77,93 €.pdf"
     static func belegpfad(_ r: Rechnung, person: Person?) -> String {
         let tag = r.rechnungsdatum ?? Kalendertag(r.erfasstAm)

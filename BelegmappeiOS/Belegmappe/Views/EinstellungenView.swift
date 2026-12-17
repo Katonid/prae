@@ -106,8 +106,8 @@ struct EinstellungenView: View {
                     Text("Ablage")
                 } footer: {
                     Text(werk.ablage?.inWolke == true
-                         ? "Rechnungen gleichen sich über iCloud zwischen deinen Geräten ab. Jede Rechnung liegt zusätzlich gut benannt als PDF in iCloud Drive → Belegmappe → Person → Jahr. Diese Kopien darfst du verschieben oder löschen; das Original bleibt in der App."
-                         : "iCloud ist nicht erreichbar – bist du angemeldet und ist iCloud Drive eingeschaltet? Bis dahin liegt alles auf diesem Gerät (Dateien → Auf meinem iPhone → Belegmappe) und zieht in die Wolke um, sobald sie da ist.")
+                         ? "Rechnungen gleichen sich über iCloud zwischen deinen Geräten ab. Jede Rechnung liegt zusätzlich gut benannt als PDF in iCloud Drive → Arztrechnungen → Person → Jahr. Diese Kopien darfst du verschieben oder löschen; das Original bleibt in der App."
+                         : "iCloud ist nicht erreichbar – bist du angemeldet und ist iCloud Drive eingeschaltet? Bis dahin liegt alles auf diesem Gerät (Dateien → Auf meinem iPhone → Arztrechnungen) und zieht in die Wolke um, sobald sie da ist.")
                 }
 
                 Section {

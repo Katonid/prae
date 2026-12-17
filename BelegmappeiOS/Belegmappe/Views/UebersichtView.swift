@@ -11,6 +11,7 @@ struct UebersichtView: View {
     @State private var suche = ""
     @State private var pfad = NavigationPath()
     @State private var einstellungen = false
+    @State private var export = false
     @State private var quelle: Erfassungsquelle?
     @State private var scanner = false
     @State private var fotoauswahl: [PhotosPickerItem] = []
@@ -89,6 +90,13 @@ struct UebersichtView: View {
                     }
                     .accessibilityLabel("Sortieren")
                     Button {
+                        export = true
+                    } label: {
+                        Image(systemName: "tablecells")
+                    }
+                    .accessibilityLabel("Als Tabelle exportieren")
+                    .disabled(werk.rechnungen.isEmpty)
+                    Button {
                         einstellungen = true
                     } label: {
                         Image(systemName: "gearshape")
@@ -102,6 +110,7 @@ struct UebersichtView: View {
             }
         }
         .sheet(isPresented: $einstellungen) { EinstellungenView() }
+        .sheet(isPresented: $export) { ExportView(personID: werk.aktivePersonID) }
         .fullScreenCover(isPresented: $scanner) {
             Dokumentscanner { seiten in
                 scanner = false
