@@ -29,9 +29,19 @@ final class Einstellungen {
     /// Sammeldruck eingestellt und hier gemerkt. Gedruckt wird die Differenz
     /// zu dem, was schon auf Papier da ist.
     var ausfertigungen: Int { didSet { d.set(ausfertigungen, forKey: "ausfertigungen") } }
+    /// Beidseitig drucken (1.0.9): Eine zweiseitige Rechnung kommt auf EIN
+    /// Blatt, jeder Beleg beginnt auf einem neuen Blatt. `Druckwerk` liest
+    /// denselben Schlüssel.
+    var beidseitig: Bool { didSet { d.set(beidseitig, forKey: "beidseitig") } }
+    /// Die letzten Druckaufträge — zum Zurücknehmen, wenn nichts oder nicht
+    /// alles aus dem Drucker kam.
+    var druckauftraege: [Druckauftrag] {
+        didSet { d.set(try? JSONEncoder().encode(druckauftraege), forKey: "druckauftraege") }
+    }
 
     init() {
-        d.register(defaults: ["erinnerungenAn": true, "vorlaufTage": 3, "stunde": 9, "sperreAn": true, "ausfertigungen": 2])
+        d.register(defaults: ["erinnerungenAn": true, "vorlaufTage": 3, "stunde": 9, "sperreAn": true, "ausfertigungen": 2,
+                              "beidseitig": true])
         erinnerungenAn = d.bool(forKey: "erinnerungenAn")
         vorlaufTage = d.integer(forKey: "vorlaufTage")
         stunde = d.integer(forKey: "stunde")
@@ -43,6 +53,9 @@ final class Einstellungen {
         druckerURL = d.string(forKey: "druckerURL")
         druckerName = d.string(forKey: "druckerName")
         ausfertigungen = max(1, min(9, d.integer(forKey: "ausfertigungen")))
+        beidseitig = d.bool(forKey: "beidseitig")
+        let gemerkt = d.data(forKey: "druckauftraege").flatMap { try? JSONDecoder().decode([Druckauftrag].self, from: $0) } ?? []
+        druckauftraege = Druckauftrag.aufraeumen(gemerkt)
     }
 }
 
@@ -323,13 +336,22 @@ final class Belegwerk {
     /// Beleg je Blatt, kleine (Rezept, Kassenbon) in Originalgröße
     /// nebeneinander. Mit gemerktem Drucker ohne Rückfrage. Gelingt es,
     /// werden die Rechnungen als gedruckt vermerkt.
+    /// Liefert den gemerkten Druckauftrag (zum Zurücknehmen) oder `nil`.
     @discardableResult
-    func drucken(_ eintraege: [(rechnung: Rechnung, pdf: Data, exemplare: Int)], name: String) async -> Bool {
+    func drucken(_ eintraege: [(rechnung: Rechnung, pdf: Data, exemplare: Int)], name: String) async -> Druckauftrag? {
         let auftrag = eintraege.filter { $0.exemplare > 0 }
+        var belege: [(pdf: Data, exemplare: Int)] = []
+        for e in auftrag { belege.append((pdf: e.pdf, exemplare: e.exemplare)) }
         guard !auftrag.isEmpty,
-              let daten = Druckwerk.bogen(auftrag.map { ($0.pdf, $0.exemplare) }) else { return false }
+              let daten = Druckwerk.bogen(belege, beidseitig: einstellungen.beidseitig) else { return nil }
         let ok = await Druckwerk.drucken(daten, name: name, drucker: einstellungen.druckerURL.flatMap(URL.init(string:)))
-        guard ok else { return false }
+        guard ok else { return nil }
+        var posten: [Druckauftrag.Posten] = []
+        for e in auftrag {
+            posten.append(Druckauftrag.Posten(rechnungID: e.rechnung.id, titel: e.rechnung.titel, exemplare: e.exemplare))
+        }
+        let gemerkt = Druckauftrag(datum: Date(), name: name, posten: posten)
+        einstellungen.druckauftraege = Druckauftrag.aufraeumen([gemerkt] + einstellungen.druckauftraege)
         for e in auftrag {
             guard var r = rechnung(e.rechnung.id) else { continue }
             r.gedrucktAm = Date()
@@ -339,7 +361,34 @@ final class Belegwerk {
         let blaetter = auftrag.reduce(0) { $0 + $1.exemplare }
         meldung = Meldung(text: blaetter == 1 ? "1 Ausdruck an den Drucker geschickt" : "\(blaetter) Ausdrucke an den Drucker geschickt",
                           symbol: "printer.fill")
-        return true
+        return gemerkt
+    }
+
+    /// Nimmt einen Druckauftrag zurück: Was er gedruckt hat, zählt nicht mehr,
+    /// die Belege stehen wieder in der Druckliste.
+    func auftragZuruecknehmen(_ id: UUID) {
+        guard let i = einstellungen.druckauftraege.firstIndex(where: { $0.id == id }),
+              !einstellungen.druckauftraege[i].zurueckgenommen else { return }
+        let auftrag = einstellungen.druckauftraege[i]
+        for rid in Set(auftrag.posten.map(\.rechnungID)) {
+            guard var r = rechnung(rid) else { continue }
+            auftrag.zuruecknehmen(an: &r)
+            sichern(r, still: true)
+        }
+        einstellungen.druckauftraege[i].zurueckgenommen = true
+        meldung = Meldung(text: "Druckauftrag zurückgenommen – die Belege stehen wieder in der Druckliste",
+                          symbol: "arrow.uturn.backward.circle.fill")
+    }
+
+    /// Als eingereicht markieren — alle auf einmal, mit dem Datum von heute.
+    func einreichen(_ ids: [UUID], ziel: Einreichziel) {
+        for id in ids {
+            guard var r = rechnung(id), r[keyPath: ziel.eingereicht] == nil else { continue }
+            r[keyPath: ziel.eingereicht] = Date()
+            sichern(r, still: true)
+        }
+        meldung = Meldung(text: ids.count == 1 ? "1 Beleg als eingereicht markiert" : "\(ids.count) Belege als eingereicht markiert",
+                          symbol: "paperplane.fill")
     }
 
     func ablegen(_ r: Rechnung, insArchiv: Bool) {

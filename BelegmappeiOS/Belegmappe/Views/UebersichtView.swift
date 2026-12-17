@@ -13,6 +13,7 @@ struct UebersichtView: View {
     @State private var einstellungen = false
     @State private var export = false
     @State private var kopien = false
+    @State private var einreichen = false
     /// Was der Scanner liefern soll: `nil` = der Leser entscheidet.
     @State private var scanArt: Belegart?
     @State private var quelle: Erfassungsquelle?
@@ -114,6 +115,13 @@ struct UebersichtView: View {
                         .accessibilityValue("\(werk.ausstehendeAusdrucke.count) Belege")
                     }
                     Button {
+                        einreichen = true
+                    } label: {
+                        Image(systemName: "paperplane")
+                    }
+                    .accessibilityLabel("Einreichen: Anzahl und Summe")
+                    .disabled(werk.rechnungen.isEmpty)
+                    Button {
                         export = true
                     } label: {
                         Image(systemName: "tablecells")
@@ -136,6 +144,7 @@ struct UebersichtView: View {
         .sheet(isPresented: $einstellungen) { EinstellungenView() }
         .sheet(isPresented: $export) { ExportView(personID: werk.aktivePersonID) }
         .sheet(isPresented: $kopien) { DruckView() }
+        .sheet(isPresented: $einreichen) { EinreichungView() }
         .fullScreenCover(isPresented: $scanner) {
             Dokumentscanner { seiten in
                 scanner = false

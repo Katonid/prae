@@ -497,6 +497,108 @@ erwarte("nachlesen bei kaputter IBAN", Rechnungsleser.bankdatenNachlesen(["IBAN 
 erwarte("nicht nachlesen bei guter", Rechnungsleser.bankdatenNachlesen(["IBAN DE89 3704 0044 0532 0130 00"]), false, "Fußzeile")
 erwarte("nicht nachlesen ohne Bank", Rechnungsleser.bankdatenNachlesen(["Rechnungsbetrag 77,93 €"]), false, "Fußzeile")
 
+// MARK: Beidseitig drucken (1.0.9)
+
+let seiteA4 = CGSize(width: 595, height: 842)
+let rezeptA6 = CGSize(width: 420, height: 298)
+var plan = Bogenplan.planen([(seiten: [seiteA4, seiteA4], exemplare: 1)], beidseitig: true)
+erwarte("zweiseitig ohne Leerseite", plan, [.seite(beleg: 0, seite: 0, klein: false), .seite(beleg: 0, seite: 1, klein: false)], "Bogenplan")
+plan = Bogenplan.planen([(seiten: [seiteA4], exemplare: 1), (seiten: [seiteA4, seiteA4], exemplare: 1)], beidseitig: true)
+erwarte("einseitig: leere Rückseite", plan, [.seite(beleg: 0, seite: 0, klein: false), .leer,
+                                            .seite(beleg: 1, seite: 0, klein: false), .seite(beleg: 1, seite: 1, klein: false)], "Bogenplan")
+plan = Bogenplan.planen([(seiten: [seiteA4], exemplare: 2)], beidseitig: true)
+erwarte("zwei Exemplare auf zwei Blättern", plan, [.seite(beleg: 0, seite: 0, klein: false), .leer, .seite(beleg: 0, seite: 0, klein: false)], "Bogenplan")
+plan = Bogenplan.planen([(seiten: [seiteA4], exemplare: 2)], beidseitig: false)
+erwarte("einseitig ohne Leerseiten", plan, [.seite(beleg: 0, seite: 0, klein: false), .seite(beleg: 0, seite: 0, klein: false)], "Bogenplan")
+plan = Bogenplan.planen([(seiten: [seiteA4, seiteA4, seiteA4], exemplare: 1)], beidseitig: true)
+erwarte("dreiseitig: keine Leerseite am Ende", plan.count, 3, "Bogenplan")
+plan = Bogenplan.planen([(seiten: [rezeptA6], exemplare: 1), (seiten: [rezeptA6], exemplare: 1), (seiten: [seiteA4], exemplare: 1)], beidseitig: true)
+erwarte("großer Beleg zuerst, dann Leerseite", Array(plan.prefix(2)), [.seite(beleg: 2, seite: 0, klein: false), .leer], "Bogenplan")
+if case .sammel(let plaetze)? = plan.last {
+    erwarte("zwei Rezepte auf einem Sammelblatt", plaetze.map(\.beleg), [0, 1], "Bogenplan")
+    let ueberlappt = plaetze.count == 2 && plaetze[0].rahmen.intersects(plaetze[1].rahmen)
+    erwarte("Rezepte überlappen nicht", ueberlappt, false, "Bogenplan")
+    let a4Rahmen = CGRect(origin: .zero, size: Bogenplan.a4)
+    erwarte("Rezepte auf dem Blatt", plaetze.allSatisfy { a4Rahmen.contains($0.rahmen) }, true, "Bogenplan")
+} else {
+    erwarte("Sammelblatt am Ende", false, true, "Bogenplan")
+}
+plan = Bogenplan.planen([(seiten: [rezeptA6, seiteA4], exemplare: 1)], beidseitig: true)
+erwarte("Rezept + Verordnung als Beleg", plan, [.seite(beleg: 0, seite: 0, klein: true), .seite(beleg: 0, seite: 1, klein: false)], "Bogenplan")
+plan = Bogenplan.planen([(seiten: [seiteA4], exemplare: 0)], beidseitig: true)
+erwarte("nichts zu drucken", plan.isEmpty, true, "Bogenplan")
+
+// MARK: Druckauftrag zurücknehmen (1.0.9)
+
+var gedrucktR = Rechnung()
+gedrucktR.papier = 1
+gedrucktR.gedruckt = 1
+gedrucktR.gedrucktAm = Date()
+let auftrag1 = Druckauftrag(datum: Date(), name: "Test", posten: [.init(rechnungID: gedrucktR.id, titel: "Dr. Weber", exemplare: 1)])
+erwarte("fehlt nach dem Druck nichts", gedrucktR.fehlend(bei: 2), 0, "Druckauftrag")
+auftrag1.zuruecknehmen(an: &gedrucktR)
+erwarte("zurückgenommen: gedruckt 0", gedrucktR.gedruckt, 0, "Druckauftrag")
+erwarte("zurückgenommen: Datum weg", gedrucktR.gedrucktAm == nil, true, "Druckauftrag")
+erwarte("fehlt wieder einer", gedrucktR.fehlend(bei: 2), 1, "Druckauftrag")
+var zweimal = Rechnung()
+zweimal.gedruckt = 3
+zweimal.gedrucktAm = Date()
+Druckauftrag(datum: Date(), name: "x", posten: [.init(rechnungID: zweimal.id, titel: "a", exemplare: 2)]).zuruecknehmen(an: &zweimal)
+erwarte("nur der Auftrag wird abgezogen", zweimal.gedruckt, 1, "Druckauftrag")
+erwarte("Datum bleibt bei Rest", zweimal.gedrucktAm != nil, true, "Druckauftrag")
+var fremd = Rechnung()
+fremd.gedruckt = 2
+auftrag1.zuruecknehmen(an: &fremd)
+erwarte("fremde Rechnung unberührt", fremd.gedruckt, 2, "Druckauftrag")
+var nieUnterNull = Rechnung()
+Druckauftrag(datum: Date(), name: "x", posten: [.init(rechnungID: nieUnterNull.id, titel: "a", exemplare: 2)]).zuruecknehmen(an: &nieUnterNull)
+erwarte("nie unter null", nieUnterNull.gedruckt, 0, "Druckauftrag")
+let jetzt = Date()
+var viele: [Druckauftrag] = []
+for i in 0..<30 { viele.append(Druckauftrag(datum: jetzt.addingTimeInterval(Double(-i) * 3600), name: "\(i)", posten: [])) }
+viele.append(Druckauftrag(datum: jetzt.addingTimeInterval(-90 * 24 * 3600), name: "alt", posten: []))
+let aufgeraeumt = Druckauftrag.aufraeumen(viele.shuffled(), jetzt: jetzt)
+erwarte("höchstens 20 gemerkt", aufgeraeumt.count, 20, "Druckauftrag")
+erwarte("jüngster zuerst", aufgeraeumt.first?.name, "0", "Druckauftrag")
+erwarte("alter fällt weg", aufgeraeumt.contains { $0.name == "alt" }, false, "Druckauftrag")
+let kodiert = try! JSONEncoder().encode([auftrag1])
+erwarte("Auftrag lässt sich merken", try? JSONDecoder().decode([Druckauftrag].self, from: kodiert), [auftrag1], "Druckauftrag")
+
+// MARK: Einreichen — Anzahl und Summe (1.0.9)
+
+let mitBeihilfe = Person(name: "Thomas Beispiel", beihilfeProzent: 70)
+var e1 = Rechnung(personID: mitBeihilfe.id)
+e1.betragCent = 7793
+e1.rechnungsdatum = tag(3, 12, 2026)
+var e2 = Rechnung(personID: mitBeihilfe.id)
+e2.betragCent = 12000
+e2.rechnungsdatum = tag(1, 12, 2026)
+var e3 = Rechnung(personID: mitBeihilfe.id)
+e3.betragCent = 5000
+e3.beihilfeEingereichtAm = Date()
+var e4 = Rechnung(personID: mitBeihilfe.id)
+e4.aufteilung = .nurKasse
+e4.betragCent = 999
+var e5 = Rechnung(personID: mitBeihilfe.id)
+var e6 = Rechnung(personID: mitBeihilfe.id)
+e6.betragCent = 100
+e6.archivVonHand = true
+let alleE = [e1, e2, e3, e4, e5, e6]
+let finde: (UUID?) -> Person? = { $0 == mitBeihilfe.id ? mitBeihilfe : nil }
+let offenB = Einreichung.offen(alleE, ziel: .beihilfe, person: finde)
+erwarte("offen bei der Beihilfe", Set(offenB.map(\.id)), Set([e1.id, e2.id, e5.id]), "Einreichung")
+erwarte("nach Rechnungsdatum", offenB.first?.id, e2.id, "Einreichung")
+let summeB = Einreichung.summe(offenB)
+erwarte("Anzahl", summeB.anzahl, 3, "Einreichung")
+erwarte("Summe der Aufwendungen", summeB.summeCent, 19793, "Einreichung")
+erwarte("ohne Betrag gezählt", summeB.ohneBetrag, 1, "Einreichung")
+erwarte("Kasse: nurKasse ist dabei", Einreichung.offen(alleE, ziel: .kasse, person: finde).contains { $0.id == e4.id }, true, "Einreichung")
+let frueherB = Einreichung.frueher(alleE, ziel: .beihilfe)
+erwarte("frühere Einreichung", frueherB.first?.summe.summeCent, 5000, "Einreichung")
+var erstattetOhneEingereicht = Rechnung(personID: mitBeihilfe.id)
+erstattetOhneEingereicht.beihilfeErstattetAm = Date()
+erwarte("erstattet ist nicht offen", Einreichung.offen([erstattetOhneEingereicht], ziel: .beihilfe, person: finde).isEmpty, true, "Einreichung")
+
 // MARK: Grundtypen
 
 erwarte("Geld 1", Geld.cent(aus: "1.234,56 €"), 123456, "Geld")
