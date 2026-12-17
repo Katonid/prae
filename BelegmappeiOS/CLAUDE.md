@@ -21,6 +21,8 @@
   Empfänger, Seiten bearbeiten, Ausdrucke je Person, Weitergeben,
   Datum ändern, sichtbarer iCloud-Ordner von Anfang an.
   1.0.3 (4): Ausdrucke je Rechnung einstellbar.
+  1.0.4 (5): Face ID startet von selbst, auch nach der Rückkehr aus dem
+  Hintergrund.
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - Zweck (Ansage des Nutzers, 12/2026): Arztrechnungen als Privatpatient mit
@@ -230,6 +232,17 @@
 - **Sperren erst im HINTERGRUND, nicht bei „inaktiv"** — die Face-ID-Abfrage
   selbst macht die App kurz inaktiv; sonst sperrte sie sich beim Entsperren.
   Bei „inaktiv" deckt nur der Sichtschutz ab (App-Umschalter).
+- **Face ID fragt von selbst** (1.0.4, Ansage des Nutzers: „nicht erst auf
+  Entsperren tippen"). Falle bis 1.0.3: Die Sperre setzt im Hintergrund ein,
+  `StartView` erscheint also, während die App HINTEN ist — die Abfrage aus
+  `.task` scheiterte dort (`LAError.notInteractive`), und es blieb nur der
+  Knopf. Jetzt fragt `StartView` bei jedem Wechsel nach `.active`, einmal je
+  Vordergrund-Runde (`automatischGefragt`, zurückgesetzt bei `.background`
+  — die Abfrage selbst macht die App kurz inaktiv/aktiv, sonst fragte sie
+  nach „Abbrechen" endlos neu). `Sperre.Ergebnis.nichtJetzt` (notInteractive,
+  systemCancel, appCancel) wird still wiederholt, `.abgebrochen` zeigt den
+  Knopf. Beim Kaltstart läuft Face ID parallel zum Auftakt; weiter geht es
+  erst, wenn beides fertig ist.
 - **Beim Start wird immer nach der Person gefragt** (Ansage des Nutzers).
   Nach einer Rückkehr aus dem Hintergrund nicht — dann geht es dort weiter,
   wo man war.

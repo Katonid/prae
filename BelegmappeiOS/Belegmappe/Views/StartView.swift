@@ -7,6 +7,13 @@ import SwiftUI
 /// Buchstabe für Buchstabe. Währenddessen fragt die App schon nach Face ID,
 /// damit der Auftakt keine Wartezeit ist, sondern die Zeit füllt, die das
 /// Entsperren ohnehin braucht.
+///
+/// Face ID startet von selbst — niemand soll erst auf „Entsperren" tippen
+/// müssen (Ansage des Nutzers, 1.0.4). Die Sperre setzt ein, wenn die App in
+/// den Hintergrund geht; dann erscheint diese Ansicht, solange die App noch
+/// HINTEN ist, und eine Abfrage dort lehnt iOS ab. Deshalb wird beim
+/// nächsten Aktivwerden still neu gefragt. Der Knopf ist nur der Rückfall,
+/// wenn jemand abgebrochen hat oder nicht erkannt wurde.
 struct StartView: View {
     var vollerAuftakt: Bool
     var sperreAn: Bool
@@ -17,6 +24,15 @@ struct StartView: View {
     @State private var buchstaben = 0
     @State private var fehlgeschlagen = false
     @State private var pruefe = false
+    /// In dieser Vordergrund-Runde schon von selbst gefragt? Die Abfrage
+    /// macht die App kurz inaktiv und wieder aktiv — ohne diese Marke fragte
+    /// sie nach einem Abbruch endlos neu.
+    @State private var automatischGefragt = false
+    @State private var stilleWiederholungen = 0
+    @State private var entsperrtOK = false
+    @State private var auftaktFertig = false
+    @State private var gemeldet = false
+    @Environment(\.scenePhase) private var phase
 
     private let name = Array("Belegmappe")
 
@@ -57,6 +73,19 @@ struct StartView: View {
         }
         .preferredColorScheme(.dark)
         .task { await ablauf() }
+        .onChange(of: phase) { _, neu in
+            switch neu {
+            case .active:
+                Task { await automatisch() }
+            case .background:
+                // Neue Runde: beim nächsten Öffnen wieder von selbst fragen.
+                automatischGefragt = false
+                stilleWiederholungen = 0
+                fehlgeschlagen = false
+            default:
+                break
+            }
+        }
     }
 
     private var entsperrKnopf: some View {
@@ -67,7 +96,7 @@ struct StartView: View {
                     .font(.subheadline).foregroundStyle(.white.opacity(0.75))
             }
             Button {
-                Task { await entsperren() }
+                Task { await entsperren(stillWiederholen: false) }
             } label: {
                 Label("Mit \(verfahren.name) entsperren", systemImage: verfahren.symbol)
                     .font(.headline)
@@ -80,10 +109,12 @@ struct StartView: View {
     }
 
     private func ablauf() async {
+        // Face ID sofort anstoßen — parallel zum Auftakt, nicht erst danach.
+        if sperreAn { Task { await automatisch() } }
         if !vollerAuftakt {
             stufe = 4
             buchstaben = name.count
-            if sperreAn { await entsperren() } else { fertig() }
+            auftaktZuEnde()
             return
         }
         withAnimation(.spring(duration: 0.8, bounce: 0.35)) { stufe = 1 }
@@ -100,23 +131,55 @@ struct StartView: View {
         withAnimation(.spring(duration: 0.5, bounce: 0.6)) { stufe = 3 }
         try? await Task.sleep(for: .milliseconds(250))
         withAnimation(.easeOut(duration: 0.5)) { stufe = 4 }
-        if sperreAn {
-            await entsperren()
-        } else {
-            try? await Task.sleep(for: .milliseconds(700))
-            fertig()
-        }
+        if !sperreAn { try? await Task.sleep(for: .milliseconds(700)) }
+        auftaktZuEnde()
     }
 
-    private func entsperren() async {
-        guard !pruefe else { return }
+    /// Der Auftakt ist durch: ohne Sperre geht es weiter, mit Sperre erst,
+    /// wenn auch Face ID durch ist.
+    private func auftaktZuEnde() {
+        auftaktFertig = true
+        if !sperreAn || entsperrtOK { melden() }
+    }
+
+    private func melden() {
+        guard !gemeldet else { return }
+        gemeldet = true
+        fertig()
+    }
+
+    /// Von selbst fragen — nur, wenn die App wirklich vorn ist, und nur
+    /// einmal je Vordergrund-Runde.
+    private func automatisch() async {
+        guard sperreAn, phase == .active, !automatischGefragt, !pruefe, !entsperrtOK else { return }
+        automatischGefragt = true
+        await entsperren(stillWiederholen: true)
+    }
+
+    private func entsperren(stillWiederholen: Bool) async {
+        guard !pruefe, !entsperrtOK else { return }
         pruefe = true
-        let ok = await Sperre.entsperren()
+        let ergebnis = await Sperre.entsperren()
         pruefe = false
-        if ok {
-            fertig()
-        } else {
+        switch ergebnis {
+        case .ok:
+            entsperrtOK = true
+            withAnimation { fehlgeschlagen = false }
+            if auftaktFertig { melden() }
+        case .abgebrochen:
             withAnimation { fehlgeschlagen = true }
+        case .nichtJetzt:
+            // App war nicht vorn: beim nächsten Aktivwerden erneut. Ist sie
+            // schon wieder vorn, gleich noch einmal — höchstens zweimal, damit
+            // nichts im Kreis läuft.
+            automatischGefragt = false
+            if phase == .active && stilleWiederholungen < 2 {
+                stilleWiederholungen += 1
+                try? await Task.sleep(for: .milliseconds(350))
+                await automatisch()
+            } else if !stillWiederholen && phase == .active {
+                withAnimation { fehlgeschlagen = true }
+            }
         }
     }
 }
