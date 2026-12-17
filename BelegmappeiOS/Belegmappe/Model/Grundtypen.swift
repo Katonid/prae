@@ -1,0 +1,195 @@
+import Foundation
+
+// MARK: - Kalendertag
+
+/// Ein Tag aus drei Zahlen — kein Augenblick auf der Weltuhr.
+///
+/// Ein Rechnungsdatum ist „der 3. Dezember", nicht „3. Dezember, 0:00 Uhr
+/// in Berlin". Als `Date` gespeichert, rutscht es auf einem Gerät mit
+/// anderer Zeitzone (iPad auf Reisen) auf den Vortag. Deshalb wird es als
+/// Zeichenkette „2026-12-03" abgelegt und erst zum Anzeigen in ein `Date`
+/// verwandelt (Mittag Ortszeit, also weit weg von jeder Tagesgrenze).
+struct Kalendertag: Hashable, Comparable, Codable, Sendable {
+    let jahr: Int
+    let monat: Int
+    let tag: Int
+
+    init?(jahr: Int, monat: Int, tag: Int) {
+        guard (1900...2200).contains(jahr), (1...12).contains(monat), tag >= 1 else { return nil }
+        var teile = DateComponents()
+        teile.year = jahr
+        teile.month = monat
+        guard let ersterTag = Calendar.gregorianisch.date(from: teile),
+              let tage = Calendar.gregorianisch.range(of: .day, in: .month, for: ersterTag),
+              tage.contains(tag)
+        else { return nil }
+        self.jahr = jahr
+        self.monat = monat
+        self.tag = tag
+    }
+
+    init(_ datum: Date, kalender: Calendar = .current) {
+        let teile = kalender.dateComponents([.year, .month, .day], from: datum)
+        jahr = teile.year ?? 2000
+        monat = teile.month ?? 1
+        tag = teile.day ?? 1
+    }
+
+    static var heute: Kalendertag { Kalendertag(Date()) }
+
+    /// Mittag Ortszeit — für DatePicker, Benachrichtigungen und Rechnungen.
+    var datum: Date {
+        var teile = DateComponents()
+        teile.year = jahr
+        teile.month = monat
+        teile.day = tag
+        teile.hour = 12
+        return Calendar.current.date(from: teile) ?? Date()
+    }
+
+    func plus(tage anzahl: Int) -> Kalendertag {
+        let neu = Calendar.gregorianisch.date(byAdding: .day, value: anzahl, to: mittagUTC) ?? mittagUTC
+        return Kalendertag(neu, kalender: .gregorianisch)
+    }
+
+    /// Ganze Tage von hier bis `ziel` (negativ, wenn `ziel` davor liegt).
+    func tage(bis ziel: Kalendertag) -> Int {
+        Calendar.gregorianisch.dateComponents([.day], from: mittagUTC, to: ziel.mittagUTC).day ?? 0
+    }
+
+    private var mittagUTC: Date {
+        var teile = DateComponents()
+        teile.year = jahr
+        teile.month = monat
+        teile.day = tag
+        teile.hour = 12
+        return Calendar.gregorianisch.date(from: teile) ?? Date()
+    }
+
+    /// „03.12.2026"
+    var text: String { String(format: "%02d.%02d.%04d", tag, monat, jahr) }
+    /// „2026-12-03" — für Dateinamen und die Ablage.
+    var iso: String { String(format: "%04d-%02d-%02d", jahr, monat, tag) }
+
+    /// „Do., 3. Dez. 2026"
+    var lang: String {
+        datum.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated).year().locale(Locale(identifier: "de_DE")))
+    }
+
+    /// „3. Dez."
+    var kurz: String {
+        datum.formatted(.dateTime.day().month(.abbreviated).locale(Locale(identifier: "de_DE")))
+    }
+
+    static func < (a: Kalendertag, b: Kalendertag) -> Bool {
+        (a.jahr, a.monat, a.tag) < (b.jahr, b.monat, b.tag)
+    }
+
+    init(iso: String) throws {
+        let teile = iso.split(separator: "-").compactMap { Int($0) }
+        guard teile.count == 3, let t = Kalendertag(jahr: teile[0], monat: teile[1], tag: teile[2]) else {
+            throw DecodingError.dataCorrupted(.init(codingPath: [], debugDescription: "Kein Datum: \(iso)"))
+        }
+        self = t
+    }
+
+    init(from decoder: Decoder) throws {
+        let text = try decoder.singleValueContainer().decode(String.self)
+        try self.init(iso: text)
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var c = encoder.singleValueContainer()
+        try c.encode(iso)
+    }
+}
+
+extension Calendar {
+    /// Gregorianisch in UTC — nur zum Rechnen mit Kalendertagen.
+    static let gregorianisch: Calendar = {
+        var k = Calendar(identifier: .gregorian)
+        k.timeZone = TimeZone(identifier: "UTC")!
+        return k
+    }()
+}
+
+// MARK: - Geld
+
+/// Beträge werden in CENT gerechnet, nie als Gleitkommazahl. 0,1 + 0,2 ist
+/// in `Double` nicht 0,3 — und bei einer Erstattung, die auf den Cent mit
+/// dem Bescheid verglichen wird, wäre genau das eine falsche Abweichung.
+enum Geld {
+    /// „1.234,56 €"
+    static func text(_ cent: Int, zeichen: Bool = true) -> String {
+        let negativ = cent < 0
+        let betrag = abs(cent)
+        let euro = betrag / 100
+        let rest = betrag % 100
+        var ziffern = String(euro)
+        var gruppiert = ""
+        while ziffern.count > 3 {
+            let ende = ziffern.index(ziffern.endIndex, offsetBy: -3)
+            gruppiert = "." + ziffern[ende...] + gruppiert
+            ziffern = String(ziffern[..<ende])
+        }
+        gruppiert = ziffern + gruppiert
+        let zahl = (negativ ? "−" : "") + gruppiert + "," + String(format: "%02d", rest)
+        return zeichen ? zahl + " €" : zahl
+    }
+
+    /// Liest „1.234,56", „1234,56 €", „EUR 12,00", „12.5", „12" — und gibt
+    /// `nil` zurück, wenn kein Betrag darin steht.
+    static func cent(aus eingabe: String) -> Int? {
+        var s = eingabe.replacingOccurrences(of: "−", with: "-")
+        s = String(s.filter { "0123456789,.-".contains($0) })
+        guard s.contains(where: \.isNumber) else { return nil }
+        let negativ = s.hasPrefix("-")
+        s = s.replacingOccurrences(of: "-", with: "")
+
+        var ganz = s
+        var nachkomma = ""
+        if let komma = s.lastIndex(of: ",") {
+            ganz = String(s[..<komma]).replacingOccurrences(of: ".", with: "")
+            nachkomma = String(s[s.index(after: komma)...]).replacingOccurrences(of: ".", with: "")
+        } else if let punkt = s.lastIndex(of: ".") {
+            let danach = String(s[s.index(after: punkt)...])
+            let punkte = s.filter { $0 == "." }.count
+            if punkte > 1 || danach.count == 3 {
+                // „1.234" und „1.234.567" sind Tausender, nicht Nachkommastellen
+                ganz = s.replacingOccurrences(of: ".", with: "")
+            } else {
+                ganz = String(s[..<punkt]).replacingOccurrences(of: ".", with: "")
+                nachkomma = danach
+            }
+        }
+        if ganz.isEmpty { ganz = "0" }
+        guard let euro = Int(ganz) else { return nil }
+        let zwei = String((nachkomma + "00").prefix(2))
+        guard let c = Int(zwei) else { return nil }
+        let wert = euro * 100 + c
+        return negativ ? -wert : wert
+    }
+
+    /// Anteil in Prozent, kaufmännisch auf den Cent gerundet.
+    static func anteil(_ cent: Int, prozent: Int) -> Int {
+        let p = max(0, min(100, prozent))
+        return Int((Double(cent) * Double(p) / 100).rounded())
+    }
+}
+
+// MARK: - Nachsichtiges Lesen
+
+/// Liest einen Wert, wenn er da ist und passt — sonst die Vorgabe.
+///
+/// Ein neues Feld darf eine gespeicherte Rechnung nie unlesbar machen
+/// (Lehre aus dem Reisebuch 1.0.3 und 1.0.12: Jeder Typ, der wächst,
+/// bekommt seinen Leser, bevor er wächst).
+extension KeyedDecodingContainer {
+    func wert<T: Decodable>(_ schluessel: Key, _ vorgabe: T) -> T {
+        (try? decodeIfPresent(T.self, forKey: schluessel)) ?? vorgabe
+    }
+
+    func wahlweise<T: Decodable>(_ schluessel: Key) -> T? {
+        (try? decodeIfPresent(T.self, forKey: schluessel)) ?? nil
+    }
+}

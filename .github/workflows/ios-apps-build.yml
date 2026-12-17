@@ -45,6 +45,7 @@ on:
           - Abfahrtstafel
           - Alarm
           - Anstoss
+          - Belegmappe
           - CadUsdEur
           - Chronik
           - Fernweh
