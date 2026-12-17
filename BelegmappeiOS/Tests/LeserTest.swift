@@ -310,33 +310,39 @@ let ohneFrist = Mahnung(datum: tag(10, 1, 2027), stufe: 0)
 erwarte("Frist angenommen", ohneFrist.frist, tag(17, 1, 2027), "Mahnung")
 erwarte("Titel", ohneFrist.titel, "Zahlungserinnerung", "Mahnung")
 
-// MARK: 9. Ausdrucke je Rechnung
+// MARK: 9. Ausfertigungen: vorhanden auf Papier, gedruckt wird die Differenz
 
-let mitKopie = Person(name: "Thomas Beispiel", kopien: 1)
-var beleg = Rechnung(personID: mitKopie.id)
-erwarte("Vorgabe der Person", beleg.exemplare(mitKopie), 1, "Kopien")
-erwarte("braucht", beleg.brauchtKopien(mitKopie), true, "Kopien")
-beleg.kopien = 0
-erwarte("Rechnung sagt keine", beleg.brauchtKopien(mitKopie), false, "Kopien")
-beleg.kopien = 2
-erwarte("Rechnung sagt zwei", beleg.offeneKopien(mitKopie), 2, "Kopien")
-erwarte("abweichend", beleg.eigeneKopien(mitKopie), true, "Kopien")
-beleg.gedrucktAm = Date()
-erwarte("gedruckt", beleg.offeneKopien(mitKopie), 0, "Kopien")
-erwarte("gedruckt braucht nicht", beleg.brauchtKopien(mitKopie), false, "Kopien")
-beleg.gedrucktAm = nil
+let person9 = Person(name: "Thomas Beispiel")
+var beleg = Rechnung(personID: person9.id)
+erwarte("ohne Angabe: ein Original", beleg.vorhanden, 1, "Ausfertigungen")
+beleg.papier = 2
+erwarte("Original + Duplikat, 2 benötigt", beleg.fehlend(bei: 2), 0, "Ausfertigungen")
+erwarte("Original + Duplikat, 3 benötigt", beleg.fehlend(bei: 3), 1, "Ausfertigungen")
+erwarte("braucht nichts bei 2", beleg.brauchtAusdruck(person9, benoetigt: 2), false, "Ausfertigungen")
+beleg.papier = 1
+erwarte("Original, 2 benötigt", beleg.fehlend(bei: 2), 1, "Ausfertigungen")
+beleg.papier = 0
+erwarte("nur digital, 2 benötigt", beleg.fehlend(bei: 2), 2, "Ausfertigungen")
+beleg.gedruckt = 1
+erwarte("einer gedruckt", beleg.fehlend(bei: 2), 1, "Ausfertigungen")
+erwarte("Text", beleg.vorhandenText, "Nur digital · 1× gedruckt", "Ausfertigungen")
+erwarte("braucht", beleg.brauchtAusdruck(person9, benoetigt: 2), true, "Ausfertigungen")
 beleg.kasseEingereichtAm = Date()
 beleg.beihilfeEingereichtAm = Date()
-erwarte("eingereicht braucht nicht", beleg.brauchtKopien(mitKopie), false, "Kopien")
+erwarte("eingereicht braucht nicht", beleg.brauchtAusdruck(person9, benoetigt: 2), false, "Ausfertigungen")
+erwarte("nie unter null", beleg.fehlend(bei: 0), 0, "Ausfertigungen")
+let alterDruck = #"{"id":"6F1C2E9A-1111-4E0B-9C7A-2B1D3E4F5A6B","kopien":2,"gedrucktAm":700000000}"#
+let alterDruckGelesen = try? JSONDecoder().decode(Rechnung.self, from: Data(alterDruck.utf8))
+erwarte("alter Druck zählt", alterDruckGelesen?.gedruckt, 2, "Ausfertigungen")
+erwarte("alter Druck: Original", alterDruckGelesen?.papierExemplare, 1, "Ausfertigungen")
+if let wieder = try? JSONDecoder().decode(Rechnung.self, from: JSONEncoder().encode(beleg)) {
+    erwarte("Papier gesichert", wieder.papier, 0, "Ausfertigungen")
+    erwarte("Gedruckt gesichert", wieder.gedruckt, 1, "Ausfertigungen")
+}
 let altesJSON = #"{"id":"6F1C2E9A-1111-4E0B-9C7A-2B1D3E4F5A6B","aussteller":"Dr. Alt"}"#
 let gelesen = try? JSONDecoder().decode(Rechnung.self, from: Data(altesJSON.utf8))
 erwarte("alte Rechnung lesbar", gelesen?.aussteller, "Dr. Alt", "Kopien")
-erwarte("alte Rechnung ohne eigene Zahl", gelesen.map { $0.kopien == nil }, true, "Kopien")
-if var r = gelesen {
-    r.kopien = 2
-    let wieder = try? JSONDecoder().decode(Rechnung.self, from: JSONEncoder().encode(r))
-    erwarte("Zahl gesichert", wieder?.kopien, 2, "Kopien")
-}
+erwarte("alte Rechnung nichts gedruckt", gelesen?.gedruckt, 0, "Kopien")
 
 // MARK: Papierformat
 

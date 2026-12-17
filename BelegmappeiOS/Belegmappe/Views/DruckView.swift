@@ -1,10 +1,10 @@
 import SwiftUI
 
-/// „Kopien drucken" aus der Übersicht (Ansage des Nutzers, 12/2026): Die
-/// App sucht selbst, welche noch nicht eingereichten Rechnungen Ausdrucke
-/// brauchen (`Rechnung.brauchtKopien`), setzt sie auf A4 und schickt sie an
-/// den Drucker — an den gemerkten ohne Rückfrage. Danach gelten sie als
-/// gedruckt und tauchen hier nicht mehr auf.
+/// Sammeldruck aus der Übersicht (Ansage des Nutzers, 12/2026): Oben steht,
+/// wie viele Ausfertigungen je Beleg gebraucht werden. An jedem Beleg steht,
+/// was auf Papier schon da ist (Original, Duplikat) und was die App schon
+/// gedruckt hat; gedruckt wird nur die DIFFERENZ. Beispiel: 2 benötigt,
+/// Original + Duplikat da → nichts; 3 benötigt → einer.
 struct DruckView: View {
     @Environment(Belegwerk.self) private var werk
     @Environment(\.dismiss) private var schliessen
@@ -14,26 +14,45 @@ struct DruckView: View {
     @State private var fehlt: [String] = []
 
     var body: some View {
-        let liste = werk.ausstehendeKopien
+        @Bindable var e = werk.einstellungen
+        let benoetigt = e.ausfertigungen
+        let liste = werk.ausstehend(bei: benoetigt)
+        let genug = werk.zumEinreichen.count - liste.count
         let gewaehlt = liste.filter { !abgewaehlt.contains($0.id) }
-        let blaetter = gewaehlt.reduce(0) { $0 + ($1.seiten * $1.exemplare(werk.person($1.personID))) }
+        let blaetter = gewaehlt.reduce(0) { $0 + ($1.seiten * $1.fehlend(bei: benoetigt)) }
         NavigationStack {
             List {
+                Section {
+                    Stepper(value: $e.ausfertigungen.animation(.spring), in: 1...9) {
+                        HStack {
+                            Text("Benötigt je Beleg")
+                            Spacer()
+                            Text("\(benoetigt)")
+                                .font(.title3.weight(.bold)).monospacedDigit()
+                                .contentTransition(.numericText())
+                                .foregroundStyle(Stil.petrol)
+                        }
+                    }
+                } footer: {
+                    Text("So viele Ausfertigungen braucht jeder Beleg insgesamt. Gedruckt wird nur, was über das vorhandene Papier hinaus fehlt.")
+                }
                 if liste.isEmpty {
                     ContentUnavailableView {
                         Label("Nichts zu drucken", systemImage: "printer")
                     } description: {
-                        Text("Keine offene Rechnung braucht noch Ausdrucke. Die Zahl lässt sich je Person (Einstellungen → Personen) und an jeder Rechnung einstellen.")
+                        Text(werk.zumEinreichen.isEmpty
+                             ? "Alles ist eingereicht."
+                             : "Jeder offene Beleg hat schon \(benoetigt) \(benoetigt == 1 ? "Ausfertigung" : "Ausfertigungen") auf Papier.")
                     }
                 } else {
                     Section {
                         ForEach(liste) { r in
-                            zeile(r, an: !abgewaehlt.contains(r.id))
+                            zeile(r, an: !abgewaehlt.contains(r.id), benoetigt: benoetigt)
                         }
                     } header: {
-                        Text("Noch nicht eingereicht, noch nicht gedruckt")
+                        Text("Noch nicht eingereicht · es fehlt Papier")
                     } footer: {
-                        Text("Arztrechnungen je Seite auf ein Blatt; Rezepte und Kassenbons in Originalgröße nebeneinander, mit Schnittlinie.")
+                        Text(listenFuss(genug))
                     }
                     Section {
                         HStack {
@@ -56,7 +75,7 @@ struct DruckView: View {
                     }
                 }
             }
-            .navigationTitle("Kopien drucken")
+            .navigationTitle("Ausfertigungen drucken")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Schließen") { schliessen() } }
@@ -73,11 +92,18 @@ struct DruckView: View {
         }
     }
 
-    /// Zwei Tippflächen je Zeile: links an- und abwählen, rechts die Zahl
-    /// der Ausdrucke ändern. (Ein Menü IN einem Knopf bekäme in der Liste
+    private func listenFuss(_ genug: Int) -> String {
+        let basis = "Arztrechnungen je Seite auf ein Blatt; Rezepte und Kassenbons in Originalgröße nebeneinander, mit Schnittlinie."
+        guard genug > 0 else { return basis }
+        return (genug == 1 ? "Ein weiterer offener Beleg hat" : "\(genug) weitere offene Belege haben") + " schon genug Papier. " + basis
+    }
+
+    /// Zwei Tippflächen je Zeile: links an- und abwählen, rechts angeben,
+    /// was auf Papier da ist. (Ein Menü IN einem Knopf bekäme in der Liste
     /// keinen eigenen Tipp.)
-    private func zeile(_ r: Rechnung, an: Bool) -> some View {
+    private func zeile(_ r: Rechnung, an: Bool, benoetigt: Int) -> some View {
         let p = werk.person(r.personID)
+        let fehlt = r.fehlend(bei: benoetigt)
         return HStack(spacing: 12) {
             Button {
                 if an { abgewaehlt.insert(r.id) } else { abgewaehlt.remove(r.id) }
@@ -94,6 +120,8 @@ struct DruckView: View {
                         Text(([p?.vorname, r.rechnungsdatum?.text, r.betragCent.map { Geld.text($0) }] as [String?])
                             .compactMap { $0 }.joined(separator: " · "))
                             .font(.caption).foregroundStyle(.secondary)
+                        Text("vorhanden: " + r.vorhandenText)
+                            .font(.caption2).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
                 }
@@ -101,21 +129,23 @@ struct DruckView: View {
             }
             .buttonStyle(.borderless)
             Menu {
-                Picker("Ausdrucke", selection: Binding(get: { r.exemplare(p) },
-                                                     set: { werk.kopienSetzen($0, fuer: r.id) })) {
-                    ForEach(1...4, id: \.self) { n in Text(n == 1 ? "1 Ausdruck" : "\(n) Ausdrucke").tag(n) }
+                Picker("Auf Papier vorhanden", selection: Binding(get: { r.papierExemplare },
+                                                                set: { werk.papierSetzen($0, fuer: r.id) })) {
+                    ForEach(0...3, id: \.self) { n in Text(Rechnung.papierText(n)).tag(n) }
                 }
-                Button("Keinen Ausdruck mehr nötig", role: .destructive) { werk.kopienSetzen(0, fuer: r.id) }
+                if r.gedruckt > 0 {
+                    Button("Gedruckte zurücksetzen (\(r.gedruckt)×)", role: .destructive) { werk.gedrucktZuruecksetzen(r.id) }
+                }
             } label: {
-                Text("\(r.exemplare(p))×")
+                Text("\(fehlt)×")
                     .font(.subheadline.weight(.bold)).monospacedDigit()
                     .padding(.horizontal, 10).padding(.vertical, 5)
                     .background(Stil.petrol.opacity(0.12), in: Capsule())
                     .foregroundStyle(Stil.petrol)
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel("Anzahl der Ausdrucke für \(r.titel)")
-            .accessibilityValue("\(r.exemplare(p))")
+            .accessibilityLabel("Fehlende Ausfertigungen für \(r.titel)")
+            .accessibilityValue("\(fehlt)")
         }
     }
 
@@ -130,7 +160,8 @@ struct DruckView: View {
                 fehlend.append(r.titel)
                 continue
             }
-            eintraege.append((r, daten, max(1, r.exemplare(werk.person(r.personID)))))
+            let fehlt = r.fehlend(bei: werk.einstellungen.ausfertigungen)
+            if fehlt > 0 { eintraege.append((r, daten, fehlt)) }
         }
         fehlt = fehlend
         guard !eintraege.isEmpty else { return }

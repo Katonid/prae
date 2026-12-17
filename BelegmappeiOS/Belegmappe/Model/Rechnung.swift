@@ -190,6 +190,14 @@ struct Rechnung: Identifiable, Hashable, Codable, Sendable {
     /// Person eingestellt — manche Verrechnungsstellen legen schon eine
     /// Kopie bei, dann reicht hier eine weniger.
     var kopien: Int?
+    /// Wie viele Exemplare dieses Belegs auf PAPIER schon da sind, ohne die
+    /// Ausdrucke der App (Ansage des Nutzers, 12/2026: „beim Erfassen
+    /// einstellen, ob es ein Duplikat gibt"): 0 = nur digital (PDF aus der
+    /// E-Mail), 1 = Original, 2 = Original + Duplikat. `nil` = nicht
+    /// angegeben (vor 1.0.7) — gilt als ein Original.
+    var papier: Int?
+    /// Wie viele Ausdrucke die App von diesem Beleg schon gemacht hat.
+    var gedruckt: Int = 0
     /// Wann die Ausdrucke für die Einreichung gedruckt wurden — damit
     /// „Kopien drucken" in der Übersicht nur noch Fehlendes druckt.
     var gedrucktAm: Date?
@@ -249,7 +257,7 @@ struct Rechnung: Identifiable, Hashable, Codable, Sendable {
         case rechnungsdatum, betragCent, faelligAm, faelligAngenommen
         case empfaenger, iban, bic, verwendungszweck
         case bezahltAm, kasseEingereichtAm, beihilfeEingereichtAm, kasseErstattetAm, beihilfeErstattetAm
-        case kasseErstattetCent, beihilfeErstattetCent, mahnungen, kopien, gedrucktAm, format, formatBreiteMM, blaetter, aufteilung, archivVonHand
+        case kasseErstattetCent, beihilfeErstattetCent, mahnungen, kopien, papier, gedruckt, gedrucktAm, format, formatBreiteMM, blaetter, aufteilung, archivVonHand
         case notiz, seiten, texterkennung, erfasstAm, geaendert, ordnerpfad
     }
 
@@ -282,6 +290,14 @@ struct Rechnung: Identifiable, Hashable, Codable, Sendable {
         mahnungen = c.wert(.mahnungen, [Mahnung]())
         kopien = (c.wahlweise(.kopien) as Int?).map { max(0, min(9, $0)) }
         gedrucktAm = c.wahlweise(.gedrucktAm)
+        papier = (c.wahlweise(.papier) as Int?).map { max(0, min(9, $0)) }
+        if let g = c.wahlweise(.gedruckt) as Int? {
+            gedruckt = max(0, min(99, g))
+        } else {
+            // Vor 1.0.7: „gedruckt am" ohne Zahl — die damals verlangte
+            // Zahl (mindestens einer) gilt als gedruckt.
+            gedruckt = gedrucktAm != nil ? max(1, kopien ?? 1) : 0
+        }
         format = c.wahlweise(.format)
         aufteilung = c.wert(.aufteilung, Aufteilung.geteilt)
         blaetter = c.wert(.blaetter, [Blatt]())
@@ -329,20 +345,40 @@ extension Rechnung {
         return kasse && beihilfe
     }
 
-    /// Fehlen für diese Rechnung noch Ausdrucke? Nur, solange sie nicht
-    /// eingereicht und nicht im Archiv ist.
-    func brauchtKopien(_ p: Person?) -> Bool {
-        exemplare(p) > 0 && gedrucktAm == nil && !eingereicht(p) && !imArchiv(p)
+    // MARK: Ausfertigungen
+
+    /// Exemplare auf Papier, die nicht von der App kommen.
+    var papierExemplare: Int { papier ?? 1 }
+
+    /// Alles, was auf Papier da ist: eigene Exemplare + Ausdrucke der App.
+    var vorhanden: Int { papierExemplare + gedruckt }
+
+    /// Wie viele noch gedruckt werden müssen, wenn insgesamt `benoetigt`
+    /// Ausfertigungen gebraucht werden: die Differenz, nie weniger als 0.
+    func fehlend(bei benoetigt: Int) -> Int { max(0, benoetigt - vorhanden) }
+
+    /// Fehlt noch etwas auf Papier? Nur, solange nicht eingereicht und
+    /// nicht im Archiv.
+    func brauchtAusdruck(_ p: Person?, benoetigt: Int) -> Bool {
+        fehlend(bei: benoetigt) > 0 && !eingereicht(p) && !imArchiv(p)
     }
 
-    /// Wie viele Ausdrucke: eigene Angabe der Rechnung, sonst die der Person.
-    func exemplare(_ p: Person?) -> Int { kopien ?? p?.kopien ?? 0 }
+    /// „Nur digital", „Original", „Original + Duplikat", „3 Exemplare"
+    static func papierText(_ n: Int) -> String {
+        switch n {
+        case 0: return "Nur digital"
+        case 1: return "Original"
+        case 2: return "Original + Duplikat"
+        default: return "\(n) Exemplare"
+        }
+    }
 
-    /// Wie viele Ausdrucke noch fehlen: nach dem Drucken keine mehr.
-    func offeneKopien(_ p: Person?) -> Int { gedrucktAm == nil ? exemplare(p) : 0 }
-
-    /// Weicht die Rechnung von der Vorgabe der Person ab?
-    func eigeneKopien(_ p: Person?) -> Bool { kopien != nil && kopien != (p?.kopien ?? 0) }
+    /// „Original + Duplikat · 1× gedruckt"
+    var vorhandenText: String {
+        let papierteil = Rechnung.papierText(papierExemplare)
+        guard gedruckt > 0 else { return papierteil }
+        return papierteil + " · \(gedruckt)× gedruckt"
+    }
 
     var bezahlt: Bool { bezahltAm != nil }
 

@@ -27,6 +27,9 @@
   Druck in echter Größe auch aus der Rechnung heraus.
   1.0.6 (7): Aufteilung je Rechnung (nur Beihilfe, Kasse direkt
   abgerechnet), Seitenart und Format JE SEITE.
+  1.0.7 (8): Ausfertigungen — „auf Papier vorhanden" je Beleg, „benötigt"
+  beim Drucken, gedruckt wird die Differenz (ersetzt Ausdrucke je
+  Person/Rechnung).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - Zweck (Ansage des Nutzers, 12/2026): Arztrechnungen als Privatpatient mit
@@ -84,7 +87,7 @@
   Grundtypen, Leser, Rechnung und Abgleich mit `Tests/LeserTest.swift` als
   Hauptprogramm (nachgebaute Belege: Internist, PVS, Zahnarzt, Labor mit
   OCR-Fehler in der IBAN, Privatrezept, Kassenbon, Mahnung; dazu
-  Doppelerkennung, Empfängerbuch, Ausdrucke je Rechnung, Papierformat, Aufteilung und Seitenarten; 149 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
+  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung und Seitenarten; 155 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
   Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die
   Tests laufen; wer eine echte Rechnung findet, an der eine Regel
   scheitert, baut sie (anonymisiert) als Fall nach.**
@@ -155,28 +158,31 @@
   `Ablage.liesmichAnlegen` beim Start `Liesmich.txt` an, und
   `personenOrdnerAnlegen` je Person einen Unterordner. (Bis 1.0.1 suchte
   der Nutzer den Ordner nach dem Anlegen der Personen vergeblich.)
-- **Ausdrucke je Person** (`Person.kopien`, 0/1/2): 0 = alles per App;
-  1 = Original an die Kasse, Ausdruck an die Beihilfe; 2 = zwei Ausdrucke.
-  `Rechnung.gedrucktAm` merkt, was gedruckt ist; `brauchtKopien` = Person
-  will welche, nicht gedruckt, nicht eingereicht, nicht im Archiv.
-  Gedruckt wird beim Erfassen (Schalter, vorbelegt) oder gesammelt über das
-  Druckersymbol der Übersicht (`DruckView`). `Druckwerk.bogen` setzt alles
-  auf A4: große Belege ein Blatt je Seite, kleine in Originalgröße
-  nebeneinander mit Schnittlinie. Die Exemplare stecken IM PDF
-  (`UIPrintInfo` kennt keine Anzahl). Mit gemerktem Drucker (Einstellungen
-  → Drucker, je Gerät) geht der Auftrag ohne Dialog hinaus
-  (`print(to:)`); sonst Druckdialog. Auf dem iPad brauchen Druck- und
-  Druckerwahl-Dialog einen Anker (`Druckwerk.anker`).
-- **Ausdrucke je Rechnung** (1.0.3, Ansage des Nutzers): `Rechnung.kopien`
-  überschreibt die Vorgabe der Person; `nil` = Vorgabe (folgt deren
-  späterer Änderung). Gemeint ist, wie viele Ausdrucke NOCH gebraucht
-  werden: `offeneKopien` ist nach dem Drucken 0; wer danach hochstellt,
-  braucht weitere (`Belegwerk.kopienSetzen` löscht dann `gedrucktAm`).
-  Einstellbar mit `KopienWahl` (Plus/Minus) beim Erfassen, in der
-  Rechnung (Karte „Ausdrucke" mit „Jetzt drucken") und unter „Einreichen";
-  in der Sammelliste (`DruckView`) je Zeile über das „n×"-Menü — dort
-  Haken und Menü als ZWEI Tippflächen, ein Menü in einem Knopf bekäme in
-  der Liste keinen eigenen Tipp.
+- **Ausfertigungen** (1.0.7, Ansage des Nutzers: „0/1/2 Ausdrucke ist
+  nicht die richtige Herangehensweise"). Beim ERFASSEN wird angegeben, wie
+  viele Exemplare auf Papier schon da sind (`Rechnung.papier`: 0 = nur
+  digital, 1 = Original, 2 = Original + Duplikat; `PapierWahl`; vorbelegt
+  1 beim Scan, 0 beim PDF; `nil` bei älteren = 1). Beim DRUCKEN wird
+  eingestellt, wie viele Ausfertigungen je Beleg gebraucht werden
+  (`Einstellungen.ausfertigungen`, je Gerät gemerkt, Vorgabe 2, Stepper oben
+  im Sammeldruck `DruckView`). Gedruckt wird die Differenz:
+  `fehlend(bei:)` = benötigt − (`papier` + `gedruckt`), nie unter 0.
+  `Rechnung.gedruckt` zählt die Ausdrucke der App (`Belegwerk.drucken`
+  zählt hoch; „Zurücksetzen", falls der Drucker nichts lieferte). Beispiel
+  des Nutzers: 2 benötigt, Original + Duplikat → nichts; 3 → einer.
+  Der Sammeldruck zeigt nur Belege, die nicht eingereicht, nicht im Archiv
+  sind und denen etwas fehlt; je Zeile lässt sich „auf Papier" ändern.
+  Beim Erfassen „Fehlende gleich drucken" (aus, wenn nichts fehlt).
+  **Ersetzt** `Person.kopien` (aus der Oberfläche entfernt, wird nur noch
+  gelesen) und `Rechnung.kopien` (nur noch zum Umrechnen alter Daten:
+  „gedruckt am" ohne Zahl → `gedruckt = max(1, kopien ?? 1)`). Gedruckt
+  wird auf A4: `Druckwerk.bogen` setzt große Belege ein Blatt je Seite,
+  kleine in Originalgröße nebeneinander mit Schnittlinie; die Exemplare
+  stecken IM PDF (`UIPrintInfo` kennt keine Anzahl). Mit gemerktem Drucker
+  (Einstellungen → Drucker) ohne Dialog (`print(to:)`); auf dem iPad
+  brauchen die Dialoge einen Anker (`Druckwerk.anker`). Im Sammeldruck je
+  Zeile Haken und Menü als ZWEI Tippflächen — ein Menü in einem Knopf
+  bekäme in der Liste keinen eigenen Tipp.
 - **Papierformat** (1.0.5, Ansage des Nutzers: „ein Rezept in A6 wird
   flächenfüllend auf A4 gedruckt"). `Papierformat` in `Grundtypen.swift`
   (A4, A5, A6, Rezept = DIN A6 quer 148 × 105 mm/Muster 16, Kassenbon

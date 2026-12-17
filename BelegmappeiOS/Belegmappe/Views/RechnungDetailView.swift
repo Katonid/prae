@@ -94,11 +94,12 @@ struct RechnungDetailView: View {
                         Label("Seiten und Formate", systemImage: "ruler")
                     }
                     .disabled(scan == nil)
-                    if r.exemplare(p) > 0 {
+                    let fehlt = r.fehlend(bei: werk.einstellungen.ausfertigungen)
+                    if fehlt > 0 {
                         Button {
-                            Task { await kopienDrucken(r, max(1, r.offeneKopien(p) > 0 ? r.offeneKopien(p) : r.exemplare(p))) }
+                            Task { await kopienDrucken(r, fehlt) }
                         } label: {
-                            Label(r.exemplare(p) == 1 ? "1 Ausdruck zum Einreichen" : "\(r.exemplare(p)) Ausdrucke zum Einreichen",
+                            Label(fehlt == 1 ? "Fehlende Ausfertigung drucken" : "\(fehlt) fehlende Ausfertigungen drucken",
                                   systemImage: "printer.dotmatrix")
                         }
                         .disabled(scan == nil || druckt)
@@ -319,14 +320,26 @@ struct RechnungDetailView: View {
         .disabled(scan == nil)
     }
 
-    /// Wie viele Ausdrucke diese Rechnung noch braucht — einstellbar, und
-    /// gleich zu drucken.
+    /// Was auf Papier da ist, was gedruckt wurde, was bei der gemerkten
+    /// Zahl der Ausfertigungen noch fehlt — und gleich zu drucken.
     private func ausdrucke(_ r: Rechnung, _ p: Person?) -> some View {
-        let offen = r.offeneKopien(p)
+        let benoetigt = werk.einstellungen.ausfertigungen
+        let offen = r.fehlend(bei: benoetigt)
         return VStack(alignment: .leading, spacing: 12) {
-            KopienWahl(anzahl: offen, vorgabe: p?.kopien ?? 0, gedrucktAm: r.gedrucktAm) { neu in
-                werk.kopienSetzen(neu, fuer: r.id)
+            PapierWahl(anzahl: r.papierExemplare) { werk.papierSetzen($0, fuer: r.id) }
+            if r.gedruckt > 0 {
+                HStack {
+                    Label(gedrucktText(r), systemImage: "printer.fill")
+                        .font(.subheadline)
+                    Spacer()
+                    Button("Zurücksetzen") { werk.gedrucktZuruecksetzen(r.id) }
+                        .font(.caption)
+                        .buttonStyle(.borderless)
+                }
             }
+            Text(bilanzText(r, benoetigt: benoetigt))
+                .font(.caption)
+                .foregroundStyle(offen > 0 ? Stil.koralle : Stil.minze)
             Button { formatOffen = true } label: {
                 HStack {
                     Label("Seiten und Formate", systemImage: "ruler")
@@ -344,7 +357,7 @@ struct RechnungDetailView: View {
                     Task { await kopienDrucken(r, offen) }
                 } label: {
                     HStack {
-                        Label(offen == 1 ? "Jetzt drucken" : "Jetzt \(offen)× drucken", systemImage: "printer")
+                        Label(offen == 1 ? "Fehlende jetzt drucken" : "\(offen) fehlende jetzt drucken", systemImage: "printer")
                             .font(.subheadline.weight(.semibold))
                         if druckt { Spacer(); ProgressView() }
                     }
@@ -417,9 +430,27 @@ struct RechnungDetailView: View {
         werk.meldung = .init(text: "Seiten gesichert: " + Blattsumme.text(v), symbol: "ruler")
     }
 
+    private func gedrucktText(_ r: Rechnung) -> String {
+        let wann = r.gedrucktAm.map { ", zuletzt am " + Kalendertag($0).text } ?? ""
+        return "\(r.gedruckt)× gedruckt" + wann
+    }
+
+    /// „2 Ausfertigungen benötigt · vorhanden 1 · fehlt 1"
+    private func bilanzText(_ r: Rechnung, benoetigt: Int) -> String {
+        let fehlt = r.fehlend(bei: benoetigt)
+        let teil = "\(benoetigt) \(benoetigt == 1 ? "Ausfertigung" : "Ausfertigungen") benötigt · vorhanden \(r.vorhanden)"
+        let rest: String
+        switch fehlt {
+        case 0: rest = "genug"
+        case 1: rest = "1 fehlt"
+        default: rest = "\(fehlt) fehlen"
+        }
+        return teil + " · " + rest
+    }
+
     private func einreichText(_ r: Rechnung, _ p: Person?) -> String {
-        let n = r.offeneKopien(p)
-        guard r.brauchtKopien(p), n > 0 else {
+        let n = r.fehlend(bei: werk.einstellungen.ausfertigungen)
+        guard r.brauchtAusdruck(p, benoetigt: werk.einstellungen.ausfertigungen), n > 0 else {
             return "PDF an die Beihilfe- oder Kassen-App, als Foto oder auf Papier"
         }
         return (n == 1 ? "1 Ausdruck fehlt" : "\(n) Ausdrucke fehlen") + " · oder als PDF an eine App"
@@ -642,7 +673,7 @@ struct RechnungDetailView: View {
             zeile("Abrechnungsstelle", r.abrechnungsstelle)
             zeile("Behandlung", r.behandlung)
             zeile("Notiz", r.notiz)
-            zeile("Ausdrucke gemacht", r.gedrucktAm.map { Kalendertag($0).lang })
+            zeile("Auf Papier", r.vorhandenText)
             zeile("Erfasst", r.erfasstAm.formatted(.dateTime.day().month().year().hour().minute().locale(Locale(identifier: "de_DE"))))
             if let pfad = r.ordnerpfad {
                 Label(pfad, systemImage: "folder")
