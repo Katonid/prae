@@ -78,6 +78,16 @@ final class Belegwerk {
 
     /// Aus einer Benachrichtigung heraus zu öffnen.
     var oeffnen: UUID?
+    /// Von außen geteilte Dateien („Teilen → Arztrechnungen", 1.0.13).
+    /// Die Übersicht fragt, ob Rechnung oder Bescheid, sobald sie zu sehen
+    /// ist — also erst nach Face ID und Personenwahl.
+    var eingang: Eingang?
+
+    struct Eingang: Identifiable, Equatable {
+        let id = UUID()
+        var dateien: [Data]
+        var name: String
+    }
     var meldung: Meldung?
 
     let einstellungen = Einstellungen()
@@ -378,6 +388,25 @@ final class Belegwerk {
         einstellungen.druckauftraege[i].zurueckgenommen = true
         meldung = Meldung(text: "Druckauftrag zurückgenommen – die Belege stehen wieder in der Druckliste",
                           symbol: "arrow.uturn.backward.circle.fill")
+    }
+
+    /// Übernimmt einen Bescheid (1.0.13): je Rechnung „erstattet am" und den
+    /// Betrag; „eingereicht" wird mitgesetzt, wo es fehlt. Ein Betrag `nil`
+    /// lässt einen schon eingetragenen stehen.
+    func bescheidUebernehmen(_ posten: [(id: UUID, cent: Int?)], ziel: Einreichziel, am datum: Date) {
+        var fertig = 0
+        for p in posten {
+            guard var r = rechnung(p.id) else { continue }
+            let vorher = r.vollstaendig(person(r.personID))
+            r[keyPath: ziel.erstattet] = datum
+            if let cent = p.cent { r[keyPath: ziel.erstattetBetrag] = cent }
+            if r[keyPath: ziel.eingereicht] == nil { r[keyPath: ziel.eingereicht] = datum }
+            if !vorher && r.vollstaendig(person(r.personID)) && r.archivVonHand == nil { fertig += 1 }
+            sichern(r, still: true)
+        }
+        let text = posten.count == 1 ? "1 Erstattung eingetragen" : "\(posten.count) Erstattungen eingetragen"
+        meldung = Meldung(text: fertig > 0 ? text + " – \(fertig) vollständig erstattet" : text,
+                          symbol: "checkmark.seal.fill", feier: fertig > 0)
     }
 
     /// Als eingereicht markieren — alle auf einmal, mit dem Datum von heute.

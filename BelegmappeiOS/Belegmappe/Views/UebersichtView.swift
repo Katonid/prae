@@ -14,6 +14,12 @@ struct UebersichtView: View {
     @State private var export = false
     @State private var kopien = false
     @State private var einreichen = false
+    @State private var steuer = false
+    /// Scanner, Fotos und Dateien liefern an den Bescheidleser statt an die
+    /// Erfassung (1.0.13).
+    @State private var fuerBescheid = false
+    @State private var bescheidQuelle: Erfassungsquelle?
+    @State private var eingangFrage: Belegwerk.Eingang?
     /// Was der Scanner liefern soll: `nil` = der Leser entscheidet.
     @State private var scanArt: Belegart?
     @State private var quelle: Erfassungsquelle?
@@ -126,12 +132,15 @@ struct UebersichtView: View {
                     }
                     .accessibilityLabel("Einreichen: Anzahl und Summe")
                     .disabled(werk.rechnungen.isEmpty)
-                    Button {
-                        export = true
+                    Menu {
+                        Button { export = true } label: { Label("Excel-Tabelle", systemImage: "tablecells") }
+                        Button { steuer = true } label: {
+                            Label("Jahresübersicht für die Steuer", systemImage: "doc.text.below.ecg")
+                        }
                     } label: {
                         Image(systemName: "tablecells")
                     }
-                    .accessibilityLabel("Als Tabelle exportieren")
+                    .accessibilityLabel("Tabelle und Steuer-Jahresübersicht")
                     .disabled(werk.rechnungen.isEmpty)
                     Button {
                         einstellungen = true
@@ -150,10 +159,23 @@ struct UebersichtView: View {
         .sheet(isPresented: $export) { ExportView(personID: werk.aktivePersonID) }
         .sheet(isPresented: $kopien) { DruckView() }
         .sheet(isPresented: $einreichen) { EinreichungView() }
+        .sheet(isPresented: $steuer) { SteuerView() }
+        .sheet(item: $bescheidQuelle) { q in BescheidView(quelle: q) }
+        .confirmationDialog("Was ist das?", isPresented: Binding(get: { eingangFrage != nil },
+                                                                 set: { if !$0 { eingangFrage = nil; werk.eingang = nil } }),
+                            titleVisibility: .visible, presenting: eingangFrage) { e in
+            Button("Rechnung oder Beleg erfassen") { eingangVerarbeiten(e, bescheid: false) }
+            Button("Bescheid einlesen (Erstattung)") { eingangVerarbeiten(e, bescheid: true) }
+            Button("Abbrechen", role: .cancel) { werk.eingang = nil }
+        } message: { e in
+            Text(e.dateien.count == 1 ? "„\(e.name)“ wurde mit Arztrechnungen geteilt." : "\(e.dateien.count) Dateien wurden mit Arztrechnungen geteilt.")
+        }
+        .onChange(of: werk.eingang) { _, neu in if let neu { eingangFrage = neu } }
+        .onAppear { if let e = werk.eingang { eingangFrage = e } }
         .fullScreenCover(isPresented: $scanner) {
             Dokumentscanner { seiten in
                 scanner = false
-                if !seiten.isEmpty { quelle = .bilder(seiten, entzerren: false, art: scanArt) }
+                if !seiten.isEmpty { weiter(.bilder(seiten, entzerren: false, art: scanArt)) }
             } abbruch: {
                 scanner = false
             }
@@ -359,6 +381,7 @@ struct UebersichtView: View {
         HStack(spacing: 12) {
             Button {
                 scanArt = nil
+                fuerBescheid = false
                 if VNDocumentCameraViewController.isSupported {
                     scanner = true
                 } else {
@@ -377,14 +400,32 @@ struct UebersichtView: View {
             Menu {
                 if VNDocumentCameraViewController.isSupported {
                     Button {
+                        fuerBescheid = false
                         scanArt = .apotheke
                         scanner = true
                     } label: {
                         Label("Apothekenbeleg scannen", systemImage: "pills")
                     }
                 }
-                Button { fotosOffen = true } label: { Label("Aus Fotos", systemImage: "photo.on.rectangle") }
-                Button { dateienOffen = true } label: { Label("Aus Dateien (PDF)", systemImage: "folder") }
+                Button { fuerBescheid = false; fotosOffen = true } label: { Label("Aus Fotos", systemImage: "photo.on.rectangle") }
+                Button { fuerBescheid = false; dateienOffen = true } label: { Label("Aus Dateien (PDF)", systemImage: "folder") }
+                Section("Bescheid – Erstattung eintragen") {
+                    if VNDocumentCameraViewController.isSupported {
+                        Button {
+                            fuerBescheid = true
+                            scanArt = nil
+                            scanner = true
+                        } label: {
+                            Label("Bescheid scannen", systemImage: "checkmark.seal")
+                        }
+                    }
+                    Button { fuerBescheid = true; dateienOffen = true } label: {
+                        Label("Bescheid aus Dateien", systemImage: "doc.badge.checkmark")
+                    }
+                    Button { fuerBescheid = true; fotosOffen = true } label: {
+                        Label("Bescheid aus Fotos", systemImage: "photo")
+                    }
+                }
             } label: {
                 Image(systemName: "plus")
                     .font(.headline)
@@ -428,7 +469,43 @@ struct UebersichtView: View {
         if bilder.isEmpty {
             importFehler = "Die gewählten Fotos ließen sich nicht laden."
         } else {
-            quelle = .bilder(bilder, entzerren: true)
+            weiter(.bilder(bilder, entzerren: true))
+        }
+    }
+
+    /// An die Erfassung oder an den Bescheidleser.
+    private func weiter(_ q: Erfassungsquelle) {
+        if fuerBescheid {
+            fuerBescheid = false
+            bescheidQuelle = q
+        } else {
+            quelle = q
+        }
+    }
+
+    /// Eine geteilte Datei (oder mehrere): ein einzelnes PDF bleibt PDF,
+    /// sonst werden Seitenbilder gesammelt.
+    private func eingangVerarbeiten(_ e: Belegwerk.Eingang, bescheid: Bool) {
+        werk.eingang = nil
+        eingangFrage = nil
+        fuerBescheid = bescheid
+        if e.dateien.count == 1, let d = e.dateien.first, d.starts(with: Array("%PDF".utf8)) {
+            weiter(.pdf(d))
+            return
+        }
+        var bilder: [UIImage] = []
+        for d in e.dateien {
+            if d.starts(with: Array("%PDF".utf8)) {
+                bilder += PDFWerk.seitenbilder(d, breite: 2000)
+            } else if let b = UIImage(data: d) {
+                bilder.append(b)
+            }
+        }
+        if bilder.isEmpty {
+            fuerBescheid = false
+            importFehler = "Die geteilte Datei ist weder ein PDF noch ein Bild."
+        } else {
+            weiter(.bilder(bilder, entzerren: true))
         }
     }
 
@@ -441,7 +518,7 @@ struct UebersichtView: View {
             guard let d = try? Data(contentsOf: url) else { continue }
             if d.starts(with: Array("%PDF".utf8)) {
                 if urls.count == 1 {
-                    quelle = .pdf(d)
+                    weiter(.pdf(d))
                     return
                 }
                 bilder += PDFWerk.seitenbilder(d, breite: 2000)
@@ -450,9 +527,10 @@ struct UebersichtView: View {
             }
         }
         if bilder.isEmpty {
+            fuerBescheid = false
             importFehler = "Die Datei ist weder ein PDF noch ein Bild."
         } else {
-            quelle = .bilder(bilder, entzerren: true)
+            weiter(.bilder(bilder, entzerren: true))
         }
     }
 }
