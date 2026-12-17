@@ -202,10 +202,13 @@ jobs:
   # Ordnet rote macOS-Aufträge ein. Nur bei Läufer-Engpass oder
   # Umgebungsfehler (nie bei Programmfehlern) stößt sie nach einer Pause
   # einen neuen Versuch an, bei Bedarf auf einem anderen Läufer.
+  # `always()`, nicht `!cancelled()`: Ein Auftrag ohne Läufer endet als
+  # „cancelled", und dann wäre auch die Wache übersprungen worden (12/2026
+  # so geschehen). Abgelöste Läufe erkennt das Skript selbst.
   laeuferwache:
     name: Läuferwache
     needs: [build, start]
-    if: ${{ !cancelled() && (needs.build.result == 'failure' || needs.build.result == 'cancelled' || needs.start.result == 'failure' || needs.start.result == 'cancelled') }}
+    if: ${{ always() && (needs.build.result == 'failure' || needs.build.result == 'cancelled' || needs.start.result == 'failure' || needs.start.result == 'cancelled') }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     permissions:

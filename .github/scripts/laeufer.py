@@ -147,10 +147,8 @@ def einordnen(auftrag: dict, anmerkungen: list[dict]) -> tuple[str, str]:
         if schritt.strip().lower() in UMGEBUNGSSCHRITTE:
             return "umgebung", f"Schritt „{schritt}“ gescheitert (Maschine, nicht Code)"
         return "programmfehler", f"Schritt „{schritt}“ gescheitert"
-    if not auftrag.get("runner_name") and not auftrag.get("steps"):
-        # Kein Läufer, keine Anmerkung: so sieht ein Engpass aus, bei dem
-        # GitHub keinen Text hinterlassen hat.
-        return "engpass", "nie gestartet, kein Läufer zugeteilt"
+    # Kein Läufer und keine Engpass-Anmerkung: so sieht auch ein von Hand
+    # abgebrochener, noch wartender Auftrag aus. Nicht wiederholen.
     return "unklar", "abgebrochen ohne gescheiterten Schritt (von Hand?)"
 
 

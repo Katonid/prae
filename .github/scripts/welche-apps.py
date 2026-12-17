@@ -77,13 +77,20 @@ APPS = [
     ("UrlaubstagebuchiOS", "Urlaubstagebuch"),
 ]
 
-# Ändert sich davon etwas, wird alles gebaut.
+# Ändert sich davon etwas, wird alles gebaut: Es bestimmt, WIE jede App
+# übersetzt wird.
 GEMEINSAM = (
-    ".github/workflows/ios-apps-build.yml",
-    ".github/scripts/welche-apps.py",
     ".github/scripts/xcode-waehlen.sh",
     "scripts/swift-quelltext-pruefen.py",
 )
+# Der Arbeitsablauf selbst zählt nur, wenn sich sein macOS-Auftrag „build"
+# geändert hat (12/2026). Vorher baute jede Änderung an Auswahl,
+# Linux-Prüfung oder Läuferwache alle Apps neu — das sind über zwanzig
+# macOS-Aufträge für eine Zeile, die keine App anders übersetzt. Aus
+# demselben Grund löst dieses Auswahlskript keinen Rundumbau mehr aus:
+# Was es wählt, steht sofort im Auftrag „Welche Apps?".
+ABLAUF = ".github/workflows/ios-apps-build.yml"
+VERGLEICH: list[str] = []  # Basis des letzten Vergleichs (für bau_teil_geaendert)
 
 # Apps mit EIGENEM Arbeitsablauf, der sie bei jedem Push in ihren Ordner
 # ohnehin übersetzt (Unit-Tests bzw. Tafelbilds eigener Bau). Bei einer
@@ -109,8 +116,34 @@ def git(*args: str) -> list[str]:
     return [zeile for zeile in ergebnis.stdout.splitlines() if zeile]
 
 
+def bau_teil(revision: str) -> str | None:
+    """Der Auftrag „build" aus dem Arbeitsablauf an `revision`."""
+    try:
+        text = "\n".join(git("show", f"{revision}:{ABLAUF}")) + "\n"
+    except RuntimeError:
+        return None
+    anfang = text.find("\n  build:\n")
+    if anfang < 0:
+        return None
+    rest = text[anfang + 1:]
+    import re
+    naechster = re.search(r"\n  [A-Za-z0-9_-]+:\n", rest[1:])
+    teil = rest if naechster is None else rest[: naechster.start() + 1]
+    # Kommentare und Leerzeilen ändern nichts am Bau.
+    return "\n".join(z for z in teil.splitlines() if z.strip() and not z.strip().startswith("#"))
+
+
+def bau_teil_geaendert() -> bool:
+    """Hat sich der macOS-Auftrag „build" geändert? Im Zweifel ja."""
+    if not VERGLEICH:
+        return True
+    vorher, nachher = bau_teil(VERGLEICH[0]), bau_teil(os.environ.get("SHA", "HEAD"))
+    return vorher is None or nachher is None or vorher != nachher
+
+
 def geaenderte_dateien() -> list[str] | None:
     """Welche Dateien dieser Anstoß berührt — None heißt „nicht feststellbar"."""
+    VERGLEICH.clear()
     ereignis = os.environ.get("EREIGNIS", "")
     sha = os.environ.get("SHA", "HEAD")
 
@@ -126,7 +159,9 @@ def geaenderte_dateien() -> list[str] | None:
     vorher = os.environ.get("VORHER", "")
     if vorher and vorher != LEER:
         try:
-            return git("diff", "--name-only", vorher, sha)
+            dateien = git("diff", "--name-only", vorher, sha)
+            VERGLEICH.append(vorher)
+            return dateien
         except RuntimeError:
             # Der Vorgänger liegt nicht mehr vor (Zweig neu geschrieben,
             # Historie gekürzt) — weiter unten gegen den Hauptzweig.
@@ -149,7 +184,9 @@ def geaenderte_dateien() -> list[str] | None:
             # Der Zweig ist noch nicht weiter als der Hauptzweig.
             return []
         try:
-            return git("diff", "--name-only", basis, sha)
+            dateien = git("diff", "--name-only", basis, sha)
+            VERGLEICH.append(basis)
+            return dateien
         except RuntimeError:
             continue
     return None
@@ -208,7 +245,7 @@ def auswahl() -> tuple[list[dict[str, str]], str]:
                 "Die geänderten Dateien ließen sich nicht feststellen — "
                 "sicherheitshalber alle.")
 
-    if any(datei in GEMEINSAM for datei in dateien):
+    if any(datei in GEMEINSAM for datei in dateien) or (ABLAUF in dateien and bau_teil_geaendert()):
         alle = [{"ordner": o, "app": a} for o, a in APPS]
         rest = schon_auf_zweig_gebaut(alle)
         if len(rest) < len(alle):

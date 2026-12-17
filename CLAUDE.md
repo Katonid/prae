@@ -73,12 +73,16 @@ Auftrag, für Bauten, die niemand angefordert hatte.
   **Linux**-Auftrag (Sekunden, belegt keinen macOS-Läufer). Die Liste
   der Apps steht dort und NUR dort — eine neue App wird in `APPS`
   eingetragen und in die `options` des Arbeitsablaufs.
-- **Alles gebaut wird trotzdem**, wenn sich der Arbeitsablauf selbst,
-  das Auswahlskript, `.github/scripts/xcode-waehlen.sh` oder
-  `scripts/swift-quelltext-pruefen.py` ändert —
+- **Alles gebaut wird trotzdem**, wenn sich am Übersetzen selbst etwas
+  ändert: am macOS-Auftrag `build` in `ios-apps-build.yml` (Kommentare
+  zählen nicht), an `.github/scripts/xcode-waehlen.sh` oder an
+  `scripts/swift-quelltext-pruefen.py` —
   und immer dann, wenn sich nicht feststellen lässt, was sich geändert
   hat (gekürzte Historie). Ein Bau zu viel ist harmlos, ein Bau zu wenig
-  nicht. Beim ersten Push eines neuen Zweiges gibt es keinen Vorgänger;
+  nicht. Seit 12/2026 lösen Änderungen an Auswahl, Linux-Prüfung oder
+  Läuferwache (auch an `welche-apps.py`) KEINEN Rundumbau mehr aus — sie
+  übersetzen keine App anders, kosteten aber jedes Mal über zwanzig
+  macOS-Aufträge. Beim ersten Push eines neuen Zweiges gibt es keinen Vorgänger;
   dann wird gegen `main` verglichen — sonst wäre der Rundumbau der
   Regelfall, denn Arbeit beginnt hier fast immer auf einem frischen
   Zweig.
