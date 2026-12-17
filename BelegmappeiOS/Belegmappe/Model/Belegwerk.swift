@@ -419,6 +419,8 @@ final class Belegwerk {
         var ueberfaellig = 0
         var erstattungOffen = 0
         var anzahlErstattungOffen = 0
+        /// Noch nicht überall eingereicht (bezahlt oder nicht).
+        var anzahlEinzureichen = 0
     }
 
     func kennzahlen(fuer personID: UUID?) -> Kennzahlen {
@@ -436,6 +438,7 @@ final class Belegwerk {
                 default: break
                 }
             }
+            if !r.eingereicht(p) { k.anzahlEinzureichen += 1 }
             let offen = r.ausstehendeErstattung(p)
             if offen > 0 {
                 k.erstattungOffen += offen

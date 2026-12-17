@@ -343,6 +343,59 @@ extension Rechnung {
     /// Mahnung, sonst das Zahlungsziel der Rechnung.
     var zahlenBis: Kalendertag? { letzteMahnung?.frist ?? faelligAm }
 
+    // MARK: Phase und Stand (1.0.12, für die Übersicht)
+
+    /// Was als Nächstes zu tun ist — die Übersicht gruppiert danach.
+    enum Phase: Int, CaseIterable, Comparable, Sendable {
+        case zahlen, einreichen, erstattung, erledigt
+
+        var titel: String {
+            switch self {
+            case .zahlen: return "Zu bezahlen"
+            case .einreichen: return "Einzureichen"
+            case .erstattung: return "Warten auf Erstattung"
+            case .erledigt: return "Erledigt"
+            }
+        }
+
+        var symbol: String {
+            switch self {
+            case .zahlen: return "creditcard"
+            case .einreichen: return "paperplane"
+            case .erstattung: return "hourglass"
+            case .erledigt: return "checkmark.seal"
+            }
+        }
+
+        static func < (a: Self, b: Self) -> Bool { a.rawValue < b.rawValue }
+    }
+
+    /// Zahlen geht vor: Auch wer schon eingereicht hat, muss erst bezahlen.
+    func phase(_ p: Person?) -> Phase {
+        if !bezahlt { return .zahlen }
+        if !eingereicht(p) { return .einreichen }
+        if !vollstaendig(p) { return .erstattung }
+        return .erledigt
+    }
+
+    /// Wie weit ein Teil (Kasse oder Beihilfe) ist.
+    enum Teilstand: Equatable, Sendable {
+        case offen, eingereicht, erstattet, direkt, entfaellt
+    }
+
+    func kasseStand(_ p: Person?) -> Teilstand {
+        if kasseDirekt(p) { return .direkt }
+        if !hatKasse(p) { return .entfaellt }
+        if kasseErstattetAm != nil { return .erstattet }
+        return kasseEingereichtAm != nil ? .eingereicht : .offen
+    }
+
+    func beihilfeStand(_ p: Person?) -> Teilstand {
+        if !hatBeihilfe(p) { return .entfaellt }
+        if beihilfeErstattetAm != nil { return .erstattet }
+        return beihilfeEingereichtAm != nil ? .eingereicht : .offen
+    }
+
     /// Ist jeder Teil, den es gibt, eingereicht?
     func eingereicht(_ p: Person?) -> Bool {
         let kasse = !hatKasse(p) || kasseEingereichtAm != nil || kasseErstattetAm != nil

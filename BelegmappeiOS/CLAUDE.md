@@ -36,6 +36,8 @@
   und Summe für den Antrag, Druckaufträge zurücknehmen.
   1.0.10 (11): Kranken- oder Pflegeversicherung je Beleg.
   1.0.11 (12): Dokumentansicht (Rechnung und Mahnung) bildschirmfüllend.
+  1.0.12 (13): Übersicht neu — Gruppen nach nächstem Schritt, Karten mit
+  Rechnungsdatum und Stand je Teil, vier Kennzahlen über die volle Breite.
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - Zweck (Ansage des Nutzers, 12/2026): Arztrechnungen als Privatpatient mit
@@ -93,7 +95,7 @@
   Grundtypen, Leser, Rechnung, Abgleich, Zeilenbau, Bogenplan und Einreichung mit `Tests/LeserTest.swift` als
   Hauptprogramm (nachgebaute Belege: Internist, PVS, Zahnarzt, Labor mit
   OCR-Fehler in der IBAN, Privatrezept, Kassenbon, Mahnung; dazu
-  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung, Seitenarten, Bankverbindung in der Fußzeile, Bogenplan, Druckaufträge, Einreichsumme und Pflegeversicherung; 228 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
+  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung, Seitenarten, Bankverbindung in der Fußzeile, Bogenplan, Druckaufträge, Einreichsumme, Pflegeversicherung und Phasen; 239 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
   Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die
   Tests laufen; wer eine echte Rechnung findet, an der eine Regel
   scheitert, baut sie (anonymisiert) als Fall nach.**
@@ -344,6 +346,23 @@
   Blatt ein Formular in der Mitte. Fertig, Teilen und Drucken bleiben in
   der Leiste; Wegwischen gibt es im Vollbild nicht, also nie ohne
   „Fertig"-Knopf zeigen.
+- **Übersicht neu gefasst** (1.0.12, Ansage des Nutzers mit Bildschirmfoto
+  vom iPad: „nicht so übersichtlich, Rechnungsdatum und so weiter müssten
+  da sein"). `Rechnung.phase(p)` (`zahlen` → `einreichen` → `erstattung`
+  → `erledigt`; Zahlen geht vor, auch wenn schon eingereicht ist) und
+  `kasseStand`/`beihilfeStand` (`Teilstand`: offen, eingereicht,
+  erstattet, direkt, entfällt) — reine Foundation, mit Tests. Offen +
+  Sortierung „Dringlichkeit" + keine Suche: Gruppen mit Kopf (Titel,
+  Anzahl, Summe); sonst eine Liste wie bisher. `RechnungKarte`: Titel +
+  Betrag, Infozeile (Person, „Rechnung vom", Nummer, bezahlt am bzw.
+  zahlbar bis, Seiten), Standzeile (Fälligkeit oder „bezahlt", Mahnung,
+  „Kasse/Pflegekasse …" und „Beihilfe …" als Marken). Der Ring „2/5" ist
+  von der Karte verschwunden (in der Rechnung bleibt er) — er sagte nicht,
+  WAS fehlt. Info- und Standzeile brechen mit `Fluss` (eigenes `Layout`)
+  um. Kennzahlen: vier (neu „Einzureichen" = `Kennzahlen.anzahlEinzureichen`),
+  per `ViewThatFits` auf dem iPad gleich hoch über die volle Breite, auf
+  dem iPhone zum Wischen; Werte einzeilig mit `minimumScaleFactor` (vorher
+  brach „21.228,60 €" auf dem iPad um).
 - **Mahnungen** (`Rechnung.mahnungen`, `Mahnung`): Stufe 0 =
   Zahlungserinnerung … 3 = letzte Mahnung. Die Frist der jüngsten Mahnung
   ersetzt das Zahlungsziel (`zahlenBis`) — für Dringlichkeit, Sortierung,

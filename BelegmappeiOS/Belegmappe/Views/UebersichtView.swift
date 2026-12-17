@@ -42,17 +42,22 @@ struct UebersichtView: View {
                     if liste.isEmpty {
                         leer
                     } else {
-                        LazyVStack(spacing: 12) {
-                            ForEach(liste) { r in
-                                NavigationLink(value: r.id) {
-                                    RechnungKarte(rechnung: r, person: werk.person(r.personID),
-                                                  zeigePerson: werk.aktivePersonID == nil,
-                                                  vorlauf: werk.einstellungen.vorlaufTage)
+                        LazyVStack(alignment: .leading, spacing: 12) {
+                            ForEach(gruppen(liste), id: \.titel) { g in
+                                if let titel = g.titel {
+                                    gruppenkopf(titel, symbol: g.symbol, anzahl: g.rechnungen.count, summe: g.summe)
                                 }
-                                .buttonStyle(.plain)
-                                .contextMenu { kontextmenue(r) }
-                                .transition(.asymmetric(insertion: .scale(scale: 0.92).combined(with: .opacity),
-                                                        removal: .opacity))
+                                ForEach(g.rechnungen) { r in
+                                    NavigationLink(value: r.id) {
+                                        RechnungKarte(rechnung: r, person: werk.person(r.personID),
+                                                      zeigePerson: werk.aktivePersonID == nil,
+                                                      vorlauf: werk.einstellungen.vorlaufTage)
+                                    }
+                                    .buttonStyle(.plain)
+                                    .contextMenu { kontextmenue(r) }
+                                    .transition(.asymmetric(insertion: .scale(scale: 0.92).combined(with: .opacity),
+                                                            removal: .opacity))
+                                }
                             }
                         }
                         .padding(.horizontal)
@@ -179,28 +184,44 @@ struct UebersichtView: View {
 
     // MARK: Kopf
 
+    /// Vier Kennzahlen. Auf dem iPad nebeneinander über die ganze Breite,
+    /// auf dem iPhone zum Wischen (1.0.12: bis dahin feste Breite — auf dem
+    /// iPad brach „21.228,60 €" um, und die Karten waren verschieden hoch).
     private var kopf: some View {
         let k = werk.kennzahlen(fuer: werk.aktivePersonID)
-        return ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 12) {
-                kennzahl(titel: "Zu zahlen", wert: Geld.text(k.zuZahlen),
-                         zeile: k.anzahlOffen == 1 ? "1 Rechnung" : "\(k.anzahlOffen) Rechnungen",
-                         symbol: "creditcard.fill", farbe: Stil.petrol)
-                kennzahl(titel: "Fällig", wert: "\(k.ueberfaellig + k.faelligBald)",
-                         zeile: k.ueberfaellig > 0 ? "\(k.ueberfaellig) überfällig" : "in den nächsten \(werk.einstellungen.vorlaufTage) Tagen",
-                         symbol: k.ueberfaellig > 0 ? "exclamationmark.triangle.fill" : "clock.fill",
-                         farbe: k.ueberfaellig > 0 ? Stil.rot : Stil.bernstein)
-                kennzahl(titel: "Erstattung offen", wert: Geld.text(k.erstattungOffen),
-                         zeile: k.anzahlErstattungOffen == 1 ? "aus 1 Rechnung" : "aus \(k.anzahlErstattungOffen) Rechnungen",
-                         symbol: "arrow.uturn.backward.circle.fill", farbe: Stil.violett)
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 12) { kennzahlen(k, breit: true) }
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.horizontal)
+                .padding(.vertical, 4)
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 12) { kennzahlen(k, breit: false) }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal)
+                    .padding(.vertical, 4)
             }
-            .padding(.horizontal)
-            .padding(.vertical, 4)
+            .scrollClipDisabled()
         }
-        .scrollClipDisabled()
     }
 
-    private func kennzahl(titel: String, wert: String, zeile: String, symbol: String, farbe: Color) -> some View {
+    @ViewBuilder
+    private func kennzahlen(_ k: Belegwerk.Kennzahlen, breit: Bool) -> some View {
+        kennzahl(titel: "Zu zahlen", wert: Geld.text(k.zuZahlen),
+                 zeile: k.anzahlOffen == 1 ? "1 Rechnung" : "\(k.anzahlOffen) Rechnungen",
+                 symbol: "creditcard.fill", farbe: Stil.petrol, breit: breit)
+        kennzahl(titel: "Fällig", wert: "\(k.ueberfaellig + k.faelligBald)",
+                 zeile: k.ueberfaellig > 0 ? "\(k.ueberfaellig) überfällig" : "in den nächsten \(werk.einstellungen.vorlaufTage) Tagen",
+                 symbol: k.ueberfaellig > 0 ? "exclamationmark.triangle.fill" : "clock.fill",
+                 farbe: k.ueberfaellig > 0 ? Stil.rot : Stil.bernstein, breit: breit)
+        kennzahl(titel: "Einzureichen", wert: "\(k.anzahlEinzureichen)",
+                 zeile: k.anzahlEinzureichen == 1 ? "Beleg noch nicht eingereicht" : "Belege noch nicht eingereicht",
+                 symbol: "paperplane.fill", farbe: Stil.bernstein, breit: breit)
+        kennzahl(titel: "Erstattung offen", wert: Geld.text(k.erstattungOffen),
+                 zeile: k.anzahlErstattungOffen == 1 ? "aus 1 Rechnung" : "aus \(k.anzahlErstattungOffen) Rechnungen",
+                 symbol: "arrow.uturn.backward.circle.fill", farbe: Stil.violett, breit: breit)
+    }
+
+    private func kennzahl(titel: String, wert: String, zeile: String, symbol: String, farbe: Color, breit: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack(spacing: 6) {
                 Image(systemName: symbol).foregroundStyle(farbe)
@@ -210,13 +231,66 @@ struct UebersichtView: View {
             Text(wert)
                 .font(.system(size: 26, weight: .bold, design: .rounded))
                 .monospacedDigit()
+                .lineLimit(1)
+                .minimumScaleFactor(0.55)
                 .contentTransition(.numericText())
                 .animation(.spring, value: wert)
-            Text(zeile).font(.caption).foregroundStyle(.secondary)
+            Text(zeile).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+            Spacer(minLength: 0)
         }
         .padding(16)
-        .frame(width: 186, alignment: .leading)
+        .frame(minWidth: breit ? 170 : 186, maxWidth: breit ? .infinity : 186, maxHeight: .infinity, alignment: .topLeading)
         .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+    }
+
+    // MARK: Gruppen
+
+    struct Gruppe {
+        /// `nil` = ohne Überschrift (eine einzige Liste).
+        var titel: String?
+        var symbol: String
+        var rechnungen: [Rechnung]
+        var summe: Int
+    }
+
+    /// Offen und nach Dringlichkeit sortiert: gruppiert nach dem nächsten
+    /// Schritt (Zu bezahlen → Einzureichen → Warten auf Erstattung), die
+    /// Reihenfolge in der Gruppe bleibt. Sonst (Archiv, Suche, andere
+    /// Sortierung) eine Liste ohne Überschriften.
+    private func gruppen(_ liste: [Rechnung]) -> [Gruppe] {
+        guard !archiv, suche.isEmpty, werk.einstellungen.sortierung == .dringlichkeit else {
+            return [Gruppe(titel: nil, symbol: "", rechnungen: liste, summe: 0)]
+        }
+        var ergebnis: [Gruppe] = []
+        for phase in Rechnung.Phase.allCases {
+            var drin: [Rechnung] = []
+            var summe = 0
+            for r in liste where r.phase(werk.person(r.personID)) == phase {
+                drin.append(r)
+                summe += r.betragCent ?? 0
+            }
+            if !drin.isEmpty { ergebnis.append(Gruppe(titel: phase.titel, symbol: phase.symbol, rechnungen: drin, summe: summe)) }
+        }
+        return ergebnis
+    }
+
+    private func gruppenkopf(_ titel: String, symbol: String, anzahl: Int, summe: Int) -> some View {
+        HStack(spacing: 8) {
+            Label(titel, systemImage: symbol)
+                .font(.subheadline.weight(.bold))
+            Text("\(anzahl)")
+                .font(.caption.weight(.bold)).monospacedDigit()
+                .padding(.horizontal, 7).padding(.vertical, 2)
+                .background(Color.secondary.opacity(0.18), in: Capsule())
+            Spacer()
+            Text(Geld.text(summe))
+                .font(.subheadline.weight(.semibold)).monospacedDigit()
+                .foregroundStyle(.secondary)
+        }
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, 6)
+        .padding(.top, 10)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: Archiv-Bilanz
@@ -385,6 +459,13 @@ struct UebersichtView: View {
 
 // MARK: - Karte einer Rechnung
 
+/// Eine Rechnung in der Übersicht (neu gefasst in 1.0.12, Ansage des
+/// Nutzers: „nicht so übersichtlich, Rechnungsdatum und so weiter müssten
+/// da sein"). Oben Titel und Betrag, darunter eine Infozeile (Rechnungsdatum,
+/// Nummer, bezahlt am, Seiten) und eine Standzeile: Fälligkeit bzw.
+/// „bezahlt", Mahnung, dann je Teil eine Marke „Kasse/Beihilfe: offen ·
+/// eingereicht · erstattet". Sie ersetzt den Ring „2/5", der nicht sagte,
+/// WAS fehlt.
 struct RechnungKarte: View {
     var rechnung: Rechnung
     var person: Person?
@@ -395,52 +476,30 @@ struct RechnungKarte: View {
         let r = rechnung
         let d = r.dringlichkeit(vorlauf: vorlauf)
         let farbe = Stil.farbe(d)
-        let f = r.fortschritt(person)
         HStack(spacing: 14) {
             RoundedRectangle(cornerRadius: 3).fill(farbe.gradient).frame(width: 5)
                 .padding(.vertical, 4)
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(spacing: 8) {
-                    if zeigePerson { Avatar(person: person, groesse: 22) }
-                    if r.istApotheke {
-                        Image(systemName: "pills.fill").font(.subheadline).foregroundStyle(Stil.minze)
-                            .accessibilityLabel("Apotheke")
+            VStack(alignment: .leading, spacing: 8) {
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 3) {
+                        titelzeile(r)
+                        if !r.leistung.isEmpty {
+                            Text(r.leistung).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                        }
                     }
-                    if r.istPflege {
-                        Image(systemName: Versicherung.pflege.symbol).font(.subheadline).foregroundStyle(Stil.koralle)
-                            .accessibilityLabel("Pflegeversicherung")
-                    }
-                    Text(r.titel)
-                        .font(.headline)
+                    Spacer(minLength: 4)
+                    Text(r.betragCent.map { Geld.text($0) } ?? "–")
+                        .font(.system(.title3, design: .rounded).weight(.bold))
+                        .monospacedDigit()
                         .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .layoutPriority(1)
                 }
-                if !r.leistung.isEmpty {
-                    Text(r.leistung).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                infozeile(r)
+                Fluss(abstand: 6, zeilenabstand: 6) {
+                    faelligMarken(r, d: d, farbe: farbe)
+                    teilMarken(r)
                 }
-                HStack(spacing: 6) {
-                    if let t = r.faelligText() {
-                        Plakette(text: t, symbol: d == .bezahlt ? "checkmark" : (d == .ueberfaellig ? "exclamationmark.triangle.fill" : "clock"),
-                                 farbe: farbe)
-                    } else if let datum = r.rechnungsdatum {
-                        Plakette(text: datum.text, symbol: "calendar", farbe: .secondary)
-                    }
-                    if !r.bezahlt, let stufe = r.mahnstufe {
-                        Plakette(text: Mahnung.titel(stufe), symbol: "envelope.badge.fill",
-                                 farbe: stufe >= 2 ? Stil.rot : Stil.koralle)
-                    }
-                    if r.bezahlt && !r.vollstaendig(person) {
-                        Plakette(text: wartetText(r), symbol: "hourglass", farbe: Stil.violett)
-                    }
-                }
-            }
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 8) {
-                Text(r.betragCent.map { Geld.text($0) } ?? "–")
-                    .font(.system(.title3, design: .rounded).weight(.bold))
-                    .monospacedDigit()
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-                Fortschrittsring(erledigt: f.erledigt, gesamt: f.gesamt, groesse: 30)
             }
         }
         .padding(14)
@@ -449,13 +508,133 @@ struct RechnungKarte: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func wartetText(_ r: Rechnung) -> String {
-        let p = person
-        let kasseOffen = !r.kasseFertig(p)
-        let beihilfeOffen = !r.beihilfeFertig(p)
-        let eingereicht = (r.kasseEingereichtAm != nil || !kasseOffen) && (r.beihilfeEingereichtAm != nil || !beihilfeOffen)
-        if !eingereicht { return "einreichen" }
-        if kasseOffen && beihilfeOffen { return "Erstattung offen" }
-        return kasseOffen ? "Kasse offen" : "Beihilfe offen"
+    private func titelzeile(_ r: Rechnung) -> some View {
+        HStack(spacing: 8) {
+            if zeigePerson { Avatar(person: person, groesse: 22) }
+            if r.istApotheke {
+                Image(systemName: "pills.fill").font(.subheadline).foregroundStyle(Stil.minze)
+                    .accessibilityLabel("Apotheke")
+            }
+            if r.istPflege {
+                Image(systemName: Versicherung.pflege.symbol).font(.subheadline).foregroundStyle(Stil.koralle)
+                    .accessibilityLabel("Pflegeversicherung")
+            }
+            Text(r.titel)
+                .font(.headline)
+                .lineLimit(1)
+        }
+    }
+
+    /// Rechnungsdatum, Nummer, bezahlt am, Seiten — was man beim Suchen
+    /// im Papierstapel braucht.
+    private func infozeile(_ r: Rechnung) -> some View {
+        var teile: [(symbol: String, text: String)] = []
+        if zeigePerson, let p = person { teile.append((symbol: "person", text: p.vorname)) }
+        if let datum = r.rechnungsdatum {
+            teile.append((symbol: "calendar", text: (r.istApotheke ? "Beleg vom " : "Rechnung vom ") + datum.text))
+        }
+        let nummer = r.rechnungsnummer.trimmingCharacters(in: .whitespaces)
+        if !nummer.isEmpty { teile.append((symbol: "number", text: nummer)) }
+        if let bezahlt = r.bezahltAm, !r.istApotheke {
+            teile.append((symbol: "checkmark.circle", text: "bezahlt " + Kalendertag(bezahlt).text))
+        } else if !r.bezahlt, let bis = r.zahlenBis {
+            teile.append((symbol: "clock", text: "zahlbar bis " + bis.text))
+        }
+        if r.seiten > 1 { teile.append((symbol: "doc.on.doc", text: "\(r.seiten) Seiten")) }
+        return Fluss(abstand: 14, zeilenabstand: 4) {
+            ForEach(0..<teile.count, id: \.self) { i in
+                Label(teile[i].text, systemImage: teile[i].symbol)
+                    .labelStyle(InfoLabel())
+                    .lineLimit(1)
+            }
+        }
+        .font(.caption)
+        .foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder
+    private func faelligMarken(_ r: Rechnung, d: Rechnung.Dringlichkeit, farbe: Color) -> some View {
+        if !r.bezahlt, let t = r.faelligText() {
+            Plakette(text: t, symbol: d == .ueberfaellig ? "exclamationmark.triangle.fill" : "clock", farbe: farbe)
+        } else if r.bezahlt {
+            Plakette(text: "bezahlt", symbol: "checkmark", farbe: Stil.minze)
+        }
+        if !r.bezahlt, let stufe = r.mahnstufe {
+            Plakette(text: Mahnung.titel(stufe), symbol: "envelope.badge.fill",
+                     farbe: stufe >= 2 ? Stil.rot : Stil.koralle)
+        }
+    }
+
+    @ViewBuilder
+    private func teilMarken(_ r: Rechnung) -> some View {
+        let kasse = r.versicherung == .pflege ? "Pflegekasse" : "Kasse"
+        teilMarke(kasse, r.kasseStand(person))
+        teilMarke("Beihilfe", r.beihilfeStand(person))
+    }
+
+    @ViewBuilder
+    private func teilMarke(_ name: String, _ stand: Rechnung.Teilstand) -> some View {
+        switch stand {
+        case .entfaellt:
+            EmptyView()
+        case .offen:
+            Plakette(text: name + " offen", symbol: "circle.dashed", farbe: .secondary)
+        case .eingereicht:
+            Plakette(text: name + " eingereicht", symbol: "paperplane.fill", farbe: Stil.violett)
+        case .erstattet:
+            Plakette(text: name + " erstattet", symbol: "checkmark.circle.fill", farbe: Stil.minze)
+        case .direkt:
+            Plakette(text: name + " direkt", symbol: "checkmark.circle.fill", farbe: Stil.minze)
+        }
+    }
+}
+
+/// Kleines Symbol vor dem Text, enger als der Standard.
+private struct InfoLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 4) {
+            configuration.icon
+            configuration.title
+        }
+    }
+}
+
+/// Legt Kinder nebeneinander und bricht um, wenn die Zeile voll ist — auf
+/// dem iPad steht alles in einer Zeile, auf dem iPhone in zwei.
+struct Fluss: Layout {
+    var abstand: CGFloat = 6
+    var zeilenabstand: CGFloat = 6
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let breite = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, zeile: CGFloat = 0, weiteste: CGFloat = 0
+        for v in subviews {
+            let g = v.sizeThatFits(.unspecified)
+            if x > 0, x + g.width > breite {
+                y += zeile + zeilenabstand
+                x = 0
+                zeile = 0
+            }
+            x += g.width + abstand
+            zeile = max(zeile, g.height)
+            weiteste = max(weiteste, x - abstand)
+        }
+        return CGSize(width: min(weiteste, breite), height: y + zeile)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, zeile: CGFloat = 0
+        for v in subviews {
+            var g = v.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + g.width > bounds.maxX {
+                y += zeile + zeilenabstand
+                x = bounds.minX
+                zeile = 0
+            }
+            g.width = min(g.width, bounds.width)
+            v.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(g))
+            x += g.width + abstand
+            zeile = max(zeile, g.height)
+        }
     }
 }

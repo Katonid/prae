@@ -646,6 +646,30 @@ erwarte("ohne Wahl alle", Einreichung.offen(gemischt, ziel: .beihilfe, person: f
 erwarte("frühere Pflege-Einreichung", Einreichung.frueher(gemischt, ziel: .beihilfe, versicherung: .pflege).first?.summe.summeCent, 4000, "Pflege")
 erwarte("frühere Kranken-Einreichung", Einreichung.frueher(gemischt, ziel: .beihilfe, versicherung: .kranken).first?.summe.summeCent, 5000, "Pflege")
 
+// MARK: Phase und Stand in der Übersicht (1.0.12)
+
+var ph = Rechnung(personID: mitBeihilfe.id)
+erwarte("unbezahlt: zahlen", ph.phase(mitBeihilfe), .zahlen, "Phase")
+ph.beihilfeEingereichtAm = Date()
+erwarte("eingereicht, aber unbezahlt: zahlen", ph.phase(mitBeihilfe), .zahlen, "Phase")
+ph.bezahltAm = Date()
+erwarte("bezahlt, Kasse fehlt: einreichen", ph.phase(mitBeihilfe), .einreichen, "Phase")
+erwarte("Kasse offen", ph.kasseStand(mitBeihilfe), .offen, "Phase")
+erwarte("Beihilfe eingereicht", ph.beihilfeStand(mitBeihilfe), .eingereicht, "Phase")
+ph.kasseEingereichtAm = Date()
+erwarte("alles eingereicht: Erstattung", ph.phase(mitBeihilfe), .erstattung, "Phase")
+ph.kasseErstattetAm = Date()
+ph.beihilfeErstattetAm = Date()
+erwarte("alles erstattet: erledigt", ph.phase(mitBeihilfe), .erledigt, "Phase")
+erwarte("Kasse erstattet", ph.kasseStand(mitBeihilfe), .erstattet, "Phase")
+var direktR = Rechnung(personID: mitBeihilfe.id)
+direktR.aufteilung = .nurBeihilfe
+erwarte("Kasse direkt", direktR.kasseStand(mitBeihilfe), .direkt, "Phase")
+var nurKasseR = Rechnung(personID: mitBeihilfe.id)
+nurKasseR.aufteilung = .nurKasse
+erwarte("Beihilfe entfällt", nurKasseR.beihilfeStand(mitBeihilfe), .entfaellt, "Phase")
+erwarte("Reihenfolge der Phasen", Rechnung.Phase.allCases.sorted(), [.zahlen, .einreichen, .erstattung, .erledigt], "Phase")
+
 // MARK: Grundtypen
 
 erwarte("Geld 1", Geld.cent(aus: "1.234,56 €"), 123456, "Geld")
