@@ -18,8 +18,13 @@ struct HaltenSchalter: View {
     var gesperrt = false
     var setzen: () -> Void
     var zuruecknehmen: () -> Void
+    /// Ist dies gesetzt, lässt sich das Datum eines erledigten Schritts
+    /// ändern — „überwiesen am 12.12.", auch wenn erst heute bestätigt.
+    var datumAendern: ((Date) -> Void)? = nil
 
     @State private var fuellung: CGFloat = 0
+    @State private var datumOffen = false
+    @State private var neuesDatum = Date()
     @State private var haelt = false
     @State private var hinweis = false
     @State private var rueckfrage = false
@@ -73,10 +78,40 @@ struct HaltenSchalter: View {
         }
         .sensoryFeedback(.success, trigger: gesetztAm != nil) { alt, neu in !alt && neu }
         .sensoryFeedback(.impact(weight: .light), trigger: haelt) { _, neu in neu }
-        .confirmationDialog("„\(titel)\u{201C} zurücknehmen?", isPresented: $rueckfrage, titleVisibility: .visible) {
+        .confirmationDialog(datumAendern == nil ? "„\(titel)\u{201C} zurücknehmen?" : titel,
+                            isPresented: $rueckfrage, titleVisibility: .visible) {
+            if datumAendern != nil {
+                Button("Datum ändern") {
+                    neuesDatum = gesetztAm ?? Date()
+                    datumOffen = true
+                }
+            }
             Button("Zurücknehmen", role: .destructive, action: zuruecknehmen)
         } message: {
-            Text("Der Schritt gilt dann wieder als offen.")
+            Text(datumAendern == nil ? "Der Schritt gilt dann wieder als offen."
+                 : "Datum ändern, oder zurücknehmen – dann gilt der Schritt wieder als offen.")
+        }
+        .sheet(isPresented: $datumOffen) {
+            NavigationStack {
+                DatePicker(titel, selection: $neuesDatum, in: ...Date(), displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .environment(\.locale, Locale(identifier: "de_DE"))
+                    .tint(farbe)
+                    .padding()
+                    .navigationTitle(titel)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { datumOffen = false } }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Übernehmen") {
+                                datumAendern?(neuesDatum)
+                                datumOffen = false
+                            }
+                            .fontWeight(.bold)
+                        }
+                    }
+            }
+            .presentationDetents([.medium, .large])
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
@@ -225,5 +260,60 @@ struct KopierZeile: View {
         .buttonStyle(.plain)
         .disabled(wert.isEmpty)
         .sensoryFeedback(.success, trigger: kopiert) { _, neu in neu }
+    }
+}
+
+// MARK: - Ausdrucke je Rechnung
+
+/// Wie viele Ausdrucke diese Rechnung noch braucht — mit Plus und Minus.
+/// Vorbelegt mit der Vorgabe der Person; abweichend steht das dabei.
+struct KopienWahl: View {
+    var anzahl: Int
+    var vorgabe: Int
+    var gedrucktAm: Date?
+    var setzen: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: anzahl > 0 ? "printer.fill" : "printer")
+                .font(.title3)
+                .foregroundStyle(anzahl > 0 ? Stil.petrol : Color.secondary)
+                .frame(width: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(titel)
+                    .font(.subheadline.weight(.semibold))
+                    .contentTransition(.numericText())
+                Text(zeile).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Stepper("Ausdrucke", value: Binding(get: { anzahl }, set: { neu in withAnimation(.spring) { setzen(neu) } }),
+                    in: 0...9)
+                .labelsHidden()
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(titel)
+        .accessibilityAdjustableAction { richtung in
+            switch richtung {
+            case .increment: setzen(min(9, anzahl + 1))
+            case .decrement: setzen(max(0, anzahl - 1))
+            @unknown default: break
+            }
+        }
+    }
+
+    private var titel: String {
+        switch anzahl {
+        case 0: return "Kein Ausdruck nötig"
+        case 1: return "1 Ausdruck nötig"
+        default: return "\(anzahl) Ausdrucke nötig"
+        }
+    }
+
+    private var zeile: String {
+        if anzahl == 0, let gedrucktAm {
+            return "gedruckt am " + Kalendertag(gedrucktAm).text
+        }
+        if anzahl == vorgabe { return "wie bei der Person eingestellt" }
+        return "abweichend – die Person hat \(vorgabe)"
     }
 }

@@ -48,14 +48,17 @@ enum Erinnerungen {
         var plaene: [(Date, Plan)] = []
         var ueberfaellig = 0
         for r in rechnungen where !r.bezahlt {
-            guard let faellig = r.faelligAm else { continue }
+            // Nach einer Mahnung zählt deren Frist.
+            guard let faellig = r.zahlenBis else { continue }
+            let gemahnt = r.letzteMahnung.map { " (\($0.titel))" } ?? ""
             if faellig < heute { ueberfaellig += 1 }
             let person = personen.first { $0.id == r.personID }
             let wer = person.map { " · \($0.vorname)" } ?? ""
             let betrag = r.betragCent.map { Geld.text($0) } ?? "Betrag offen"
             let stufen: [(Int, String)] = vorlauf > 0
-                ? [(vorlauf, "Rechnung bald fällig"), (0, "Rechnung heute fällig")]
-                : [(0, "Rechnung heute fällig")]
+                ? [(vorlauf, r.mahnstufe != nil ? "Mahnfrist läuft bald ab" : "Rechnung bald fällig"),
+                   (0, r.mahnstufe != nil ? "Mahnfrist läuft heute ab" : "Rechnung heute fällig")]
+                : [(0, r.mahnstufe != nil ? "Mahnfrist läuft heute ab" : "Rechnung heute fällig")]
             for (tageVorher, titel) in stufen {
                 let tag = faellig.plus(tage: -tageVorher)
                 var wann = DateComponents()
@@ -65,8 +68,8 @@ enum Erinnerungen {
                 wann.hour = stunde
                 guard let zeitpunkt = Calendar.current.date(from: wann), zeitpunkt > jetzt else { continue }
                 let text = tageVorher > 0
-                    ? "\(r.titel)\(wer) – \(betrag), zu zahlen bis \(faellig.lang)."
-                    : "\(r.titel)\(wer) – \(betrag). Heute ist das Zahlungsziel."
+                    ? "\(r.titel)\(wer)\(gemahnt) – \(betrag), zu zahlen bis \(faellig.lang)."
+                    : "\(r.titel)\(wer)\(gemahnt) – \(betrag). Heute ist der letzte Tag."
                 plaene.append((zeitpunkt, Plan(id: "\(praefix)\(r.id.uuidString)-\(tageVorher)",
                                                wann: wann, titel: titel, text: text,
                                                rechnungID: r.id.uuidString)))

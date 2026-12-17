@@ -18,6 +18,16 @@ struct Lesevorschlag: Equatable, Sendable {
     var bic: String?
     var empfaenger: String?
     var verwendungszweck: String?
+
+    /// Ein Apothekenbeleg (Privatrezept mit Taxe, Quittung, Kassenbon):
+    /// schon bezahlt, kein Zahlungsziel, keine Überweisung.
+    var apotheke = false
+    /// Beim Apothekenbeleg: der Arzt, der das Rezept ausgestellt hat.
+    var verordnetVon: String?
+    /// Eine Zahlungserinnerung oder Mahnung, keine neue Rechnung.
+    var mahnung = false
+    var mahnstufe: Int?
+    var mahngebuehrCent: Int?
 }
 
 /// Liest aus dem erkannten Text einer deutschen Arztrechnung die Felder
@@ -63,7 +73,76 @@ enum Rechnungsleser {
 
         v.empfaenger = kontoinhaber(zeilen) ?? v.abrechnungsstelle ?? v.aussteller
         v.verwendungszweck = verwendungszweck(zeilen) ?? standardzweck(v)
+
+        if let m = mahnung(zeilen) {
+            v.mahnung = true
+            v.mahnstufe = m.stufe
+            v.mahngebuehrCent = m.gebuehr
+        }
+
+        if istApothekenbeleg(zeilen) {
+            // Der Arzt steht auf dem Rezept, die Apotheke hat abgerechnet.
+            v.apotheke = true
+            if let arzt = v.aussteller, !enthaelt(arzt, "apotheke") { v.verordnetVon = arzt }
+            v.aussteller = apothekenname(zeilen)
+            v.abrechnungsstelle = nil
+            v.leistung = "Arzneimittel"
+            v.faelligAm = nil
+            v.faelligAngenommen = false
+            v.zahlungsfristTage = nil
+            v.empfaenger = nil
+            v.verwendungszweck = nil
+        }
         return v
+    }
+
+    // MARK: - Apotheke
+
+    /// Privatrezept, Apothekenquittung oder Kassenbon einer Apotheke.
+    static func istApothekenbeleg(_ zeilen: [String]) -> Bool {
+        let text = zeilen.joined(separator: "\n")
+        if enthaelt(text, #"privatrezept|arzneiverordnungsblatt|\bpzn\b|\bapo-?ik\b|apotheken-?nr|apothekennummer|abgabedatum|taxe\b|gesamt-?brutto"#) {
+            return true
+        }
+        // „Löwen-Apotheke", „Apotheke am Markt" — aber nicht „apothekenpflichtig"
+        return zeilen.prefix(max(8, zeilen.count / 2)).contains { enthaelt($0, #"apotheke\b"#) }
+    }
+
+    static func apothekenname(_ zeilen: [String]) -> String? {
+        for z in zeilen where enthaelt(z, #"apotheke\b"#) {
+            if enthaelt(z, #"^(herrn?|frau)\b|^\s*apotheke\s*:?\s*$"#) { continue }
+            let text = aufraeumen(abschnitt(z, mit: "apotheke"))
+            if text.count >= 6 { return text }
+        }
+        return nil
+    }
+
+    // MARK: - Mahnung
+
+    /// Erkennt eine Zahlungserinnerung oder Mahnung samt Stufe und Gebühr.
+    /// Ein bloßer Hinweis auf einer Rechnung („bei Verzug berechnen wir
+    /// eine Mahngebühr") zählt nicht.
+    static func mahnung(_ zeilen: [String]) -> (stufe: Int, gebuehr: Int?)? {
+        let hinweis = #"\b(bei|im\s+falle|falls|sollten)\b.*(verzug|mahn)"#
+        let kopf = zeilen.filter { !enthaelt($0, hinweis) }
+        let text = kopf.joined(separator: "\n")
+        guard enthaelt(text, #"zahlungserinnerung|\bmahnung\b|mahnstufe|\d\.\s*mahnung|letzte\s+mahnung"#) else { return nil }
+
+        var stufe = 1
+        if enthaelt(text, #"letzte\s+mahnung|inkasso|mahnbescheid|gerichtlich"#) {
+            stufe = 3
+        } else if let g = treffer(#"(\d)\s*\.\s*mahnung|mahnstufe\s*:?\s*(\d)"#, text).first,
+                  let n = Int(g[1] ?? g[2] ?? "") {
+            stufe = max(1, min(3, n))
+        } else if !enthaelt(text, #"\bmahnung\b"#) {
+            stufe = 0  // nur „Zahlungserinnerung"
+        }
+
+        var gebuehr: Int?
+        for z in zeilen where enthaelt(z, #"mahngebühr|mahngebuehr|mahnkosten|mahnspesen|mahnauslagen|säumnis|saeumnis"#) && !enthaelt(z, hinweis) {
+            if let b = betraege(in: ohneDaten(z)).last, b > 0 { gebuehr = (gebuehr ?? 0) + b }
+        }
+        return (stufe, gebuehr)
     }
 
     // MARK: - Werkzeug
@@ -233,7 +312,8 @@ enum Rechnungsleser {
     static func betrag(_ zeilen: [String]) -> Int? {
         let stark = ["rechnungsbetrag", "gesamtbetrag", "zu zahlender betrag", "zu zahlen", "zahlbetrag",
                      "endbetrag", "offener betrag", "noch offen", "bitte überweisen", "rechnungssumme",
-                     "gesamtsumme", "zahlbar", "honorar gesamt", "liquidationsbetrag", "forderungsbetrag"]
+                     "gesamtsumme", "zahlbar", "honorar gesamt", "liquidationsbetrag", "forderungsbetrag",
+                     "gesamt-brutto", "gesamtbrutto", "endsumme", "summe eur"]
         let schwach = ["summe", "gesamt", "total", "betrag"]
         let ausser = #"zwischensumme|übertrag|uebertrag|minderung|abzüglich|abzueglich|anzahlung|bereits|teilzahlung|mwst|umsatzsteuer|einzelbetrag"#
 

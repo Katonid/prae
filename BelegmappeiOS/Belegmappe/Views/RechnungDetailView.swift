@@ -15,6 +15,12 @@ struct RechnungDetailView: View {
     @State private var ueberweisen = false
     @State private var dokumentOffen = false
     @State private var loeschfrage = false
+    @State private var seitenOffen = false
+    @State private var weitergeben = false
+    @State private var neueMahnung = false
+    @State private var mahnungBearbeiten: Mahnung?
+    @State private var mahnungAnsehen: URL?
+    @State private var druckt = false
 
     var body: some View {
         if let r = werk.rechnung(id) {
@@ -29,7 +35,12 @@ struct RechnungDetailView: View {
         return ScrollView {
             VStack(spacing: 18) {
                 kopf(r, p)
+                if !r.mahnungen.isEmpty { mahnungen(r) }
                 if !r.bezahlt { zahlung(r) }
+                if !r.eingereicht(p) && !r.imArchiv(p) {
+                    einreichen(r, p)
+                    ausdrucke(r, p)
+                }
                 stationen(r, p)
                 if r.betragCent != nil && (p?.hatKasse ?? true || p?.hatBeihilfe ?? true) {
                     erstattung(r, p)
@@ -48,8 +59,25 @@ struct RechnungDetailView: View {
                 }
                 Menu {
                     Button { bearbeiten = true } label: { Label("Bearbeiten", systemImage: "pencil") }
+                    Button { seitenOffen = true } label: { Label("Seiten bearbeiten", systemImage: "doc.on.doc") }
+                        .disabled(scan == nil)
+                    Button { weitergeben = true } label: { Label("Einreichen und weitergeben", systemImage: "paperplane") }
+                        .disabled(scan == nil)
+                    if !r.istApotheke {
+                        Button { neueMahnung = true } label: { Label("Mahnung eintragen", systemImage: "envelope.badge") }
+                    }
+                    Divider()
                     Button { drucken(r) } label: { Label("Drucken", systemImage: "printer") }
                         .disabled(scan == nil)
+                    if r.exemplare(p) > 0 {
+                        Button {
+                            Task { await kopienDrucken(r, max(1, r.offeneKopien(p) > 0 ? r.offeneKopien(p) : r.exemplare(p))) }
+                        } label: {
+                            Label(r.exemplare(p) == 1 ? "1 Ausdruck zum Einreichen" : "\(r.exemplare(p)) Ausdrucke zum Einreichen",
+                                  systemImage: "printer.dotmatrix")
+                        }
+                        .disabled(scan == nil || druckt)
+                    }
                     Button { dokumentOffen = true } label: { Label("Rechnung ansehen", systemImage: "doc.text.magnifyingglass") }
                         .disabled(scan == nil)
                     Divider()
@@ -69,6 +97,19 @@ struct RechnungDetailView: View {
             }
         }
         .sheet(isPresented: $bearbeiten) { BearbeitenView(rechnung: r) }
+        .sheet(isPresented: $seitenOffen) {
+            if let scan { SeitenEditorView(rechnung: r, scan: scan) }
+        }
+        .sheet(isPresented: $weitergeben) {
+            if let scan { WeitergebenView(id: r.id, scan: scan, teilen: teilen) }
+        }
+        .sheet(isPresented: $neueMahnung) {
+            MahnungEditor(rechnungID: r.id, mahnung: Mahnung(datum: .heute, stufe: min(3, (r.mahnstufe ?? 0) + 1)), neu: true)
+        }
+        .sheet(item: $mahnungBearbeiten) { m in MahnungEditor(rechnungID: r.id, mahnung: m, neu: false) }
+        .sheet(item: Binding(get: { mahnungAnsehen.map(Ansicht.init) }, set: { mahnungAnsehen = $0?.url })) { a in
+            DokumentView(url: a.url, titel: "Mahnung", teilen: nil)
+        }
         .sheet(isPresented: $ueberweisen) { UeberweisungView(id: r.id) }
         .sheet(isPresented: $dokumentOffen) {
             if let scan { DokumentView(url: scan, titel: r.titel, teilen: teilen) }
@@ -139,6 +180,152 @@ struct RechnungDetailView: View {
         .karte()
     }
 
+    // MARK: Mahnungen
+
+    /// Gemahnt: wie dringend, bis wann, und welche Gebühren NICHT mit
+    /// überwiesen werden.
+    private func mahnungen(_ r: Rechnung) -> some View {
+        let stufe = r.mahnstufe ?? 0
+        let farbe = stufe >= 2 ? Stil.rot : Stil.koralle
+        return VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Label(r.letzteMahnung?.titel ?? "Gemahnt", systemImage: "envelope.badge.fill")
+                    .font(.headline)
+                    .foregroundStyle(farbe)
+                Spacer()
+                Mahnleiter(stufe: stufe)
+            }
+            if !r.bezahlt, let bis = r.zahlenBis {
+                Text(fristText(bis))
+                    .font(.subheadline.weight(.semibold))
+                if r.letzteMahnung?.fristAngenommen == true {
+                    Text("Keine Frist erkannt – angenommen: eine Woche ab Mahnung.")
+                        .font(.caption).foregroundStyle(Stil.bernstein)
+                }
+                if stufe >= 3 {
+                    Text("Letzte Stufe: Als Nächstes droht ein Inkassobüro oder ein Mahnbescheid.")
+                        .font(.caption.weight(.semibold)).foregroundStyle(Stil.rot)
+                }
+            }
+            ForEach(r.mahnungen) { m in
+                HStack(spacing: 10) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(m.titel) vom \(m.datum.text)").font(.subheadline)
+                        Text(mahnungZeile(m))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    Spacer()
+                    if m.hatScan {
+                        Button {
+                            Task { mahnungAnsehen = await werk.ablage?.scanBereitstellen(m.id) }
+                        } label: {
+                            Image(systemName: "doc.text.magnifyingglass")
+                        }
+                        .buttonStyle(.borderless)
+                        .accessibilityLabel("Mahnung ansehen")
+                    }
+                    Menu {
+                        Button { mahnungBearbeiten = m } label: { Label("Bearbeiten", systemImage: "pencil") }
+                        Button(role: .destructive) { werk.mahnungEntfernen(m, von: r.id) } label: {
+                            Label("Entfernen", systemImage: "trash")
+                        }
+                    } label: {
+                        Image(systemName: "ellipsis.circle").foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if r.mahngebuehrenCent > 0 {
+                Divider()
+                Label("Mahngebühren \(Geld.text(r.mahngebuehrenCent)) – im Überweisungsbetrag NICHT enthalten. Überwiesen wird der Rechnungsbetrag.",
+                      systemImage: "info.circle")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .padding(18)
+        .karte()
+        .overlay(RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(farbe.opacity(0.5), lineWidth: 1.5))
+    }
+
+    private func mahnungZeile(_ m: Mahnung) -> String {
+        var teile: [String] = []
+        if let g = m.gebuehrCent { teile.append("Gebühr " + Geld.text(g)) }
+        if let f = m.frist { teile.append("Frist " + f.text + (m.fristAngenommen ? " (angenommen)" : "")) }
+        if !m.notiz.isEmpty { teile.append(m.notiz) }
+        return teile.joined(separator: " · ")
+    }
+
+    private func fristText(_ bis: Kalendertag) -> String {
+        let t = Kalendertag.heute.tage(bis: bis)
+        if t < 0 {
+            let tage = -t == 1 ? "1 Tag" : "\(-t) Tagen"
+            return "Frist seit \(tage) abgelaufen (\(bis.text))"
+        }
+        if t == 0 { return "Frist läuft heute ab" }
+        let tage = t == 1 ? "1 Tag" : "\(t) Tage"
+        return "Frist bis \(bis.lang) – noch \(tage)"
+    }
+
+    // MARK: Einreichen
+
+    private func einreichen(_ r: Rechnung, _ p: Person?) -> some View {
+        Button {
+            weitergeben = true
+        } label: {
+            HStack(spacing: 14) {
+                Image(systemName: "paperplane.fill")
+                    .font(.title3.weight(.semibold))
+                    .foregroundStyle(Stil.violett)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Einreichen").font(.headline)
+                    Text(einreichText(r, p))
+                        .font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: "chevron.right").font(.subheadline.weight(.bold)).foregroundStyle(.tertiary)
+            }
+            .padding(18)
+            .karte()
+        }
+        .buttonStyle(.plain)
+        .disabled(scan == nil)
+    }
+
+    /// Wie viele Ausdrucke diese Rechnung noch braucht — einstellbar, und
+    /// gleich zu drucken.
+    private func ausdrucke(_ r: Rechnung, _ p: Person?) -> some View {
+        let offen = r.offeneKopien(p)
+        return VStack(alignment: .leading, spacing: 12) {
+            KopienWahl(anzahl: offen, vorgabe: p?.kopien ?? 0, gedrucktAm: r.gedrucktAm) { neu in
+                werk.kopienSetzen(neu, fuer: r.id)
+            }
+            if offen > 0 {
+                Button {
+                    Task { await kopienDrucken(r, offen) }
+                } label: {
+                    HStack {
+                        Label(offen == 1 ? "Jetzt drucken" : "Jetzt \(offen)× drucken", systemImage: "printer")
+                            .font(.subheadline.weight(.semibold))
+                        if druckt { Spacer(); ProgressView() }
+                    }
+                }
+                .buttonStyle(.borderless)
+                .tint(Stil.petrol)
+                .disabled(scan == nil || druckt)
+            }
+        }
+        .padding(18)
+        .karte()
+    }
+
+    private func einreichText(_ r: Rechnung, _ p: Person?) -> String {
+        let n = r.offeneKopien(p)
+        guard r.brauchtKopien(p), n > 0 else {
+            return "PDF an die Beihilfe- oder Kassen-App, als Foto oder auf Papier"
+        }
+        return (n == 1 ? "1 Ausdruck fehlt" : "\(n) Ausdrucke fehlen") + " · oder als PDF an eine App"
+    }
+
     // MARK: Zahlung
 
     private func zahlung(_ r: Rechnung) -> some View {
@@ -175,8 +362,8 @@ struct RechnungDetailView: View {
                 Fortschrittsring(erledigt: f.erledigt, gesamt: f.gesamt, groesse: 30)
             }
             .padding(.bottom, 12)
-            station(r, \.bezahltAm, "Bezahlt", "eurosign.circle", Stil.minze,
-                    untertitel: r.betragCent.map { "\(Geld.text($0)) überwiesen" }, letzte: false)
+            station(r, \.bezahltAm, r.istApotheke ? "In der Apotheke bezahlt" : "Bezahlt", "eurosign.circle", Stil.minze,
+                    untertitel: r.betragCent.map { Geld.text($0) + (r.istApotheke ? " an der Kasse" : " überwiesen") }, letzte: false)
             if p?.hatKasse ?? true {
                 station(r, \.kasseEingereichtAm, "Bei der Krankenkasse eingereicht", "paperplane", Stil.petrol,
                         untertitel: p?.kasse.isEmpty == false ? p?.kasse : nil, letzte: false)
@@ -213,6 +400,8 @@ struct RechnungDetailView: View {
                 werk.schritt(pfad, an: r.id, gesetzt: true)
             } zuruecknehmen: {
                 werk.schritt(pfad, an: r.id, gesetzt: false)
+            } datumAendern: { datum in
+                werk.schrittDatum(pfad, an: r.id, datum: datum)
             }
             if !letzte {
                 Rectangle()
@@ -313,12 +502,15 @@ struct RechnungDetailView: View {
     private func angaben(_ r: Rechnung, _ p: Person?) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Angaben").font(.headline)
-            zeile("Rechnungsdatum", r.rechnungsdatum?.lang)
+            zeile("Belegart", r.art.titel)
+            zeile(r.istApotheke ? "Gekauft am" : "Rechnungsdatum", r.rechnungsdatum?.lang)
+            zeile("Verordnet von", r.verordnetVon)
             zeile("Rechnungsnummer", r.rechnungsnummer)
             zeile("Zahlungsziel", r.faelligAm.map { $0.lang + (r.faelligAngenommen ? " (angenommen)" : "") })
             zeile("Abrechnungsstelle", r.abrechnungsstelle)
             zeile("Behandlung", r.behandlung)
             zeile("Notiz", r.notiz)
+            zeile("Ausdrucke gemacht", r.gedrucktAm.map { Kalendertag($0).lang })
             zeile("Erfasst", r.erfasstAm.formatted(.dateTime.day().month().year().hour().minute().locale(Locale(identifier: "de_DE"))))
             if let pfad = r.ordnerpfad {
                 Label(pfad, systemImage: "folder")
@@ -349,6 +541,13 @@ struct RechnungDetailView: View {
         scan = url
         vorschau = await Vorschaubilder.shared.laden(url: url, schluessel: r.id.uuidString, breite: 300)
         teilen = Teilen.kopie(von: url, name: (Ablage.belegpfad(r, person: p) as NSString).lastPathComponent)
+    }
+
+    private func kopienDrucken(_ r: Rechnung, _ anzahl: Int) async {
+        guard anzahl > 0, let scan, let daten = try? Data(contentsOf: scan) else { return }
+        druckt = true
+        await werk.drucken([(r, daten, anzahl)], name: r.titel)
+        druckt = false
     }
 
     private func drucken(_ r: Rechnung) {
@@ -400,13 +599,17 @@ struct BearbeitenView: View {
                     .padding(.vertical)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("Bearbeiten")
+            .navigationTitle(rechnung.istApotheke ? "Apothekenbeleg" : "Bearbeiten")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { schliessen() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Sichern") {
                         rechnung.personID = personID
+                        if rechnung.istApotheke {
+                            if rechnung.bezahltAm == nil { rechnung.bezahltAm = rechnung.rechnungsdatum?.datum ?? Date() }
+                            rechnung.faelligAm = nil
+                        }
                         werk.sichern(rechnung)
                         schliessen()
                     }
@@ -466,5 +669,76 @@ struct PDFAnsicht: UIViewRepresentable {
 
     func updateUIView(_ v: PDFView, context: Context) {
         if v.document?.documentURL != url { v.document = PDFDocument(url: url) }
+    }
+}
+
+/// Ein PDF zum Ansehen in einem Blatt — `sheet(item:)` braucht etwas Identifizierbares.
+struct Ansicht: Identifiable {
+    let url: URL
+    var id: String { url.path }
+}
+
+/// Zeigt die Mahnstufe als Leiter: Erinnerung → 1. → 2. → letzte.
+struct Mahnleiter: View {
+    var stufe: Int
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(0..<4, id: \.self) { i in
+                Capsule()
+                    .fill(i <= stufe ? (stufe >= 2 ? Stil.rot : Stil.koralle) : Color(.tertiarySystemFill))
+                    .frame(width: 14, height: 6)
+            }
+        }
+        .accessibilityElement()
+        .accessibilityLabel(Mahnung.titel(stufe))
+    }
+}
+
+// MARK: - Mahnung von Hand
+
+struct MahnungEditor: View {
+    @Environment(Belegwerk.self) private var werk
+    @Environment(\.dismiss) private var schliessen
+    let rechnungID: UUID
+    @State var mahnung: Mahnung
+    let neu: Bool
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Picker("Stufe", selection: $mahnung.stufe) {
+                        ForEach(0..<4, id: \.self) { Text(Mahnung.titel($0)).tag($0) }
+                    }
+                    DatumFeld(titel: "Datum der Mahnung", tag: Binding(get: { mahnung.datum }, set: { mahnung.datum = $0 ?? .heute }))
+                    DatumFeld(titel: "Neue Frist", tag: Binding(get: { mahnung.frist },
+                                                                set: { mahnung.frist = $0; mahnung.fristAngenommen = false }),
+                              hinweis: mahnung.fristAngenommen ? "Angenommen: eine Woche ab Mahnung" : nil)
+                    BetragFeld(titel: "Mahngebühr", cent: $mahnung.gebuehrCent)
+                } footer: {
+                    Text("Die Frist der Mahnung ersetzt das Zahlungsziel: Danach richten sich Dringlichkeit und Erinnerungen. Die Gebühr wird nur vermerkt – überwiesen wird der Rechnungsbetrag.")
+                }
+                Section("Notiz") {
+                    TextField("z. B. „Telefonisch Aufschub bis 31.1. vereinbart\u{201C}", text: $mahnung.notiz, axis: .vertical)
+                }
+            }
+            .navigationTitle(neu ? "Mahnung eintragen" : mahnung.titel)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { schliessen() } }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Sichern") {
+                        if neu {
+                            werk.mahnungAnhaengen(mahnung, an: rechnungID)
+                        } else {
+                            werk.mahnungSichern(mahnung, an: rechnungID)
+                        }
+                        schliessen()
+                    }
+                    .fontWeight(.bold)
+                }
+            }
+        }
     }
 }

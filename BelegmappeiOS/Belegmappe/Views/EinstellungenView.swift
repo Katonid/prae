@@ -23,7 +23,9 @@ struct EinstellungenView: View {
                                 Avatar(person: p, groesse: 36)
                                 VStack(alignment: .leading, spacing: 2) {
                                     Text(p.name).foregroundStyle(.primary)
-                                    Text(p.aufteilung).font(.caption).foregroundStyle(.secondary)
+                                    Text(([p.aufteilung, p.kasse.isEmpty ? nil : p.kasse, p.kopien > 0 ? p.kopienText : nil] as [String?])
+                                        .compactMap { $0 }.joined(separator: " · "))
+                                        .font(.caption).foregroundStyle(.secondary)
                                 }
                                 Spacer()
                                 Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
@@ -53,6 +55,34 @@ struct EinstellungenView: View {
                     Text("Erinnerungen")
                 } footer: {
                     Text("Gilt nur für dieses Gerät. Wer iPhone und iPad hat, kann sie auf einem davon abschalten. Die Zahl am App-Symbol zeigt überfällige Rechnungen.")
+                }
+
+                Section {
+                    HStack {
+                        Label(e.druckerName ?? "Kein Drucker gemerkt", systemImage: "printer.fill")
+                        Spacer()
+                        if e.druckerName != nil {
+                            Image(systemName: "checkmark.circle.fill").foregroundStyle(Stil.minze)
+                        }
+                    }
+                    Button(e.druckerName == nil ? "Drucker wählen" : "Anderen Drucker wählen") {
+                        Task {
+                            if let d = await Druckwerk.druckerWaehlen(vorher: e.druckerURL.flatMap(URL.init(string:))) {
+                                e.druckerURL = d.url.absoluteString
+                                e.druckerName = d.displayName
+                            }
+                        }
+                    }
+                    if e.druckerName != nil {
+                        Button("Drucker vergessen", role: .destructive) {
+                            e.druckerURL = nil
+                            e.druckerName = nil
+                        }
+                    }
+                } header: {
+                    Text("Drucker")
+                } footer: {
+                    Text("Mit gemerktem Drucker gehen Ausdrucke ohne Rückfrage hinaus – beim Erfassen und über das Druckersymbol der Übersicht. Ohne erscheint jedes Mal der Druckdialog. Gilt nur für dieses Gerät.")
                 }
 
                 Section {

@@ -50,7 +50,11 @@ struct UeberweisungView: View {
                 .foregroundStyle(Stil.marke)
             Text("an \(r.empfaenger.isEmpty ? r.titel : r.empfaenger)")
                 .font(.subheadline).foregroundStyle(.secondary)
-            if let f = r.faelligAm {
+            if r.mahngebuehrenCent > 0 {
+                Text("ohne Mahngebühren (\(Geld.text(r.mahngebuehrenCent)))")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
+            if let f = r.zahlenBis {
                 Plakette(text: "zu zahlen bis \(f.lang)", symbol: "calendar",
                          farbe: Stil.farbe(r.dringlichkeit(vorlauf: werk.einstellungen.vorlaufTage)))
             }
@@ -121,6 +125,8 @@ struct UeberweisungView: View {
             }
         } zuruecknehmen: {
             werk.schritt(\.bezahltAm, an: r.id, gesetzt: false)
+        } datumAendern: { datum in
+            werk.schrittDatum(\.bezahltAm, an: r.id, datum: datum)
         }
         .padding(18)
         .karte()
