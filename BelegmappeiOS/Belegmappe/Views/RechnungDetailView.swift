@@ -512,7 +512,7 @@ struct RechnungDetailView: View {
             station(r, \.bezahltAm, r.istApotheke ? "In der Apotheke bezahlt" : "Bezahlt", "eurosign.circle", Stil.minze,
                     untertitel: r.betragCent.map { Geld.text($0) + (r.istApotheke ? " an der Kasse" : " überwiesen") }, letzte: false)
             if r.kasseDirekt(p) {
-                direktStation(p)
+                direktStation(r, p)
             }
             if r.hatKasse(p) {
                 station(r, \.kasseEingereichtAm, "Bei der \(r.versicherung.kasse) eingereicht", "paperplane", Stil.petrol,
@@ -544,7 +544,7 @@ struct RechnungDetailView: View {
 
     /// Die Kasse hat direkt mit dem Krankenhaus abgerechnet: eingereicht und
     /// bezahlt, ohne dass hier etwas zu tun ist.
-    private func direktStation(_ p: Person?) -> some View {
+    private func direktStation(_ r: Rechnung, _ p: Person?) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 12) {
                 Image(systemName: "checkmark")
