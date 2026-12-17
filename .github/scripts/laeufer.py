@@ -192,7 +192,7 @@ ART_TEXT = {
 def befehl_pruefen(lauf: str) -> int:
     info = gh(f"repos/{repo()}/actions/runs/{lauf}")
     print(f"Lauf {lauf}: {info.get('name')} · {info.get('head_branch')} · "
-          f"{info.get('status')}/{info.get('conclusion')} · Versuch {info.get('run_attempt')}")
+          f"{info.get('event')} · {info.get('status')}/{info.get('conclusion')}")
     befunde = lauf_einordnen(lauf)
     if not befunde:
         print("Kein Auftrag gescheitert.")
@@ -367,13 +367,21 @@ def befehl_wache(ablauf: str) -> int:
                     f"{LAEUFER[naechster]} in {pause // 60} Minuten.")
     time.sleep(pause)
 
-    # Ist der Zweig inzwischen weiter? Dann baut der neuere Push ohnehin.
+    # Gibt es inzwischen einen NEUEREN Lauf DIESES Ablaufs auf dem Zweig?
+    # Dann übernimmt der. Nicht nach dem Kopf des Zweiges fragen: Ein
+    # neuerer Commit, der die Pfade dieses Ablaufs nicht berührt, stößt ihn
+    # gar nicht an (12/2026 so geschehen — Galerie blieb ohne Versuch 3).
     try:
-        kopf = gh(f"repos/{repo()}/branches/{zweig}").get("commit", {}).get("sha", "")
-    except RuntimeError:
-        kopf = sha
-    if sha and kopf and kopf != sha:
-        zusammenfassung("Der Zweig ist inzwischen weiter — der neuere Lauf übernimmt. Keine Wiederholung.")
+        neuere = [
+            l for l in gh(f"repos/{repo()}/actions/workflows/{ablauf}/runs?branch={zweig}&per_page=10")
+            .get("workflow_runs", [])
+            if int(l.get("id", 0)) > int(lauf)
+        ]
+    except (RuntimeError, ValueError):
+        neuere = []
+    if neuere:
+        zusammenfassung(f"Inzwischen gibt es einen neueren Lauf dieses Ablaufs ({neuere[0]['id']}) — "
+                        "der übernimmt. Keine Wiederholung.")
         return 0
 
     felder = ["-f", f"ref={zweig}", "-f", f"inputs[versuch]={naechster}"]
