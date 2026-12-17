@@ -37,7 +37,10 @@ struct RechnungDetailView: View {
                 kopf(r, p)
                 if !r.mahnungen.isEmpty { mahnungen(r) }
                 if !r.bezahlt { zahlung(r) }
-                if !r.eingereicht(p) && !r.imArchiv(p) { einreichen(r, p) }
+                if !r.eingereicht(p) && !r.imArchiv(p) {
+                    einreichen(r, p)
+                    ausdrucke(r, p)
+                }
                 stationen(r, p)
                 if r.betragCent != nil && (p?.hatKasse ?? true || p?.hatBeihilfe ?? true) {
                     erstattung(r, p)
@@ -66,11 +69,11 @@ struct RechnungDetailView: View {
                     Divider()
                     Button { drucken(r) } label: { Label("Drucken", systemImage: "printer") }
                         .disabled(scan == nil)
-                    if let p, p.kopien > 0 {
+                    if r.exemplare(p) > 0 {
                         Button {
-                            Task { await kopienDrucken(r, p) }
+                            Task { await kopienDrucken(r, max(1, r.offeneKopien(p) > 0 ? r.offeneKopien(p) : r.exemplare(p))) }
                         } label: {
-                            Label(p.kopien == 1 ? "1 Ausdruck zum Einreichen" : "\(p.kopien) Ausdrucke zum Einreichen",
+                            Label(r.exemplare(p) == 1 ? "1 Ausdruck zum Einreichen" : "\(r.exemplare(p)) Ausdrucke zum Einreichen",
                                   systemImage: "printer.dotmatrix")
                         }
                         .disabled(scan == nil || druckt)
@@ -288,8 +291,36 @@ struct RechnungDetailView: View {
         .disabled(scan == nil)
     }
 
+    /// Wie viele Ausdrucke diese Rechnung noch braucht — einstellbar, und
+    /// gleich zu drucken.
+    private func ausdrucke(_ r: Rechnung, _ p: Person?) -> some View {
+        let offen = r.offeneKopien(p)
+        return VStack(alignment: .leading, spacing: 12) {
+            KopienWahl(anzahl: offen, vorgabe: p?.kopien ?? 0, gedrucktAm: r.gedrucktAm) { neu in
+                werk.kopienSetzen(neu, fuer: r.id)
+            }
+            if offen > 0 {
+                Button {
+                    Task { await kopienDrucken(r, offen) }
+                } label: {
+                    HStack {
+                        Label(offen == 1 ? "Jetzt drucken" : "Jetzt \(offen)× drucken", systemImage: "printer")
+                            .font(.subheadline.weight(.semibold))
+                        if druckt { Spacer(); ProgressView() }
+                    }
+                }
+                .buttonStyle(.borderless)
+                .tint(Stil.petrol)
+                .disabled(scan == nil || druckt)
+            }
+        }
+        .padding(18)
+        .karte()
+    }
+
     private func einreichText(_ r: Rechnung, _ p: Person?) -> String {
-        guard r.brauchtKopien(p), let n = p?.kopien else {
+        let n = r.offeneKopien(p)
+        guard r.brauchtKopien(p), n > 0 else {
             return "PDF an die Beihilfe- oder Kassen-App, als Foto oder auf Papier"
         }
         return (n == 1 ? "1 Ausdruck fehlt" : "\(n) Ausdrucke fehlen") + " · oder als PDF an eine App"
@@ -512,10 +543,10 @@ struct RechnungDetailView: View {
         teilen = Teilen.kopie(von: url, name: (Ablage.belegpfad(r, person: p) as NSString).lastPathComponent)
     }
 
-    private func kopienDrucken(_ r: Rechnung, _ p: Person) async {
-        guard let scan, let daten = try? Data(contentsOf: scan) else { return }
+    private func kopienDrucken(_ r: Rechnung, _ anzahl: Int) async {
+        guard anzahl > 0, let scan, let daten = try? Data(contentsOf: scan) else { return }
         druckt = true
-        await werk.drucken([(r, daten, p.kopien)], name: r.titel)
+        await werk.drucken([(r, daten, anzahl)], name: r.titel)
         druckt = false
     }
 

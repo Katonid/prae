@@ -20,6 +20,7 @@
   1.0.2 (3): Apothekenbelege, Mahnungen, Doppelerkennung, bekannte
   Empfänger, Seiten bearbeiten, Ausdrucke je Person, Weitergeben,
   Datum ändern, sichtbarer iCloud-Ordner von Anfang an.
+  1.0.3 (4): Ausdrucke je Rechnung einstellbar.
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - Zweck (Ansage des Nutzers, 12/2026): Arztrechnungen als Privatpatient mit
@@ -77,7 +78,7 @@
   Grundtypen, Leser, Rechnung und Abgleich mit `Tests/LeserTest.swift` als
   Hauptprogramm (nachgebaute Belege: Internist, PVS, Zahnarzt, Labor mit
   OCR-Fehler in der IBAN, Privatrezept, Kassenbon, Mahnung; dazu
-  Doppelerkennung und Empfängerbuch; 86 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
+  Doppelerkennung, Empfängerbuch und Ausdrucke je Rechnung; 97 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
   Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die
   Tests laufen; wer eine echte Rechnung findet, an der eine Regel
   scheitert, baut sie (anonymisiert) als Fall nach.**
@@ -160,6 +161,16 @@
   → Drucker, je Gerät) geht der Auftrag ohne Dialog hinaus
   (`print(to:)`); sonst Druckdialog. Auf dem iPad brauchen Druck- und
   Druckerwahl-Dialog einen Anker (`Druckwerk.anker`).
+- **Ausdrucke je Rechnung** (1.0.3, Ansage des Nutzers): `Rechnung.kopien`
+  überschreibt die Vorgabe der Person; `nil` = Vorgabe (folgt deren
+  späterer Änderung). Gemeint ist, wie viele Ausdrucke NOCH gebraucht
+  werden: `offeneKopien` ist nach dem Drucken 0; wer danach hochstellt,
+  braucht weitere (`Belegwerk.kopienSetzen` löscht dann `gedrucktAm`).
+  Einstellbar mit `KopienWahl` (Plus/Minus) beim Erfassen, in der
+  Rechnung (Karte „Ausdrucke" mit „Jetzt drucken") und unter „Einreichen";
+  in der Sammelliste (`DruckView`) je Zeile über das „n×"-Menü — dort
+  Haken und Menü als ZWEI Tippflächen, ein Menü in einem Knopf bekäme in
+  der Liste keinen eigenen Tipp.
 - **Mahnungen** (`Rechnung.mahnungen`, `Mahnung`): Stufe 0 =
   Zahlungserinnerung … 3 = letzte Mahnung. Die Frist der jüngsten Mahnung
   ersetzt das Zahlungsziel (`zahlenBis`) — für Dringlichkeit, Sortierung,

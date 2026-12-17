@@ -91,7 +91,10 @@ struct WeitergebenView: View {
             }
 
             Section {
-                let n = max(1, p?.kopien ?? 1)
+                KopienWahl(anzahl: r.offeneKopien(p), vorgabe: p?.kopien ?? 0, gedrucktAm: r.gedrucktAm) { neu in
+                    werk.kopienSetzen(neu, fuer: r.id)
+                }
+                let n = max(1, r.offeneKopien(p) > 0 ? r.offeneKopien(p) : r.exemplare(p))
                 Button {
                     Task { await drucken(r, exemplare: n) }
                 } label: {
@@ -101,16 +104,11 @@ struct WeitergebenView: View {
                     }
                 }
                 .disabled(druckt)
-                if let g = r.gedrucktAm {
-                    Text("Schon gedruckt am \(Kalendertag(g).text).").font(.footnote).foregroundStyle(.secondary)
-                }
             } header: {
                 Text("Auf Papier")
             } footer: {
                 if let p {
-                    Text(p.kopien == 0
-                         ? "Für \(p.vorname) sind keine Ausdrucke eingestellt (Einstellungen → Personen)."
-                         : "Für \(p.vorname): \(p.kopienText).")
+                    Text("Vorgabe für \(p.vorname): \(p.kopienText). Für diese Rechnung oben einstellbar – etwa eine weniger, wenn die Verrechnungsstelle schon eine Kopie beigelegt hat.")
                 }
             }
 

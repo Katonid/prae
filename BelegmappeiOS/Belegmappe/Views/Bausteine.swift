@@ -262,3 +262,58 @@ struct KopierZeile: View {
         .sensoryFeedback(.success, trigger: kopiert) { _, neu in neu }
     }
 }
+
+// MARK: - Ausdrucke je Rechnung
+
+/// Wie viele Ausdrucke diese Rechnung noch braucht — mit Plus und Minus.
+/// Vorbelegt mit der Vorgabe der Person; abweichend steht das dabei.
+struct KopienWahl: View {
+    var anzahl: Int
+    var vorgabe: Int
+    var gedrucktAm: Date?
+    var setzen: (Int) -> Void
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Image(systemName: anzahl > 0 ? "printer.fill" : "printer")
+                .font(.title3)
+                .foregroundStyle(anzahl > 0 ? Stil.petrol : Color.secondary)
+                .frame(width: 30)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(titel)
+                    .font(.subheadline.weight(.semibold))
+                    .contentTransition(.numericText())
+                Text(zeile).font(.caption).foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 8)
+            Stepper("Ausdrucke", value: Binding(get: { anzahl }, set: { neu in withAnimation(.spring) { setzen(neu) } }),
+                    in: 0...9)
+                .labelsHidden()
+        }
+        .accessibilityElement(children: .combine)
+        .accessibilityValue(titel)
+        .accessibilityAdjustableAction { richtung in
+            switch richtung {
+            case .increment: setzen(min(9, anzahl + 1))
+            case .decrement: setzen(max(0, anzahl - 1))
+            @unknown default: break
+            }
+        }
+    }
+
+    private var titel: String {
+        switch anzahl {
+        case 0: return "Kein Ausdruck nötig"
+        case 1: return "1 Ausdruck nötig"
+        default: return "\(anzahl) Ausdrucke nötig"
+        }
+    }
+
+    private var zeile: String {
+        if anzahl == 0, let gedrucktAm {
+            return "gedruckt am " + Kalendertag(gedrucktAm).text
+        }
+        if anzahl == vorgabe { return "wie bei der Person eingestellt" }
+        return "abweichend – die Person hat \(vorgabe)"
+    }
+}

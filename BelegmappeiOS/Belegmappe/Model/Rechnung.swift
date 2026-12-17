@@ -185,6 +185,11 @@ struct Rechnung: Identifiable, Hashable, Codable, Sendable {
     var beihilfeErstattetCent: Int?
 
     var mahnungen: [Mahnung]
+    /// Wie viele Ausdrucke DIESE Rechnung braucht (Ansage des Nutzers,
+    /// 12/2026: „bei jeder Rechnung einstellen"). `nil` = wie bei der
+    /// Person eingestellt — manche Verrechnungsstellen legen schon eine
+    /// Kopie bei, dann reicht hier eine weniger.
+    var kopien: Int?
     /// Wann die Ausdrucke für die Einreichung gedruckt wurden — damit
     /// „Kopien drucken" in der Übersicht nur noch Fehlendes druckt.
     var gedrucktAm: Date?
@@ -233,7 +238,7 @@ struct Rechnung: Identifiable, Hashable, Codable, Sendable {
         case rechnungsdatum, betragCent, faelligAm, faelligAngenommen
         case empfaenger, iban, bic, verwendungszweck
         case bezahltAm, kasseEingereichtAm, beihilfeEingereichtAm, kasseErstattetAm, beihilfeErstattetAm
-        case kasseErstattetCent, beihilfeErstattetCent, mahnungen, gedrucktAm, archivVonHand
+        case kasseErstattetCent, beihilfeErstattetCent, mahnungen, kopien, gedrucktAm, archivVonHand
         case notiz, seiten, texterkennung, erfasstAm, geaendert, ordnerpfad
     }
 
@@ -264,6 +269,7 @@ struct Rechnung: Identifiable, Hashable, Codable, Sendable {
         kasseErstattetCent = c.wahlweise(.kasseErstattetCent)
         beihilfeErstattetCent = c.wahlweise(.beihilfeErstattetCent)
         mahnungen = c.wert(.mahnungen, [Mahnung]())
+        kopien = (c.wahlweise(.kopien) as Int?).map { max(0, min(9, $0)) }
         gedrucktAm = c.wahlweise(.gedrucktAm)
         archivVonHand = c.wahlweise(.archivVonHand)
         notiz = c.wert(.notiz, "")
@@ -311,8 +317,17 @@ extension Rechnung {
     /// Fehlen für diese Rechnung noch Ausdrucke? Nur, solange sie nicht
     /// eingereicht und nicht im Archiv ist.
     func brauchtKopien(_ p: Person?) -> Bool {
-        (p?.kopien ?? 0) > 0 && gedrucktAm == nil && !eingereicht(p) && !imArchiv(p)
+        exemplare(p) > 0 && gedrucktAm == nil && !eingereicht(p) && !imArchiv(p)
     }
+
+    /// Wie viele Ausdrucke: eigene Angabe der Rechnung, sonst die der Person.
+    func exemplare(_ p: Person?) -> Int { kopien ?? p?.kopien ?? 0 }
+
+    /// Wie viele Ausdrucke noch fehlen: nach dem Drucken keine mehr.
+    func offeneKopien(_ p: Person?) -> Int { gedrucktAm == nil ? exemplare(p) : 0 }
+
+    /// Weicht die Rechnung von der Vorgabe der Person ab?
+    func eigeneKopien(_ p: Person?) -> Bool { kopien != nil && kopien != (p?.kopien ?? 0) }
 
     var bezahlt: Bool { bezahltAm != nil }
 

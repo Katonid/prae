@@ -83,6 +83,8 @@ struct ErfassungView: View {
     @State private var doppelIgnoriert = false
     @State private var doppelFrage = false
     @State private var drucken = false
+    /// Ausdrucke für DIESE Rechnung, vorbelegt mit der Vorgabe der Person.
+    @State private var kopien = 0
 
     enum Phase: Int { case vorbereiten, lesen, deuten, fertig }
 
@@ -126,7 +128,8 @@ struct ErfassungView: View {
         .task { await vorbereiten() }
         .onChange(of: pruefschluessel) { _, _ in doppelPruefen() }
         .onChange(of: personID) { _, neu in
-            drucken = (werk.person(neu)?.kopien ?? 0) > 0
+            kopien = werk.person(neu)?.kopien ?? 0
+            drucken = kopien > 0
         }
         .confirmationDialog("Diese Rechnung gibt es schon", isPresented: $doppelFrage, titleVisibility: .visible) {
             if let doppel {
@@ -291,27 +294,28 @@ struct ErfassungView: View {
 
     // MARK: Drucken
 
-    @ViewBuilder
     private var druckwahl: some View {
-        let kopien = werk.person(personID)?.kopien ?? 0
-        if kopien > 0 {
-            Toggle(isOn: $drucken) {
-                Label {
+        let vorgabe = werk.person(personID)?.kopien ?? 0
+        return VStack(alignment: .leading, spacing: 12) {
+            KopienWahl(anzahl: kopien, vorgabe: vorgabe, gedrucktAm: nil) { neu in
+                kopien = neu
+                drucken = neu > 0
+            }
+            if kopien > 0 {
+                Divider()
+                Toggle(isOn: $drucken) {
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(kopien == 1 ? "Gleich 1 Ausdruck machen" : "Gleich \(kopien) Ausdrucke machen")
-                            .font(.subheadline.weight(.semibold))
-                        Text(werk.einstellungen.druckerName.map { "an \($0)" } ?? "Druckdialog nach dem Sichern")
+                        Text("Gleich nach dem Sichern drucken").font(.subheadline)
+                        Text(werk.einstellungen.druckerName.map { "an \($0)" } ?? "mit Druckdialog")
                             .font(.caption).foregroundStyle(.secondary)
                     }
-                } icon: {
-                    Image(systemName: "printer.fill").foregroundStyle(Stil.petrol)
                 }
+                .tint(Stil.petrol)
             }
-            .tint(Stil.petrol)
-            .padding(16)
-            .karte(radius: 18)
-            .padding(.horizontal)
         }
+        .padding(16)
+        .karte(radius: 18)
+        .padding(.horizontal)
     }
 
     private var filterwahl: some View {
@@ -378,7 +382,8 @@ struct ErfassungView: View {
         filter = werk.einstellungen.filter
         rechnung.personID = personID
         if let art = quelle.art { rechnung.art = art }
-        drucken = (werk.person(personID)?.kopien ?? 0) > 0
+        kopien = werk.person(personID)?.kopien ?? 0
+        drucken = kopien > 0
         if let pdf = quelle.pdf {
             seiten = PDFWerk.seitenbilder(pdf, breite: 1400)
             phase = .lesen
@@ -494,13 +499,15 @@ struct ErfassungView: View {
         }
         let pdf = fertigesPDF
         r.seiten = max(1, quelle.pdf != nil ? PDFWerk.seitenzahl(pdf) : seiten.count)
+        let vorgabe = werk.person(personID)?.kopien ?? 0
+        r.kopien = kopien == vorgabe ? nil : kopien
         werk.sichern(r, scan: pdf)
         werk.meldung = .init(text: r.istApotheke ? "Apothekenbeleg abgelegt" : "Rechnung abgelegt",
                              symbol: "tray.and.arrow.down.fill")
-        let kopien = werk.person(personID)?.kopien ?? 0
         if drucken, kopien > 0 {
             let werk = self.werk
             let gesichert = r
+            let kopien = self.kopien
             Task {
                 // Erst das Blatt schließen lassen, dann den Druckdialog zeigen.
                 try? await Task.sleep(for: .milliseconds(700))

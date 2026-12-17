@@ -280,6 +280,26 @@ final class Belegwerk {
 
     // MARK: - Ausdrucke
 
+    /// Stellt ein, wie viele Ausdrucke eine Rechnung NOCH braucht.
+    /// - 0: keine (mehr). Ist schon gedruckt, bleibt es dabei.
+    /// - n > 0: n Ausdrucke stehen aus, auch wenn schon einmal gedruckt
+    ///   wurde — wer nach dem Drucken hochstellt, braucht weitere.
+    /// Gleich der Vorgabe der Person → `nil`, damit die Rechnung einer
+    /// späteren Änderung der Vorgabe folgt.
+    func kopienSetzen(_ anzahl: Int, fuer id: UUID) {
+        guard var r = rechnung(id) else { return }
+        let vorgabe = person(r.personID)?.kopien ?? 0
+        let n = max(0, min(9, anzahl))
+        if n == 0 {
+            guard r.gedrucktAm == nil else { return }
+            r.kopien = vorgabe == 0 ? nil : 0
+        } else {
+            r.kopien = n == vorgabe ? nil : n
+            r.gedrucktAm = nil
+        }
+        sichern(r)
+    }
+
     /// Rechnungen, für die noch Ausdrucke fehlen — nicht eingereicht, nicht
     /// im Archiv, nicht gedruckt, und die Person braucht welche.
     var ausstehendeKopien: [Rechnung] {

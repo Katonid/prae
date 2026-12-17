@@ -310,6 +310,34 @@ let ohneFrist = Mahnung(datum: tag(10, 1, 2027), stufe: 0)
 erwarte("Frist angenommen", ohneFrist.frist, tag(17, 1, 2027), "Mahnung")
 erwarte("Titel", ohneFrist.titel, "Zahlungserinnerung", "Mahnung")
 
+// MARK: 9. Ausdrucke je Rechnung
+
+let mitKopie = Person(name: "Thomas Beispiel", kopien: 1)
+var beleg = Rechnung(personID: mitKopie.id)
+erwarte("Vorgabe der Person", beleg.exemplare(mitKopie), 1, "Kopien")
+erwarte("braucht", beleg.brauchtKopien(mitKopie), true, "Kopien")
+beleg.kopien = 0
+erwarte("Rechnung sagt keine", beleg.brauchtKopien(mitKopie), false, "Kopien")
+beleg.kopien = 2
+erwarte("Rechnung sagt zwei", beleg.offeneKopien(mitKopie), 2, "Kopien")
+erwarte("abweichend", beleg.eigeneKopien(mitKopie), true, "Kopien")
+beleg.gedrucktAm = Date()
+erwarte("gedruckt", beleg.offeneKopien(mitKopie), 0, "Kopien")
+erwarte("gedruckt braucht nicht", beleg.brauchtKopien(mitKopie), false, "Kopien")
+beleg.gedrucktAm = nil
+beleg.kasseEingereichtAm = Date()
+beleg.beihilfeEingereichtAm = Date()
+erwarte("eingereicht braucht nicht", beleg.brauchtKopien(mitKopie), false, "Kopien")
+let altesJSON = #"{"id":"6F1C2E9A-1111-4E0B-9C7A-2B1D3E4F5A6B","aussteller":"Dr. Alt"}"#
+let gelesen = try? JSONDecoder().decode(Rechnung.self, from: Data(altesJSON.utf8))
+erwarte("alte Rechnung lesbar", gelesen?.aussteller, "Dr. Alt", "Kopien")
+erwarte("alte Rechnung ohne eigene Zahl", gelesen.map { $0.kopien == nil }, true, "Kopien")
+if var r = gelesen {
+    r.kopien = 2
+    let wieder = try? JSONDecoder().decode(Rechnung.self, from: JSONEncoder().encode(r))
+    erwarte("Zahl gesichert", wieder?.kopien, 2, "Kopien")
+}
+
 // MARK: Grundtypen
 
 erwarte("Geld 1", Geld.cent(aus: "1.234,56 €"), 123456, "Geld")

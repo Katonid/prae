@@ -16,16 +16,14 @@ struct DruckView: View {
     var body: some View {
         let liste = werk.ausstehendeKopien
         let gewaehlt = liste.filter { !abgewaehlt.contains($0.id) }
-        let blaetter = gewaehlt.reduce(0) { $0 + ($1.seiten * (werk.person($1.personID)?.kopien ?? 0)) }
+        let blaetter = gewaehlt.reduce(0) { $0 + ($1.seiten * $1.exemplare(werk.person($1.personID))) }
         NavigationStack {
             List {
                 if liste.isEmpty {
                     ContentUnavailableView {
                         Label("Nichts zu drucken", systemImage: "printer")
                     } description: {
-                        Text(werk.personen.allSatisfy { $0.kopien == 0 }
-                             ? "Bei keiner Person sind Ausdrucke eingestellt. Das geht unter Einstellungen → Personen."
-                             : "Alle offenen Rechnungen sind gedruckt oder schon eingereicht.")
+                        Text("Keine offene Rechnung braucht noch Ausdrucke. Die Zahl lässt sich je Person (Einstellungen → Personen) und an jeder Rechnung einstellen.")
                     }
                 } else {
                     Section {
@@ -75,29 +73,50 @@ struct DruckView: View {
         }
     }
 
+    /// Zwei Tippflächen je Zeile: links an- und abwählen, rechts die Zahl
+    /// der Ausdrucke ändern. (Ein Menü IN einem Knopf bekäme in der Liste
+    /// keinen eigenen Tipp.)
     private func zeile(_ r: Rechnung, an: Bool) -> some View {
         let p = werk.person(r.personID)
-        return Button {
-            if an { abgewaehlt.insert(r.id) } else { abgewaehlt.remove(r.id) }
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: an ? "checkmark.circle.fill" : "circle")
-                    .font(.title3)
-                    .foregroundStyle(an ? Stil.petrol : Color.secondary)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        if r.istApotheke { Image(systemName: "pills.fill").foregroundStyle(Stil.minze) }
-                        Text(r.titel).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+        return HStack(spacing: 12) {
+            Button {
+                if an { abgewaehlt.insert(r.id) } else { abgewaehlt.remove(r.id) }
+            } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: an ? "checkmark.circle.fill" : "circle")
+                        .font(.title3)
+                        .foregroundStyle(an ? Stil.petrol : Color.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        HStack(spacing: 6) {
+                            if r.istApotheke { Image(systemName: "pills.fill").foregroundStyle(Stil.minze) }
+                            Text(r.titel).font(.body.weight(.semibold)).foregroundStyle(.primary).lineLimit(1)
+                        }
+                        Text(([p?.vorname, r.rechnungsdatum?.text, r.betragCent.map { Geld.text($0) }] as [String?])
+                            .compactMap { $0 }.joined(separator: " · "))
+                            .font(.caption).foregroundStyle(.secondary)
                     }
-                    Text(([p?.vorname, r.rechnungsdatum?.text, r.betragCent.map { Geld.text($0) }] as [String?])
-                        .compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption).foregroundStyle(.secondary)
+                    Spacer(minLength: 0)
                 }
-                Spacer()
-                Text("\(p?.kopien ?? 0)×").font(.subheadline.weight(.bold)).monospacedDigit().foregroundStyle(.secondary)
+                .contentShape(Rectangle())
             }
+            .buttonStyle(.borderless)
+            Menu {
+                Picker("Ausdrucke", selection: Binding(get: { r.exemplare(p) },
+                                                     set: { werk.kopienSetzen($0, fuer: r.id) })) {
+                    ForEach(1...4, id: \.self) { n in Text(n == 1 ? "1 Ausdruck" : "\(n) Ausdrucke").tag(n) }
+                }
+                Button("Keinen Ausdruck mehr nötig", role: .destructive) { werk.kopienSetzen(0, fuer: r.id) }
+            } label: {
+                Text("\(r.exemplare(p))×")
+                    .font(.subheadline.weight(.bold)).monospacedDigit()
+                    .padding(.horizontal, 10).padding(.vertical, 5)
+                    .background(Stil.petrol.opacity(0.12), in: Capsule())
+                    .foregroundStyle(Stil.petrol)
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Anzahl der Ausdrucke für \(r.titel)")
+            .accessibilityValue("\(r.exemplare(p))")
         }
-        .buttonStyle(.plain)
     }
 
     private func drucken(_ liste: [Rechnung]) async {
@@ -111,7 +130,7 @@ struct DruckView: View {
                 fehlend.append(r.titel)
                 continue
             }
-            eintraege.append((r, daten, werk.person(r.personID)?.kopien ?? 1))
+            eintraege.append((r, daten, max(1, r.exemplare(werk.person(r.personID)))))
         }
         fehlt = fehlend
         guard !eintraege.isEmpty else { return }
