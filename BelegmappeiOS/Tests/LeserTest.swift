@@ -367,6 +367,83 @@ erwarte("alte Rechnung ohne Format", gelesen.map { $0.format == nil }, true, "Fo
 let unbekannt = #"{"id":"6F1C2E9A-1111-4E0B-9C7A-2B1D3E4F5A6B","format":"b5"}"#
 erwarte("unbekanntes Format stört nicht", (try? JSONDecoder().decode(Rechnung.self, from: Data(unbekannt.utf8))).map { $0.format == nil }, true, "Format")
 
+// MARK: Aufteilung (Krankenhaus rechnet direkt mit der Kasse ab)
+
+let klinik = """
+Universitätsklinikum Musterstadt · Abteilung Patientenabrechnung
+Herrn
+Thomas Beispiel
+Rechnungsnummer: KH-2026-55120
+Rechnungsdatum: 02.12.2026
+Stationäre Behandlung vom 10.11.2026 bis 14.11.2026
+Gesamtkosten 8.420,00 EUR
+abzüglich Zahlung Ihrer privaten Krankenversicherung 2.526,00 EUR
+Rechnungsbetrag 5.894,00 EUR
+Zahlbar bis 02.01.2027
+IBAN DE89 3704 0044 0532 0130 00
+"""
+v = Rechnungsleser.lesen(klinik, heute: heute)
+erwarte("Direktabrechnung erkannt", v.direktabrechnung, true, "Aufteilung")
+erwarte("Restbetrag", v.betragCent, 589400, "Aufteilung")
+erwarte("Internist keine Direktabrechnung", Rechnungsleser.lesen(internist, heute: heute).direktabrechnung, false, "Aufteilung")
+let siebzig = Person(name: "Thomas Beispiel", beihilfeProzent: 70)
+var kh = Rechnung()
+kh.betragCent = 589400
+erwarte("geteilt Beihilfe", kh.erwartetBeihilfe(siebzig), 412580, "Aufteilung")
+kh.aufteilung = .nurBeihilfe
+erwarte("nur Beihilfe: voller Betrag", kh.erwartetBeihilfe(siebzig), 589400, "Aufteilung")
+erwarte("nur Beihilfe: Kasse 0", kh.erwartetKasse(siebzig), 0, "Aufteilung")
+erwarte("Kasse entfällt", kh.hatKasse(siebzig), false, "Aufteilung")
+erwarte("Kasse direkt angezeigt", kh.kasseDirekt(siebzig), true, "Aufteilung")
+erwarte("Kasse fertig", kh.kasseFertig(siebzig), true, "Aufteilung")
+kh.beihilfeEingereichtAm = Date()
+erwarte("eingereicht ohne Kasse", kh.eingereicht(siebzig), true, "Aufteilung")
+erwarte("Schritte", kh.fortschritt(siebzig).gesamt, 3, "Aufteilung")
+kh.aufteilung = .nurKasse
+erwarte("nur Kasse: Beihilfe 0", kh.erwartetBeihilfe(siebzig), 0, "Aufteilung")
+erwarte("nur Kasse: voller Betrag", kh.erwartetKasse(siebzig), 589400, "Aufteilung")
+if let wieder = try? JSONDecoder().decode(Rechnung.self, from: JSONEncoder().encode(kh)) {
+    erwarte("Aufteilung gesichert", wieder.aufteilung, .nurKasse, "Aufteilung")
+}
+erwarte("alte Rechnung geteilt", gelesen?.aufteilung, .geteilt, "Aufteilung")
+
+// MARK: Seiten (Rechnung + Verordnung + Rezept in einem Scan)
+
+let verordnungstext = "Heilmittelverordnung\nKrankengymnastik 6 x\nDiagnose: Lumbalgie\nDatum 03.10.2026"
+let seitentexte = [internist, "Pos. GOÄ 5 Faktor 2,3 Zwischensumme", verordnungstext, rezepttext, ""]
+let formen: [(breite: Double, hoehe: Double)] = [(1000, 1414), (1000, 1414), (1000, 1414), (1480, 1050), (600, 1900)]
+let blaetter = Blatt.erkennen(texte: seitentexte, formen: formen, belegart: .arztrechnung)
+erwarte("Seite 1", blaetter.first?.art, .rechnung, "Seiten")
+erwarte("Seite 2 setzt fort", blaetter.count > 1 ? blaetter[1].art : nil, .rechnung, "Seiten")
+erwarte("Seite 3 Verordnung", blaetter.count > 2 ? blaetter[2].art : nil, .verordnung, "Seiten")
+erwarte("Seite 3 A5", blaetter.count > 2 ? blaetter[2].format : nil, .a5, "Seiten")
+erwarte("Seite 4 Rezept", blaetter.count > 3 ? blaetter[3].art : nil, .rezept, "Seiten")
+erwarte("Seite 4 Rezeptformat", blaetter.count > 3 ? blaetter[3].format : nil, .rezept, "Seiten")
+erwarte("Seite 5 Bon", blaetter.count > 4 ? blaetter[4].format : nil, .bon, "Seiten")
+erwarte("Seite 1 A4", blaetter.first?.format, .a4, "Seiten")
+let lesetext = Blatt.lesetext(texte: seitentexte, blaetter: blaetter)
+erwarte("Verordnung nicht gelesen", lesetext.contains("Heilmittelverordnung"), false, "Seiten")
+erwarte("Rezept nicht gelesen", lesetext.contains("Muster 16"), false, "Seiten")
+// Mit dem Rezept im Text wäre die Arztrechnung als Apothekenbeleg gelesen worden.
+erwarte("Rechnung bleibt Rechnung", Rechnungsleser.lesen(lesetext, heute: heute).apotheke, false, "Seiten")
+erwarte("nur Rezept: alles gelesen", Blatt.lesetext(texte: [rezepttext], blaetter: [Blatt(art: .rezept, format: .rezept)]), rezepttext, "Seiten")
+let arztbrief = Seitenart.erkennen(text: "Sehr geehrter Herr Kollege, Befund vom 1.12.", breite: 1000, hoehe: 1414, vorherige: .rechnung, belegart: .arztrechnung)
+erwarte("Arztbrief", arztbrief, .befund, "Seiten")
+var mehrseitig = Rechnung()
+mehrseitig.blaetter = blaetter
+erwarte("Seitenarten-Text", mehrseitig.seitenartenText, "Rechnung + Verordnung + Rezept + Quittung/Bon", "Seiten")
+erwarte("Blatt hinter dem Ende", mehrseitig.blatt(9).art, .quittung, "Seiten")
+var alt105 = Rechnung()
+alt105.format = .rezept
+erwarte("alte Gesamtangabe gilt je Seite", alt105.blatt(1).format, .rezept, "Seiten")
+if let wieder = try? JSONDecoder().decode(Rechnung.self, from: JSONEncoder().encode(mehrseitig)) {
+    erwarte("Seiten gesichert", wieder.blaetter, blaetter, "Seiten")
+}
+let kaputt = #"{"id":"6F1C2E9A-1111-4E0B-9C7A-2B1D3E4F5A6B","blaetter":[{"art":"neuartig","format":"a5"}]}"#
+let kaputtGelesen = try? JSONDecoder().decode(Rechnung.self, from: Data(kaputt.utf8))
+erwarte("unbekannte Seitenart stört nicht", kaputtGelesen?.blaetter.first?.art, .sonstiges, "Seiten")
+erwarte("Format daneben bleibt", kaputtGelesen?.blaetter.first?.format, .a5, "Seiten")
+
 // MARK: Grundtypen
 
 erwarte("Geld 1", Geld.cent(aus: "1.234,56 €"), 123456, "Geld")

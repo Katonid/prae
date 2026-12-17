@@ -126,14 +126,15 @@ enum Tabellenexport {
                 let (standText, standStil) = stand(rechnung, p, vorlauf: vorlauf, heute: heute)
                 z.text(9, standText, standStil)
 
-                if p?.hatKasse ?? true {
+                if rechnung.hatKasse(p) {
                     z.datum(10, rechnung.kasseEingereichtAm.map { Kalendertag($0) }, streifen)
                     z.datum(11, rechnung.kasseErstattetAm.map { Kalendertag($0) }, streifen)
                     z.geld(12, rechnung.kasseErstattetCent, streifen)
                 } else {
-                    for s in 10...12 { z.text(s, "entfällt", .leise(streifen)) }
+                    let grund = rechnung.kasseDirekt(p) ? "direkt" : "entfällt"
+                    for s in 10...12 { z.text(s, grund, .leise(streifen)) }
                 }
-                if p?.hatBeihilfe ?? true {
+                if rechnung.hatBeihilfe(p) {
                     z.datum(13, rechnung.beihilfeEingereichtAm.map { Kalendertag($0) }, streifen)
                     z.datum(14, rechnung.beihilfeErstattetAm.map { Kalendertag($0) }, streifen)
                     z.geld(15, rechnung.beihilfeErstattetCent, streifen)
@@ -196,8 +197,7 @@ enum Tabellenexport {
             }
         }
         if r.vollstaendig(p) { return ("Erledigt", .standMinze) }
-        let eingereicht = (!(p?.hatKasse ?? true) || r.kasseEingereichtAm != nil || r.kasseErstattetAm != nil)
-            && (!(p?.hatBeihilfe ?? true) || r.beihilfeEingereichtAm != nil || r.beihilfeErstattetAm != nil)
+        let eingereicht = r.eingereicht(p)
         return (eingereicht ? "Erstattung offen" : "Noch einzureichen", .standViolett)
     }
 

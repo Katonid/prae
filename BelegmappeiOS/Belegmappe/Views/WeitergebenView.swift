@@ -113,10 +113,14 @@ struct WeitergebenView: View {
             }
 
             Section {
-                if p?.hatKasse ?? true {
+                if r.kasseDirekt(p) {
+                    Label("Krankenkasse: direkt abgerechnet", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(Stil.petrol)
+                }
+                if r.hatKasse(p) {
                     schritt(r, \.kasseEingereichtAm, "Bei der Krankenkasse eingereicht", Stil.petrol, p?.kasse)
                 }
-                if p?.hatBeihilfe ?? true {
+                if r.hatBeihilfe(p) {
                     schritt(r, \.beihilfeEingereichtAm, "Bei der Beihilfe eingereicht", Stil.violett, p?.beihilfestelle)
                 }
             } header: {

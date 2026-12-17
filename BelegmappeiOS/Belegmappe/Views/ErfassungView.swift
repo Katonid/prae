@@ -76,6 +76,11 @@ struct ErfassungView: View {
     @State private var strahl: CGFloat = 0
     @State private var kiBenutzt = false
     @State private var text = ""
+    /// Text je Seite, Angaben je Seite und — bei einem eingelesenen PDF —
+    /// die Größe jeder Seite in der Datei (Punkt).
+    @State private var seitentexte: [String] = []
+    @State private var blaetter: [Blatt] = []
+    @State private var dateigroessen: [CGSize] = []
     @State private var vorschlag = Lesevorschlag()
     /// Felder, die aus einer früheren Rechnung desselben Empfängers kommen.
     @State private var gemerkt: Set<String> = []
@@ -162,6 +167,17 @@ struct ErfassungView: View {
                     .scaledToFit()
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
+                    .overlay(alignment: .bottomLeading) {
+                        if phase == .fertig, blaetter.count > 1, blaetter.indices.contains(i) {
+                            Label(blaetter[i].art.titel, systemImage: blaetter[i].art.symbol)
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(.ultraThinMaterial, in: Capsule())
+                                .padding(8)
+                                .transition(.scale.combined(with: .opacity))
+                        }
+                    }
                     .overlay {
                         if phase == .lesen || phase == .deuten {
                             GeometryReader { g in
@@ -214,6 +230,8 @@ struct ErfassungView: View {
         withAnimation(.spring) {
             roh.remove(at: i)
             seiten.remove(at: i)
+            if blaetter.indices.contains(i) { blaetter.remove(at: i) }
+            if seitentexte.indices.contains(i) { seitentexte.remove(at: i) }
             seite = min(seite, seiten.count - 1)
         }
     }
@@ -322,69 +340,33 @@ struct ErfassungView: View {
     // MARK: Papierformat
 
     private var formatwahl: some View {
-        let ziel = zielMM
-        let eigeneBreite = Binding(
-            get: { rechnung.formatBreiteMM ?? Papierformat.eigeneVorgabeMM },
-            set: { rechnung.formatBreiteMM = $0 })
-        return HStack(alignment: .top, spacing: 16) {
-            BlattSkizze(belegMM: ziel, bild: seiten.first, breite: 64)
-            VStack(alignment: .leading, spacing: 8) {
-                HStack(spacing: 6) {
-                    Text("Papierformat").font(.subheadline.weight(.semibold))
-                    if erkannt.contains("format") { ErkanntMarke() }
-                }
-                Menu {
-                    Picker("Papierformat", selection: $rechnung.format.animation(.spring)) {
-                        if quelle.pdf != nil {
-                            Text("Wie die Datei").tag(Papierformat?.none)
-                        }
-                        ForEach(Papierformat.allCases) { f in
-                            Label(f.titel, systemImage: f.symbol).tag(Optional(f))
-                        }
-                    }
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(Formattext.titel(rechnung.format))
-                        Image(systemName: "chevron.up.chevron.down").font(.caption.weight(.bold))
-                    }
-                    .font(.headline)
-                    .foregroundStyle(Stil.petrol)
-                }
-                Text(formatZeile(ziel))
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                if rechnung.format == .eigen {
-                    Stepper(value: eigeneBreite, in: 30...300, step: 5) {
-                        Text("Breite: \(eigeneBreite.wrappedValue) mm").font(.subheadline).monospacedDigit()
-                    }
-                }
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 6) {
+                Text(blaetter.count > 1 ? "Seiten und Formate" : "Papierformat").font(.subheadline.weight(.semibold))
+                if erkannt.contains("format") { ErkanntMarke() }
+                Spacer()
             }
-            Spacer(minLength: 0)
+            ForEach(blaetter.indices, id: \.self) { i in
+                if i > 0 { Divider() }
+                BlattZeile(nummer: i + 1,
+                           bild: i < seiten.count ? seiten[i] : nil,
+                           form: i < seiten.count ? seiten[i].size : nil,
+                           blatt: $blaetter[i],
+                           dateiMM: dateiMM(i))
+            }
+            Text("So kommt jede Seite aufs A4-Blatt: in echter Größe, kleine oben links mit Schnittlinie.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
         .padding(16)
         .karte(radius: 18)
         .padding(.horizontal)
     }
 
-    /// Größe der ersten Seite nach dem gewählten Format, in mm.
-    private var zielMM: (breite: Double, hoehe: Double)? {
-        guard let f = rechnung.format else {
-            guard let d = quelle.pdf, let g = PDFWerk.ersteSeite(d) else { return nil }
-            return (Papierformat.millimeter(Double(g.width)), Papierformat.millimeter(Double(g.height)))
-        }
-        guard let g = seiten.first?.size else { return nil }
-        return f.seite(breite: Double(g.width), hoehe: Double(g.height), eigeneBreiteMM: rechnung.formatBreiteMM)
-    }
-
-    private func formatZeile(_ ziel: (breite: Double, hoehe: Double)?) -> String {
-        let mass = Formattext.mass(ziel)
-        let wie: String
-        switch rechnung.format {
-        case nil: wie = "wie die Datei"
-        case .a4?: wie = "ein Blatt je Seite"
-        default: wie = "in echter Größe auf A4 gedruckt"
-        }
-        return mass.isEmpty ? wie : mass + " · " + wie
+    private func dateiMM(_ i: Int) -> (breite: Double, hoehe: Double)? {
+        guard quelle.pdf != nil, i < dateigroessen.count else { return nil }
+        return (Papierformat.millimeter(Double(dateigroessen[i].width)),
+                Papierformat.millimeter(Double(dateigroessen[i].height)))
     }
 
     private var filterwahl: some View {
@@ -457,7 +439,8 @@ struct ErfassungView: View {
             seiten = PDFWerk.seitenbilder(pdf, breite: 1400)
             phase = .lesen
             starteStrahl()
-            text = await Texterkennung.text(ausPDF: pdf)
+            dateigroessen = PDFWerk.seitengroessen(pdf)
+            seitentexte = await Texterkennung.seiten(ausPDF: pdf)
         } else {
             var aufbereitet: [UIImage] = []
             for b in quelle.bilder {
@@ -472,16 +455,36 @@ struct ErfassungView: View {
             // Gelesen wird am unverbesserten Bild — die Texterkennung hat
             // ihre eigene Aufbereitung, und ein harter Schwarzweißfilter
             // kann feine Ziffern verschlucken.
-            text = await Texterkennung.text(aus: roh)
+            seitentexte = await Texterkennung.seiten(aus: roh)
         }
+        text = seitentexte.joined(separator: "\n\n")
         withAnimation { phase = .deuten }
-        let regeln = Rechnungsleser.lesen(text)
-        let ki = await KILeser.lesen(text)
+        seitenEinordnen()
+        // Gelesen wird nur, was Rechnung oder Quittung ist: Eine mitgescannte
+        // Verordnung darf das Datum nicht stellen, ein Rezept die
+        // Arztrechnung nicht zum Apothekenbeleg machen.
+        let lesetext = Blatt.lesetext(texte: seitentexte, blaetter: blaetter)
+        let regeln = Rechnungsleser.lesen(lesetext)
+        let ki = await KILeser.lesen(lesetext)
         kiBenutzt = ki != nil
         uebernehmen(KILeser.vereinen(regeln: regeln, ki: ki))
         try? await Task.sleep(for: .milliseconds(300))
         withAnimation(.spring(duration: 0.6)) { phase = .fertig }
         doppelPruefen()
+    }
+
+    /// Jede Seite einordnen: Art aus Text und Form, Format passend dazu.
+    /// Ein eingelesenes PDF, dessen Seite schon die passende Größe hat,
+    /// bleibt an dieser Seite, wie es ist.
+    private func seitenEinordnen() {
+        let formen = seiten.map { (breite: Double($0.size.width), hoehe: Double($0.size.height)) }
+        var neu = Blatt.erkennen(texte: seitentexte, formen: formen, belegart: quelle.art ?? .arztrechnung)
+        if quelle.pdf != nil {
+            for i in neu.indices where i < dateigroessen.count && PDFWerk.passt(dateigroessen[i], zu: neu[i]) {
+                neu[i].format = nil
+            }
+        }
+        blaetter = neu
     }
 
     private func starteStrahl() {
@@ -503,16 +506,9 @@ struct ErfassungView: View {
         var r = rechnung
         var e: Set<String> = []
         if quelle.art == nil, v.apotheke { r.art = .apotheke; e.insert("art") }
-        // Papierformat aus der Form der ersten Seite und dem Text. Ein
-        // eingelesenes PDF, das schon die passende Größe hat, bleibt, wie es ist.
-        if let g = seiten.first?.size {
-            let f = Papierformat.erkennen(breite: Double(g.width), hoehe: Double(g.height), text: text, art: r.art)
-            if let d = quelle.pdf, PDFWerk.passt(d, zu: f) {
-                r.format = nil
-            } else {
-                r.format = f
-                if f != .a4 { e.insert("format") }
-            }
+        if v.direktabrechnung, !v.apotheke { r.aufteilung = .nurBeihilfe; e.insert("aufteilung") }
+        if blaetter.contains(where: { $0.art != .rechnung || ($0.format != nil && $0.format != .a4) }) {
+            e.insert("format")
         }
         func setze(_ wert: String?, _ pfad: WritableKeyPath<Rechnung, String>, _ name: String) {
             if let wert, !wert.isEmpty { r[keyPath: pfad] = wert; e.insert(name) }
@@ -560,8 +556,7 @@ struct ErfassungView: View {
 
     private var fertigesPDF: Data {
         let roh = quelle.pdf ?? PDFWerk.pdf(aus: seiten, art: rechnung.art)
-        guard let f = rechnung.format else { return roh }
-        return PDFWerk.formatieren(roh, format: f, eigeneBreiteMM: rechnung.formatBreiteMM)
+        return PDFWerk.formatieren(roh, blaetter: blaetter)
     }
 
     private func sichern() {
@@ -578,7 +573,9 @@ struct ErfassungView: View {
             r.faelligAm = nil
             r.faelligAngenommen = false
         }
-        if r.format != .eigen { r.formatBreiteMM = nil }
+        r.blaetter = blaetter
+        r.format = nil
+        r.formatBreiteMM = nil
         let pdf = fertigesPDF
         r.seiten = max(1, quelle.pdf != nil ? PDFWerk.seitenzahl(pdf) : seiten.count)
         let vorgabe = werk.person(personID)?.kopien ?? 0
@@ -619,6 +616,42 @@ struct ErfassungView: View {
 
 /// Die Felder einer Rechnung — beim Erfassen und beim Bearbeiten dieselben.
 struct RechnungsFormular: View {
+    /// Nur zeigen, wenn die Person Kasse UND Beihilfe hat — oder schon
+    /// etwas anderes eingestellt ist.
+    private var zeigeAufteilung: Bool {
+        let p = werk.person(personID)
+        return rechnung.aufteilung != .geteilt || ((p?.hatKasse ?? true) && (p?.hatBeihilfe ?? true))
+    }
+
+    private func aufteilungTitel(_ a: Aufteilung) -> String {
+        guard a == .geteilt, let p = werk.person(personID) else { return a.titel }
+        return "Nach Satz (\(p.aufteilung))"
+    }
+
+    private var aufteilungWahl: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker(selection: $rechnung.aufteilung.animation(.spring)) {
+                ForEach(Aufteilung.allCases) { a in
+                    Label(aufteilungTitel(a), systemImage: a.symbol).tag(a)
+                }
+            } label: {
+                HStack {
+                    Text("Abrechnung")
+                    if erkannt.contains("aufteilung") { ErkanntMarke() }
+                }
+            }
+            if rechnung.aufteilung == .nurBeihilfe {
+                Text("Die Krankenkasse hat direkt abgerechnet, etwa mit dem Krankenhaus. Ihr Teil gilt als eingereicht und bezahlt; der Betrag hier geht ganz an die Beihilfe.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if rechnung.aufteilung == .nurKasse {
+                Text("Die Beihilfe entfällt für diese Rechnung; der Betrag geht ganz an die Krankenkasse.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
     @Environment(Belegwerk.self) private var werk
     @Binding var rechnung: Rechnung
     @Binding var personID: UUID?
@@ -649,6 +682,10 @@ struct RechnungsFormular: View {
                         Text("Person")
                         if erkannt.contains("person") { ErkanntMarke() }
                     }
+                }
+                if zeigeAufteilung {
+                    Divider()
+                    aufteilungWahl
                 }
             }
             gruppe(apotheke ? "Apotheke und Rezept" : "Wer und was") {

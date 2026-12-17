@@ -25,6 +25,8 @@
   Hintergrund.
   1.0.5 (6): Papierformat je Beleg (Rezept, A5, A6, Bon, eigene Breite),
   Druck in echter Größe auch aus der Rechnung heraus.
+  1.0.6 (7): Aufteilung je Rechnung (nur Beihilfe, Kasse direkt
+  abgerechnet), Seitenart und Format JE SEITE.
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - Zweck (Ansage des Nutzers, 12/2026): Arztrechnungen als Privatpatient mit
@@ -82,7 +84,7 @@
   Grundtypen, Leser, Rechnung und Abgleich mit `Tests/LeserTest.swift` als
   Hauptprogramm (nachgebaute Belege: Internist, PVS, Zahnarzt, Labor mit
   OCR-Fehler in der IBAN, Privatrezept, Kassenbon, Mahnung; dazu
-  Doppelerkennung, Empfängerbuch, Ausdrucke je Rechnung und Papierformat; 115 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
+  Doppelerkennung, Empfängerbuch, Ausdrucke je Rechnung, Papierformat, Aufteilung und Seitenarten; 149 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
   Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die
   Tests laufen; wer eine echte Rechnung findet, an der eine Regel
   scheitert, baut sie (anonymisiert) als Fall nach.**
@@ -200,6 +202,39 @@
   ein Rezept käme ein paar Prozent zu klein heraus); `Papierwahl` wählt A4.
   NICHT gemessen: ob der Renderer auf einem echten Drucker genau 148 mm
   liefert.
+- **Aufteilung je Rechnung** (1.0.6, Ansage des Nutzers: Krankenhaus
+  rechnet direkt mit der Kasse ab, nur der Rest geht an die Beihilfe).
+  `Aufteilung` (`geteilt` | `nurBeihilfe` | `nurKasse`) in
+  `Grundtypen.swift`, `Rechnung.aufteilung`. **Alle Rechnungen fragen
+  `r.hatKasse(p)`, `r.hatBeihilfe(p)`, `r.beihilfeSatz(p)` — nie mehr
+  `p.hatKasse` oder `p.beihilfeProzent` direkt**, sonst rechnet eine Stelle
+  an der Aufteilung vorbei. `nurBeihilfe` = Beihilfe 100 %: der Kassenteil
+  entfällt wie ein 0-%-Teil (zählt als erledigt) und wird als Station
+  „Krankenkasse: direkt abgerechnet ✓" gezeigt (`kasseDirekt`), in der
+  Tabelle „direkt". Es werden KEINE Kassen-Daten gesetzt — zurückstellen
+  auf „geteilt" bringt die Schritte unberührt zurück. Einstellbar im
+  Formular (nur wenn die Person Kasse UND Beihilfe hat) und im Menü der
+  Rechnung. Erkannt (`Rechnungsleser.istDirektabrechnung`):
+  „Direktabrechnung", „abzüglich Zahlung Ihrer privaten
+  Krankenversicherung", „Beihilfeanteil", Klinik-Card …
+- **Seitenart und Format JE SEITE** (1.0.6, Ansage des Nutzers: „ich scanne
+  die Verordnung mit"). `Seitenart` (Rechnung, Rezept, Verordnung,
+  Quittung/Bon, Befund/Arztbrief, Sonstiges) und `Blatt` (Art, Format,
+  Breite) in `Grundtypen.swift`; `Rechnung.blaetter` (leer bei älteren —
+  dann gilt `format` für alle Seiten, `Rechnung.blatt(i)`). Erkannt wird je
+  Seite (`Seitenart.erkennen`): Rechnungsmerkmale zuerst (Rechnungsnummer,
+  IBAN, GOÄ, Zwischensumme …), dann Rezept, Verordnung, Quittung, Befund,
+  dann die Form; eine Seite ohne Merkmale setzt die vorige fort.
+  `Papierformat.vorschlag`: Rezept → A6 quer, Verordnung/Quittung → A5,
+  sonst A4, lang und schmal → Bon. Wer die Art ändert, bekommt das passende
+  Format mit (`BlattZeile`). **Gelesen (Betrag, Datum, IBAN) werden nur
+  Rechnungs- und Quittungsseiten** (`Blatt.lesetext`, gibt es keine: alle)
+  — vorher machte ein mitgescanntes Privatrezept die ganze Arztrechnung zum
+  Apothekenbeleg, und eine Verordnung konnte das Datum stellen.
+  `Texterkennung.seiten` liefert Text je Seite. `PDFWerk.formatieren(_,
+  blaetter:)` je Seite. Der Seiteneditor trägt die Angaben beim Umstellen
+  mit und ordnet neue Seiten ein; `FormatView` heißt jetzt „Seiten und
+  Formate".
 - **Mahnungen** (`Rechnung.mahnungen`, `Mahnung`): Stufe 0 =
   Zahlungserinnerung … 3 = letzte Mahnung. Die Frist der jüngsten Mahnung
   ersetzt das Zahlungsziel (`zahlenBis`) — für Dringlichkeit, Sortierung,

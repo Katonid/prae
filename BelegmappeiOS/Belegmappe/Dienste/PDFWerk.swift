@@ -66,6 +66,16 @@ enum PDFWerk {
     /// skaliert — ein Rezept, das als A4 erfasst wurde, wird wieder 148 mm
     /// breit.
     static func formatieren(_ daten: Data, format: Papierformat, eigeneBreiteMM: Int?) -> Data {
+        formatieren(daten) { _ in Blatt(art: .sonstiges, format: format, breiteMM: eigeneBreiteMM) }
+    }
+
+    /// Je Seite eigenes Format (Rechnung A4, Verordnung A5, Rezept A6 quer …).
+    /// Seiten ohne Format bleiben, wie sie sind.
+    static func formatieren(_ daten: Data, blaetter: [Blatt]) -> Data {
+        formatieren(daten) { i in blaetter.indices.contains(i) ? blaetter[i] : nil }
+    }
+
+    private static func formatieren(_ daten: Data, angabe: (Int) -> Blatt?) -> Data {
         guard let quelle = CGDataProvider(data: daten as CFData),
               let dokument = CGPDFDocument(quelle), dokument.numberOfPages > 0 else { return daten }
         let aus = NSMutableData()
@@ -75,11 +85,14 @@ enum PDFWerk {
         for i in 1...dokument.numberOfPages {
             guard let seite = dokument.page(at: i) else { continue }
             let sichtbar = sichtbareGroesse(seite)
-            let ziel = format.seite(breite: Double(sichtbar.width), hoehe: Double(sichtbar.height),
-                                    eigeneBreiteMM: eigeneBreiteMM)
-            let rahmen = CGRect(x: 0, y: 0,
+            let rahmen: CGRect
+            if let ziel = angabe(i - 1)?.seite(breite: Double(sichtbar.width), hoehe: Double(sichtbar.height)) {
+                rahmen = CGRect(x: 0, y: 0,
                                 width: CGFloat(Papierformat.punkte(ziel.breite)).rounded(),
                                 height: CGFloat(Papierformat.punkte(ziel.hoehe)).rounded())
+            } else {
+                rahmen = CGRect(origin: .zero, size: sichtbar)
+            }
             let box = withUnsafeBytes(of: rahmen) { Data($0) } as CFData
             let info = [kCGPDFContextMediaBox as String: box] as CFDictionary
             c.beginPDFPage(info)
@@ -97,6 +110,13 @@ enum PDFWerk {
         return aus as Data
     }
 
+    /// Größe jeder Seite in Punkt, Drehung beachtet.
+    static func seitengroessen(_ daten: Data) -> [CGSize] {
+        guard let quelle = CGDataProvider(data: daten as CFData),
+              let dokument = CGPDFDocument(quelle), dokument.numberOfPages > 0 else { return [] }
+        return (1...dokument.numberOfPages).compactMap { dokument.page(at: $0).map(sichtbareGroesse) }
+    }
+
     /// Größe der ersten Seite in Punkt, Drehung beachtet.
     static func ersteSeite(_ daten: Data) -> CGSize? {
         guard let quelle = CGDataProvider(data: daten as CFData),
@@ -107,6 +127,13 @@ enum PDFWerk {
     static func sichtbareGroesse(_ seite: CGPDFPage) -> CGSize {
         let r = seite.getBoxRect(.mediaBox)
         return seite.rotationAngle % 180 != 0 ? CGSize(width: r.height, height: r.width) : r.size
+    }
+
+    /// Liegt eine Seite (Größe in Punkt) schon in der Größe ihres Blatts?
+    static func passt(_ groesse: CGSize, zu blatt: Blatt) -> Bool {
+        guard let ziel = blatt.seite(breite: Double(groesse.width), hoehe: Double(groesse.height)) else { return true }
+        let ist = Papierformat.millimeter(Double(groesse.width))
+        return abs(ist - ziel.breite) <= ziel.breite * 0.08
     }
 
     /// Ist das PDF schon ungefähr so groß, wie das Format es verlangt?

@@ -76,19 +76,101 @@ enum Formattext {
     }
 }
 
-/// Das Papierformat einer gesicherten Rechnung ändern. Das PDF wird dabei
-/// auf die echte Größe gesetzt (verlustfrei), der Ordner nachgezogen.
+/// Eine Seite: Skizze auf dem Blatt, Art und Format zum Umstellen.
+/// Wer die Art ändert, bekommt das passende Format gleich mit.
+struct BlattZeile: View {
+    let nummer: Int
+    let bild: UIImage?
+    /// Form der Seite (Breite, Höhe in beliebiger Einheit).
+    let form: CGSize?
+    @Binding var blatt: Blatt
+    var erkannt = false
+    /// Größe der Datei in mm — für „Wie die Datei"; `nil` = Wahl nicht anbieten.
+    var dateiMM: (breite: Double, hoehe: Double)?
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            BlattSkizze(belegMM: zielMM, bild: bild, breite: 50)
+            VStack(alignment: .leading, spacing: 6) {
+                HStack(spacing: 6) {
+                    Text("Seite \(nummer)").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                    if erkannt { ErkanntMarke() }
+                }
+                Menu {
+                    Picker("Art der Seite", selection: artBindung) {
+                        ForEach(Seitenart.allCases) { a in
+                            Label(a.titel, systemImage: a.symbol).tag(a)
+                        }
+                    }
+                } label: {
+                    Label(blatt.art.titel, systemImage: blatt.art.symbol)
+                        .font(.subheadline.weight(.semibold))
+                        .foregroundStyle(Stil.petrol)
+                }
+                Menu {
+                    Picker("Papierformat", selection: $blatt.format.animation(.spring)) {
+                        if dateiMM != nil {
+                            Text("Wie die Datei").tag(Papierformat?.none)
+                        }
+                        ForEach(Papierformat.allCases) { f in
+                            Label(f.titel, systemImage: f.symbol).tag(Optional(f))
+                        }
+                    }
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(Formattext.titel(blatt.format))
+                        Text(Formattext.mass(zielMM)).monospacedDigit().foregroundStyle(.secondary)
+                        Image(systemName: "chevron.up.chevron.down").font(.caption2.weight(.bold))
+                    }
+                    .font(.caption)
+                }
+                if blatt.format == .eigen {
+                    Stepper(value: breiteBindung, in: 30...300, step: 5) {
+                        Text("Breite: \(breiteBindung.wrappedValue) mm").font(.caption).monospacedDigit()
+                    }
+                }
+            }
+            Spacer(minLength: 0)
+        }
+    }
+
+    private var artBindung: Binding<Seitenart> {
+        Binding(get: { blatt.art }, set: { neu in
+            withAnimation(.spring) {
+                blatt.art = neu
+                if let f = form {
+                    blatt.format = Papierformat.vorschlag(fuer: neu, breite: Double(f.width), hoehe: Double(f.height))
+                }
+            }
+        })
+    }
+
+    private var breiteBindung: Binding<Int> {
+        Binding(get: { blatt.breiteMM ?? Papierformat.eigeneVorgabeMM }, set: { blatt.breiteMM = $0 })
+    }
+
+    private var zielMM: (breite: Double, hoehe: Double)? {
+        guard blatt.format != nil else { return dateiMM }
+        guard let f = form else { return nil }
+        return blatt.seite(breite: Double(f.width), hoehe: Double(f.height))
+    }
+}
+
+/// Art und Papierformat JE SEITE einer gesicherten Rechnung ändern. Das PDF
+/// wird dabei auf die echten Größen gesetzt (verlustfrei), der Ordner
+/// nachgezogen.
 struct FormatView: View {
     let rechnungID: UUID
     let scan: URL
-    var vorschlag: Papierformat?
+    /// Erkannte Angaben für Rechnungen, die noch keine haben.
+    var vorschlag: [Blatt]?
 
     @Environment(Belegwerk.self) private var werk
     @Environment(\.dismiss) private var schliessen
-    @State private var wahl: Papierformat?
-    @State private var breiteMM = Papierformat.eigeneVorgabeMM
-    @State private var seite: CGSize?
-    @State private var bild: UIImage?
+    @State private var blaetter: [Blatt] = []
+    @State private var vorher: [Blatt] = []
+    @State private var groessen: [CGSize] = []
+    @State private var bilder: [UIImage] = []
     @State private var arbeitet = false
     @State private var geladen = false
 
@@ -96,39 +178,23 @@ struct FormatView: View {
         NavigationStack {
             Form {
                 Section {
-                    HStack(alignment: .top, spacing: 18) {
-                        BlattSkizze(belegMM: zielMM, bild: bild, breite: 110)
-                        VStack(alignment: .leading, spacing: 6) {
-                            Text(Formattext.titel(wahl)).font(.headline)
-                            Text(zielMM.map { Formattext.mass($0) } ?? "")
-                                .font(.subheadline.monospacedDigit())
-                                .foregroundStyle(.secondary)
-                            Text("So kommt der Beleg aufs A4-Blatt: in echter Größe, kleine Belege oben links mit Schnittlinie.")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                        }
+                    ForEach(blaetter.indices, id: \.self) { i in
+                        BlattZeile(nummer: i + 1,
+                                   bild: i < bilder.count ? bilder[i] : nil,
+                                   form: i < groessen.count ? groessen[i] : nil,
+                                   blatt: $blaetter[i],
+                                   erkannt: vorschlag != nil && i < vorher.count && blaetter[i] != vorher[i],
+                                   dateiMM: dateiMM(i))
+                            .padding(.vertical, 4)
                     }
-                    .padding(.vertical, 6)
-                }
-                Section {
-                    if aktuell == nil {
-                        zeile(nil, titel: "Wie die Datei", hinweis: dateiHinweis, symbol: "doc.badge.ellipsis")
-                    }
-                    ForEach(Papierformat.allCases) { f in
-                        zeile(f, titel: f.titel, hinweis: f.hinweis, symbol: f.symbol)
-                    }
-                    if wahl == .eigen {
-                        Stepper(value: $breiteMM, in: 30...300, step: 5) {
-                            Text("Breite: \(breiteMM) mm").monospacedDigit()
-                        }
-                    }
+                    if blaetter.isEmpty { ProgressView().frame(maxWidth: .infinity) }
                 } header: {
-                    Text("Papierformat")
+                    Text("Seiten")
                 } footer: {
-                    Text("Ob ein Blatt A4 oder A5 ist, lässt sich am Scan nicht erkennen – beide haben dieselbe Form. Was nicht A4 ist, hier einstellen.")
+                    Text("Jede Seite kommt in ihrer echten Größe aufs A4-Blatt, kleine oben links mit Schnittlinie. Ob ein Blatt A4 oder A5 ist, lässt sich am Scan nicht erkennen – beide haben dieselbe Form.")
                 }
             }
-            .navigationTitle("Papierformat")
+            .navigationTitle("Seiten und Formate")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { schliessen() } }
@@ -137,7 +203,7 @@ struct FormatView: View {
                         ProgressView()
                     } else {
                         Button("Übernehmen") { Task { await uebernehmen() } }
-                            .disabled(!geaendert)
+                            .disabled(blaetter.isEmpty || (blaetter == vorher && vorschlag == nil))
                     }
                 }
             }
@@ -145,86 +211,52 @@ struct FormatView: View {
         }
     }
 
-    private var aktuell: Papierformat? { werk.rechnung(rechnungID)?.format }
-
-    private var geaendert: Bool {
-        guard let r = werk.rechnung(rechnungID) else { return false }
-        if wahl != r.format { return true }
-        return wahl == .eigen && breiteMM != (r.formatBreiteMM ?? Papierformat.eigeneVorgabeMM)
-    }
-
-    private var dateiHinweis: String {
-        guard let s = seite else { return "unverändert" }
-        let m = (breite: Papierformat.millimeter(Double(s.width)), hoehe: Papierformat.millimeter(Double(s.height)))
-        return "zurzeit " + Formattext.mass(m)
-    }
-
-    /// Größe der ersten Seite nach der Wahl, in mm.
-    private var zielMM: (breite: Double, hoehe: Double)? {
-        guard let s = seite else { return nil }
-        guard let wahl else {
-            return (Papierformat.millimeter(Double(s.width)), Papierformat.millimeter(Double(s.height)))
-        }
-        return wahl.seite(breite: Double(s.width), hoehe: Double(s.height), eigeneBreiteMM: breiteMM)
-    }
-
-    private func zeile(_ f: Papierformat?, titel: String, hinweis: String, symbol: String) -> some View {
-        Button {
-            withAnimation(.spring(duration: 0.35)) { wahl = f }
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: symbol)
-                    .frame(width: 26)
-                    .foregroundStyle(Stil.petrol)
-                VStack(alignment: .leading, spacing: 2) {
-                    HStack(spacing: 6) {
-                        Text(titel).foregroundStyle(.primary)
-                        if f != nil && f == vorschlag && f != aktuell {
-                            Text("erkannt")
-                                .font(.caption2.weight(.semibold))
-                                .padding(.horizontal, 6).padding(.vertical, 2)
-                                .background(Stil.petrol.opacity(0.15), in: Capsule())
-                                .foregroundStyle(Stil.petrol)
-                        }
-                    }
-                    Text(hinweis).font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                if wahl == f {
-                    Image(systemName: "checkmark").font(.body.weight(.semibold)).foregroundStyle(Stil.petrol)
-                }
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+    private func dateiMM(_ i: Int) -> (breite: Double, hoehe: Double)? {
+        guard i < groessen.count else { return nil }
+        return (Papierformat.millimeter(Double(groessen[i].width)), Papierformat.millimeter(Double(groessen[i].height)))
     }
 
     private func laden() async {
         guard !geladen else { return }
         geladen = true
-        let r = werk.rechnung(rechnungID)
-        wahl = r?.format ?? vorschlag
-        breiteMM = r?.formatBreiteMM ?? Papierformat.eigeneVorgabeMM
-        if let d = try? Data(contentsOf: scan) { seite = PDFWerk.ersteSeite(d) }
-        bild = await Vorschaubilder.shared.laden(url: scan, schluessel: rechnungID.uuidString, breite: 300)
+        guard let r = werk.rechnung(rechnungID), let d = try? Data(contentsOf: scan) else { return }
+        groessen = PDFWerk.seitengroessen(d)
+        let gespeichert = groessen.indices.map { r.blatt($0) }
+        vorher = gespeichert
+        if let vorschlag, vorschlag.count == groessen.count {
+            blaetter = vorschlag
+        } else {
+            blaetter = gespeichert
+        }
+        bilder = await Task.detached(priority: .userInitiated) { PDFWerk.seitenbilder(d, breite: 240) }.value
     }
 
     private func uebernehmen() async {
         guard var r = werk.rechnung(rechnungID), let daten = try? Data(contentsOf: scan) else { return }
-        guard let f = wahl else {
-            schliessen()
-            return
-        }
         arbeitet = true
-        let breite = breiteMM
+        let angaben = blaetter
         let neu = await Task.detached(priority: .userInitiated) {
-            PDFWerk.formatieren(daten, format: f, eigeneBreiteMM: f == .eigen ? breite : nil)
+            PDFWerk.formatieren(daten, blaetter: angaben)
         }.value
-        r.format = f
-        r.formatBreiteMM = f == .eigen ? breite : nil
+        // Was jetzt in der Datei steht, ist die Größe — ab hier gelten die Seiten.
+        r.blaetter = angaben
+        r.format = nil
+        r.formatBreiteMM = nil
         werk.scanErsetzen(neu, seiten: PDFWerk.seitenzahl(neu), rechnung: r)
-        werk.meldung = .init(text: "Papierformat: \(f.titel)", symbol: "ruler")
+        werk.meldung = .init(text: "Seiten gesichert: " + (Blattsumme.text(angaben)), symbol: "ruler")
         arbeitet = false
         schliessen()
+    }
+}
+
+enum Blattsumme {
+    /// „Rechnung + Verordnung (A5)" — kurz für Meldungen und Hinweise.
+    static func text(_ blaetter: [Blatt]) -> String {
+        var teile: [String] = []
+        for b in blaetter {
+            let t = b.art.titel + (b.format.map { $0 == .a4 ? "" : " (\($0.titel))" } ?? "")
+            if !teile.contains(t) { teile.append(t) }
+        }
+        return teile.joined(separator: " + ")
     }
 }

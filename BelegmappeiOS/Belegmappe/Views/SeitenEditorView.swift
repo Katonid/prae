@@ -220,21 +220,46 @@ struct SeitenEditorView: View {
             sichert = false
             return
         }
-        // Neue und gedrehte Seiten in die Größe der übrigen bringen.
-        if let f = (werk.rechnung(rechnung.id) ?? rechnung).format {
-            let roh = daten
-            let breite = (werk.rechnung(rechnung.id) ?? rechnung).formatBreiteMM
-            daten = await Task.detached(priority: .userInitiated) {
-                PDFWerk.formatieren(roh, format: f, eigeneBreiteMM: breite)
-            }.value
-        }
-        // Neue Seiten lesen und nur ergänzen, was bisher fehlte.
-        var zusatz = ""
         var r = werk.rechnung(rechnung.id) ?? rechnung
+        // Neue Seiten lesen — je Seite, um sie einzuordnen.
+        var neueTexte: [String] = []
+        if !ergebnis.1.isEmpty { neueTexte = await Texterkennung.seiten(aus: ergebnis.1) }
+        // Angaben je Seite in der neuen Reihenfolge: Alte Seiten behalten
+        // ihre (Art und Format), neue werden erkannt.
+        let groessen = PDFWerk.seitengroessen(daten)
+        var angaben: [Blatt] = []
+        var lesbar: [String] = []
+        var n = 0
+        for (k, s) in folge.enumerated() {
+            let g = k < groessen.count ? groessen[k] : CGSize(width: 595, height: 842)
+            if s.neu != nil {
+                let text = n < neueTexte.count ? neueTexte[n] : ""
+                n += 1
+                let art = Seitenart.erkennen(text: text, breite: Double(g.width), hoehe: Double(g.height),
+                                             vorherige: angaben.last?.art, belegart: r.art)
+                angaben.append(Blatt(art: art, format: Papierformat.vorschlag(fuer: art, breite: Double(g.width),
+                                                                              hoehe: Double(g.height))))
+                if art.zaehltFuerLeser { lesbar.append(text) }
+            } else if let i = s.alt {
+                angaben.append(r.blatt(i))
+            }
+        }
+        // Jede Seite in ihre Größe bringen (neue und gedrehte vor allem).
+        let roh = daten
+        let fertig = angaben
+        daten = await Task.detached(priority: .userInitiated) {
+            PDFWerk.formatieren(roh, blaetter: fertig)
+        }.value
+        r.blaetter = angaben
+        r.format = nil
+        r.formatBreiteMM = nil
+        // Nur ergänzen, was bisher fehlte — und nur aus neuen Seiten, die
+        // Rechnung oder Quittung sind (eine nachgereichte Verordnung soll
+        // kein Datum stellen).
+        let zusatz = neueTexte.joined(separator: "\n\n")
         var ergaenzt: [String] = []
-        if !ergebnis.1.isEmpty {
-            zusatz = await Texterkennung.text(aus: ergebnis.1)
-            ergaenzt = ergaenzen(&r, aus: zusatz)
+        if !lesbar.isEmpty {
+            ergaenzt = ergaenzen(&r, aus: lesbar.joined(separator: "\n\n"))
         }
         werk.scanErsetzen(daten, seiten: PDFWerk.seitenzahl(daten), rechnung: r, zusatztext: zusatz)
         werk.meldung = ergaenzt.isEmpty

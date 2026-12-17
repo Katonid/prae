@@ -56,20 +56,32 @@ enum Texterkennung {
 
     /// Text aller Seiten von Bildern.
     static func text(aus bilder: [UIImage], fortschritt: ((Int) -> Void)? = nil) async -> String {
+        await seiten(aus: bilder, fortschritt: fortschritt).joined(separator: "\n\n")
+    }
+
+    /// Text JE SEITE — eine Seite ohne Text bleibt als leerer Eintrag
+    /// stehen, damit die Zählung zu den Seiten passt.
+    static func seiten(aus bilder: [UIImage], fortschritt: ((Int) -> Void)? = nil) async -> [String] {
         var seiten: [String] = []
         for (i, bild) in bilder.enumerated() {
             fortschritt?(i)
             if let cg = Bildwerk.aufrecht(bild).cgImage {
                 seiten.append(await text(aus: cg))
+            } else {
+                seiten.append("")
             }
         }
-        return seiten.joined(separator: "\n\n")
+        return seiten
     }
 
     /// Text eines PDFs: die Textebene, wenn es eine gibt (PDF aus einer
     /// E-Mail), sonst die gerenderten Seiten über die Texterkennung (Scan).
     static func text(ausPDF daten: Data) async -> String {
-        guard let dokument = PDFDocument(data: daten) else { return "" }
+        await seiten(ausPDF: daten).joined(separator: "\n\n")
+    }
+
+    static func seiten(ausPDF daten: Data) async -> [String] {
+        guard let dokument = PDFDocument(data: daten) else { return [] }
         var seiten: [String] = []
         for i in 0..<dokument.pageCount {
             guard let seite = dokument.page(at: i) else { continue }
@@ -79,8 +91,10 @@ enum Texterkennung {
                 seiten.append(eigen)
             } else if let bild = PDFWerk.bild(von: seite, breite: 2000), let cg = bild.cgImage {
                 seiten.append(await text(aus: cg))
+            } else {
+                seiten.append("")
             }
         }
-        return seiten.joined(separator: "\n\n")
+        return seiten
     }
 }
