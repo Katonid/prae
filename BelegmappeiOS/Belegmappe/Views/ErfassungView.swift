@@ -519,6 +519,7 @@ struct ErfassungView: View {
         var e: Set<String> = []
         if quelle.art == nil, v.apotheke { r.art = .apotheke; e.insert("art") }
         if v.direktabrechnung, !v.apotheke { r.aufteilung = .nurBeihilfe; e.insert("aufteilung") }
+        if v.pflege { r.versicherung = .pflege; e.insert("versicherung") }
         if blaetter.contains(where: { $0.art != .rechnung || ($0.format != nil && $0.format != .a4) }) {
             e.insert("format")
         }
@@ -638,8 +639,31 @@ struct RechnungsFormular: View {
     }
 
     private func aufteilungTitel(_ a: Aufteilung) -> String {
+        if a == .nurKasse { return "Ganz an die " + rechnung.versicherung.kasse }
         guard a == .geteilt, let p = werk.person(personID) else { return a.titel }
         return "Nach Satz (\(p.aufteilung))"
+    }
+
+    /// Kranken- oder Pflegeversicherung (1.0.10) — beide werden getrennt
+    /// eingereicht.
+    private var versicherungWahl: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text("Versicherung")
+                if erkannt.contains("versicherung") { ErkanntMarke() }
+                Spacer()
+                Picker("Versicherung", selection: $rechnung.versicherung.animation(.spring)) {
+                    ForEach(Versicherung.allCases) { v in Text(v.kurz).tag(v) }
+                }
+                .pickerStyle(.segmented)
+                .fixedSize()
+            }
+            if rechnung.versicherung == .pflege {
+                Text("Wird getrennt von den Krankheitskosten eingereicht — bei der Beihilfe und bei der Pflegeversicherung.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
     }
 
     private var aufteilungWahl: some View {
@@ -655,11 +679,11 @@ struct RechnungsFormular: View {
                 }
             }
             if rechnung.aufteilung == .nurBeihilfe {
-                Text("Die Krankenkasse hat direkt abgerechnet, etwa mit dem Krankenhaus. Ihr Teil gilt als eingereicht und bezahlt; der Betrag hier geht ganz an die Beihilfe.")
+                Text("Die \(rechnung.versicherung.kasse) hat direkt abgerechnet, etwa mit dem Krankenhaus oder Pflegedienst. Ihr Teil gilt als eingereicht und bezahlt; der Betrag hier geht ganz an die Beihilfe.")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             } else if rechnung.aufteilung == .nurKasse {
-                Text("Die Beihilfe entfällt für diese Rechnung; der Betrag geht ganz an die Krankenkasse.")
+                Text("Die Beihilfe entfällt für diese Rechnung; der Betrag geht ganz an die \(rechnung.versicherung.kasse).")
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -697,6 +721,8 @@ struct RechnungsFormular: View {
                         if erkannt.contains("person") { ErkanntMarke() }
                     }
                 }
+                Divider()
+                versicherungWahl
                 if zeigeAufteilung {
                     Divider()
                     aufteilungWahl

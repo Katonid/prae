@@ -599,6 +599,53 @@ var erstattetOhneEingereicht = Rechnung(personID: mitBeihilfe.id)
 erstattetOhneEingereicht.beihilfeErstattetAm = Date()
 erwarte("erstattet ist nicht offen", Einreichung.offen([erstattetOhneEingereicht], ziel: .beihilfe, person: finde).isEmpty, true, "Einreichung")
 
+// MARK: Kranken- oder Pflegeversicherung (1.0.10)
+
+let pflegedienst = """
+Ambulanter Pflegedienst Sonnenschein GmbH
+Rechnung Nr. P-2026-118
+Leistungsempfänger: Thomas Beispiel, Pflegegrad 3
+Abrechnungszeitraum November 2026
+Pflegesachleistungen nach § 36 SGB XI
+Rechnungsbetrag 1.234,50 €
+"""
+erwarte("Pflegedienst erkannt", Rechnungsleser.lesen(pflegedienst, heute: heute).pflege, true, "Pflege")
+erwarte("Entlastungsbetrag", Rechnungsleser.istPflege(["Entlastungsbetrag nach § 45b SGB XI"]), true, "Pflege")
+erwarte("Verhinderungspflege", Rechnungsleser.istPflege(["Verhinderungspflege 14.11.–28.11.2026"]), true, "Pflege")
+erwarte("Pflegekasse", Rechnungsleser.istPflege(["Bitte reichen Sie die Rechnung bei Ihrer Pflegekasse ein"]), true, "Pflege")
+erwarte("Arztrechnung ist keine Pflege", Rechnungsleser.lesen(internist, heute: heute).pflege, false, "Pflege")
+erwarte("häusliche Krankenpflege bleibt Krankheit", Rechnungsleser.istPflege(["Pflegedienst Mustermann", "Häusliche Krankenpflege nach § 37 SGB V", "Pflegegrad 2"]), false, "Pflege")
+erwarte("Behandlungspflege bleibt Krankheit", Rechnungsleser.istPflege(["Behandlungspflege: Verbandswechsel"]), false, "Pflege")
+erwarte("SGB VI ist nicht SGB V", Rechnungsleser.istPflege(["Pflegegrad 4", "Rentenversicherung nach SGB VI"]), true, "Pflege")
+
+var altePflege = Rechnung()
+altePflege.betragCent = 100
+var altDaten = try! JSONSerialization.jsonObject(with: JSONEncoder().encode(altePflege)) as! [String: Any]
+altDaten.removeValue(forKey: "versicherung")
+let altGelesen = try? JSONDecoder().decode(Rechnung.self, from: JSONSerialization.data(withJSONObject: altDaten))
+erwarte("ältere Rechnung: Krankenversicherung", altGelesen?.versicherung, .kranken, "Pflege")
+var pflegeR = Rechnung()
+pflegeR.versicherung = .pflege
+let pflegeGelesen = try? JSONDecoder().decode(Rechnung.self, from: JSONEncoder().encode(pflegeR))
+erwarte("Pflege bleibt gespeichert", pflegeGelesen?.versicherung, .pflege, "Pflege")
+
+var p1 = Rechnung(personID: mitBeihilfe.id)
+p1.versicherung = .pflege
+p1.betragCent = 123450
+var p2 = Rechnung(personID: mitBeihilfe.id)
+p2.versicherung = .pflege
+p2.betragCent = 4000
+p2.beihilfeEingereichtAm = Date()
+let gemischt = alleE + [p1, p2]
+let nurKrank = Einreichung.offen(gemischt, ziel: .beihilfe, versicherung: .kranken, person: finde)
+erwarte("Krankheit ohne Pflege", Einreichung.summe(nurKrank).summeCent, 19793, "Pflege")
+let nurPflege = Einreichung.offen(gemischt, ziel: .beihilfe, versicherung: .pflege, person: finde)
+erwarte("Pflege getrennt", nurPflege.map(\.id), [p1.id], "Pflege")
+erwarte("Pflege-Summe", Einreichung.summe(nurPflege).summeCent, 123450, "Pflege")
+erwarte("ohne Wahl alle", Einreichung.offen(gemischt, ziel: .beihilfe, person: finde).count, 4, "Pflege")
+erwarte("frühere Pflege-Einreichung", Einreichung.frueher(gemischt, ziel: .beihilfe, versicherung: .pflege).first?.summe.summeCent, 4000, "Pflege")
+erwarte("frühere Kranken-Einreichung", Einreichung.frueher(gemischt, ziel: .beihilfe, versicherung: .kranken).first?.summe.summeCent, 5000, "Pflege")
+
 // MARK: Grundtypen
 
 erwarte("Geld 1", Geld.cent(aus: "1.234,56 €"), 123456, "Geld")

@@ -210,6 +210,9 @@ struct Rechnung: Identifiable, Hashable, Codable, Sendable {
     var blaetter: [Blatt] = []
     /// Wer die Rechnung trägt; Vorgabe: nach dem Satz der Person.
     var aufteilung: Aufteilung = .geteilt
+    /// Kranken- oder Pflegeversicherung (1.0.10). Ältere Rechnungen:
+    /// Krankenversicherung.
+    var versicherung: Versicherung = .kranken
     /// Nur bei `format == .eigen`: Breite in mm.
     var formatBreiteMM: Int?
 
@@ -257,7 +260,7 @@ struct Rechnung: Identifiable, Hashable, Codable, Sendable {
         case rechnungsdatum, betragCent, faelligAm, faelligAngenommen
         case empfaenger, iban, bic, verwendungszweck
         case bezahltAm, kasseEingereichtAm, beihilfeEingereichtAm, kasseErstattetAm, beihilfeErstattetAm
-        case kasseErstattetCent, beihilfeErstattetCent, mahnungen, kopien, papier, gedruckt, gedrucktAm, format, formatBreiteMM, blaetter, aufteilung, archivVonHand
+        case kasseErstattetCent, beihilfeErstattetCent, mahnungen, kopien, papier, gedruckt, gedrucktAm, format, formatBreiteMM, blaetter, aufteilung, versicherung, archivVonHand
         case notiz, seiten, texterkennung, erfasstAm, geaendert, ordnerpfad
     }
 
@@ -300,6 +303,7 @@ struct Rechnung: Identifiable, Hashable, Codable, Sendable {
         }
         format = c.wahlweise(.format)
         aufteilung = c.wert(.aufteilung, Aufteilung.geteilt)
+        versicherung = c.wert(.versicherung, Versicherung.kranken)
         blaetter = c.wert(.blaetter, [Blatt]())
         formatBreiteMM = (c.wahlweise(.formatBreiteMM) as Int?).map { max(30, min(300, $0)) }
         archivVonHand = c.wahlweise(.archivVonHand)
@@ -324,6 +328,7 @@ extension Rechnung {
     }
 
     var istApotheke: Bool { art == .apotheke }
+    var istPflege: Bool { versicherung == .pflege }
 
     // MARK: Mahnungen
 

@@ -69,6 +69,8 @@ enum Tabellenexport {
         ("Eingereicht", 13, .mitte, 2), ("Erstattet am", 13, .mitte, 2), ("Erstattet", 13, .rechts, 2),
         ("Erstattung ausstehend", 14, .rechts, 0), ("Eigenanteil", 13, .rechts, 0),
         ("Behandlung", 22, .links, 0), ("Notiz", 40, .links, 0),
+        // 1.0.10: Kranken- oder Pflegeversicherung — als Filter nutzbar.
+        ("Versicherung", 14, .mitte, 0),
     ]
 
     enum Lage { case links, mitte, rechts }
@@ -146,6 +148,7 @@ enum Tabellenexport {
                 z.geld(17, rechnung.eigenanteil(p), streifen)
                 z.text(18, rechnung.behandlung, .text(streifen))
                 z.text(19, rechnung.notiz, .text(streifen))
+                z.text(20, rechnung.versicherung.kurz, .text(streifen))
             }
             r += 1
         }

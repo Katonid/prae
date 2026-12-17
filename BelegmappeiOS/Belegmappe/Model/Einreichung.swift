@@ -83,8 +83,12 @@ struct Einreichsumme: Equatable, Sendable {
 
 enum Einreichung {
     /// Noch nicht bei `ziel` eingereicht, hat dort einen Teil, nicht im Archiv.
-    static func offen(_ rechnungen: [Rechnung], ziel: Einreichziel, person: (UUID?) -> Person?) -> [Rechnung] {
+    /// Mit `versicherung` nur Belege dieser Versicherung (1.0.10: Kranken-
+    /// und Pflegekosten werden getrennt eingereicht).
+    static func offen(_ rechnungen: [Rechnung], ziel: Einreichziel, versicherung: Versicherung? = nil,
+                      person: (UUID?) -> Person?) -> [Rechnung] {
         rechnungen.filter { r in
+            if let versicherung, r.versicherung != versicherung { return false }
             let p = person(r.personID)
             let hatTeil = ziel == .beihilfe ? r.hatBeihilfe(p) : r.hatKasse(p)
             return hatTeil && r[keyPath: ziel.eingereicht] == nil && r[keyPath: ziel.erstattet] == nil && !r.imArchiv(p)
@@ -103,9 +107,11 @@ enum Einreichung {
 
     /// Frühere Einreichungen, nach Tag zusammengefasst, die jüngste zuerst —
     /// zum Nachsehen, was mit welchem Antrag ging.
-    static func frueher(_ rechnungen: [Rechnung], ziel: Einreichziel) -> [(tag: Kalendertag, summe: Einreichsumme)] {
+    static func frueher(_ rechnungen: [Rechnung], ziel: Einreichziel,
+                        versicherung: Versicherung? = nil) -> [(tag: Kalendertag, summe: Einreichsumme)] {
         var gruppen: [Kalendertag: [Rechnung]] = [:]
         for r in rechnungen {
+            if let versicherung, r.versicherung != versicherung { continue }
             guard let d = r[keyPath: ziel.eingereicht] else { continue }
             gruppen[Kalendertag(d), default: []].append(r)
         }

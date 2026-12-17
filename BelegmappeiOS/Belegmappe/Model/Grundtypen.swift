@@ -359,6 +359,50 @@ enum Aufteilung: String, Codable, CaseIterable, Identifiable, Sendable {
     }
 }
 
+// MARK: - Versicherung
+
+/// Zu welcher Versicherung ein Beleg gehört (Ansage des Nutzers, 1.0.10):
+/// Krankenversicherung oder Pflegeversicherung. Beide werden getrennt
+/// eingereicht — bei der Beihilfe als eigene Aufwendungen, bei der privaten
+/// Versicherung an die Pflegepflichtversicherung statt an die
+/// Krankenversicherung. Der Satz der Person gilt für beide.
+enum Versicherung: String, Codable, CaseIterable, Identifiable, Sendable {
+    case kranken
+    case pflege
+
+    var id: String { rawValue }
+
+    var titel: String {
+        switch self {
+        case .kranken: return "Krankenversicherung"
+        case .pflege: return "Pflegeversicherung"
+        }
+    }
+
+    /// Kurz, für Umschalter und Marken.
+    var kurz: String {
+        switch self {
+        case .kranken: return "Krankheit"
+        case .pflege: return "Pflege"
+        }
+    }
+
+    /// Wie die „Kasse" dieser Versicherung heißt.
+    var kasse: String {
+        switch self {
+        case .kranken: return "Krankenkasse"
+        case .pflege: return "Pflegekasse"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .kranken: return "cross.case"
+        case .pflege: return "heart.circle"
+        }
+    }
+}
+
 // MARK: - Seitenart und Blatt
 
 /// Was auf EINER gescannten Seite steht (Ansage des Nutzers, 12/2026: „ich
