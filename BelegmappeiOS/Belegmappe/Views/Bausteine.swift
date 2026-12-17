@@ -263,57 +263,40 @@ struct KopierZeile: View {
     }
 }
 
-// MARK: - Ausdrucke je Rechnung
+// MARK: - Papier
 
-/// Wie viele Ausdrucke diese Rechnung noch braucht — mit Plus und Minus.
-/// Vorbelegt mit der Vorgabe der Person; abweichend steht das dabei.
-struct KopienWahl: View {
+/// Wie viele Exemplare eines Belegs auf Papier schon da sind — beim
+/// Erfassen und an der Rechnung (Ansage des Nutzers, 12/2026). Wie viele
+/// GEBRAUCHT werden, steht erst beim Drucken fest; gedruckt wird die
+/// Differenz.
+struct PapierWahl: View {
     var anzahl: Int
-    var vorgabe: Int
-    var gedrucktAm: Date?
     var setzen: (Int) -> Void
 
     var body: some View {
-        HStack(spacing: 12) {
-            Image(systemName: anzahl > 0 ? "printer.fill" : "printer")
-                .font(.title3)
-                .foregroundStyle(anzahl > 0 ? Stil.petrol : Color.secondary)
-                .frame(width: 30)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(titel)
-                    .font(.subheadline.weight(.semibold))
-                    .contentTransition(.numericText())
-                Text(zeile).font(.caption).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 8) {
+            Label("Auf Papier vorhanden", systemImage: "doc.on.doc")
+                .font(.subheadline.weight(.semibold))
+            Picker("Auf Papier vorhanden", selection: Binding(get: { anzahl }, set: { neu in
+                withAnimation(.spring) { setzen(neu) }
+            })) {
+                Text("Nur digital").tag(0)
+                Text("Original").tag(1)
+                Text("+ Duplikat").tag(2)
+                if anzahl > 2 { Text("\(anzahl)").tag(anzahl) }
             }
-            Spacer(minLength: 8)
-            Stepper("Ausdrucke", value: Binding(get: { anzahl }, set: { neu in withAnimation(.spring) { setzen(neu) } }),
-                    in: 0...9)
-                .labelsHidden()
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityValue(titel)
-        .accessibilityAdjustableAction { richtung in
-            switch richtung {
-            case .increment: setzen(min(9, anzahl + 1))
-            case .decrement: setzen(max(0, anzahl - 1))
-            @unknown default: break
-            }
+            .pickerStyle(.segmented)
+            Text(erklaerung)
+                .font(.caption)
+                .foregroundStyle(.secondary)
         }
     }
 
-    private var titel: String {
+    private var erklaerung: String {
         switch anzahl {
-        case 0: return "Kein Ausdruck nötig"
-        case 1: return "1 Ausdruck nötig"
-        default: return "\(anzahl) Ausdrucke nötig"
+        case 0: return "Kein Papier – etwa ein PDF aus der E-Mail. Jede Ausfertigung wird gedruckt."
+        case 1: return "Das Original ist eine Ausfertigung; gedruckt wird nur, was darüber hinaus fehlt."
+        default: return "Original und Duplikat zählen als \(anzahl) Ausfertigungen."
         }
-    }
-
-    private var zeile: String {
-        if anzahl == 0, let gedrucktAm {
-            return "gedruckt am " + Kalendertag(gedrucktAm).text
-        }
-        if anzahl == vorgabe { return "wie bei der Person eingestellt" }
-        return "abweichend – die Person hat \(vorgabe)"
     }
 }

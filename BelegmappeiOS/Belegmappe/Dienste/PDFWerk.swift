@@ -61,6 +61,90 @@ enum PDFWerk {
         return verhaeltnis > 1.8 ? 227 : 420
     }
 
+    /// Setzt jede Seite auf die echte Größe ihres Papierformats. Gezeichnet
+    /// wird die alte Seite selbst (verlustfrei, Textebene bleibt), nur
+    /// skaliert — ein Rezept, das als A4 erfasst wurde, wird wieder 148 mm
+    /// breit.
+    static func formatieren(_ daten: Data, format: Papierformat, eigeneBreiteMM: Int?) -> Data {
+        formatieren(daten) { _ in Blatt(art: .sonstiges, format: format, breiteMM: eigeneBreiteMM) }
+    }
+
+    /// Je Seite eigenes Format (Rechnung A4, Verordnung A5, Rezept A6 quer …).
+    /// Seiten ohne Format bleiben, wie sie sind.
+    static func formatieren(_ daten: Data, blaetter: [Blatt]) -> Data {
+        formatieren(daten) { i in blaetter.indices.contains(i) ? blaetter[i] : nil }
+    }
+
+    private static func formatieren(_ daten: Data, angabe: (Int) -> Blatt?) -> Data {
+        guard let quelle = CGDataProvider(data: daten as CFData),
+              let dokument = CGPDFDocument(quelle), dokument.numberOfPages > 0 else { return daten }
+        let aus = NSMutableData()
+        guard let verbraucher = CGDataConsumer(data: aus as CFMutableData) else { return daten }
+        var vorgabe = CGRect(x: 0, y: 0, width: 595, height: 842)
+        guard let c = CGContext(consumer: verbraucher, mediaBox: &vorgabe, nil) else { return daten }
+        for i in 1...dokument.numberOfPages {
+            guard let seite = dokument.page(at: i) else { continue }
+            let sichtbar = sichtbareGroesse(seite)
+            let rahmen: CGRect
+            if let ziel = angabe(i - 1)?.seite(breite: Double(sichtbar.width), hoehe: Double(sichtbar.height)) {
+                rahmen = CGRect(x: 0, y: 0,
+                                width: CGFloat(Papierformat.punkte(ziel.breite)).rounded(),
+                                height: CGFloat(Papierformat.punkte(ziel.hoehe)).rounded())
+            } else {
+                rahmen = CGRect(origin: .zero, size: sichtbar)
+            }
+            let box = withUnsafeBytes(of: rahmen) { Data($0) } as CFData
+            let info = [kCGPDFContextMediaBox as String: box] as CFDictionary
+            c.beginPDFPage(info)
+            c.saveGState()
+            c.scaleBy(x: rahmen.width / sichtbar.width, y: rahmen.height / sichtbar.height)
+            // Rahmen so groß wie die Seite selbst: Die Umrechnung beachtet nur
+            // Drehung und Ursprung, sie verkleinert nichts.
+            c.concatenate(seite.getDrawingTransform(.mediaBox, rect: CGRect(origin: .zero, size: sichtbar),
+                                                    rotate: 0, preserveAspectRatio: true))
+            c.drawPDFPage(seite)
+            c.restoreGState()
+            c.endPDFPage()
+        }
+        c.closePDF()
+        return aus as Data
+    }
+
+    /// Größe jeder Seite in Punkt, Drehung beachtet.
+    static func seitengroessen(_ daten: Data) -> [CGSize] {
+        guard let quelle = CGDataProvider(data: daten as CFData),
+              let dokument = CGPDFDocument(quelle), dokument.numberOfPages > 0 else { return [] }
+        return (1...dokument.numberOfPages).compactMap { dokument.page(at: $0).map(sichtbareGroesse) }
+    }
+
+    /// Größe der ersten Seite in Punkt, Drehung beachtet.
+    static func ersteSeite(_ daten: Data) -> CGSize? {
+        guard let quelle = CGDataProvider(data: daten as CFData),
+              let dokument = CGPDFDocument(quelle), let seite = dokument.page(at: 1) else { return nil }
+        return sichtbareGroesse(seite)
+    }
+
+    static func sichtbareGroesse(_ seite: CGPDFPage) -> CGSize {
+        let r = seite.getBoxRect(.mediaBox)
+        return seite.rotationAngle % 180 != 0 ? CGSize(width: r.height, height: r.width) : r.size
+    }
+
+    /// Liegt eine Seite (Größe in Punkt) schon in der Größe ihres Blatts?
+    static func passt(_ groesse: CGSize, zu blatt: Blatt) -> Bool {
+        guard let ziel = blatt.seite(breite: Double(groesse.width), hoehe: Double(groesse.height)) else { return true }
+        let ist = Papierformat.millimeter(Double(groesse.width))
+        return abs(ist - ziel.breite) <= ziel.breite * 0.08
+    }
+
+    /// Ist das PDF schon ungefähr so groß, wie das Format es verlangt?
+    /// (Auf 8 % genau — dann lohnt kein Hinweis.)
+    static func passt(_ daten: Data, zu format: Papierformat, eigeneBreiteMM: Int? = nil) -> Bool {
+        guard let g = ersteSeite(daten) else { return true }
+        let ziel = format.seite(breite: Double(g.width), hoehe: Double(g.height), eigeneBreiteMM: eigeneBreiteMM)
+        let ist = Papierformat.millimeter(Double(g.width))
+        return abs(ist - ziel.breite) <= ziel.breite * 0.08
+    }
+
     /// Dreht ein Bild um 90° im Uhrzeigersinn.
     static func gedreht(_ bild: UIImage) -> UIImage {
         let groesse = CGSize(width: bild.size.height, height: bild.size.width)

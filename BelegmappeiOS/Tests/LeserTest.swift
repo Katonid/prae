@@ -310,33 +310,145 @@ let ohneFrist = Mahnung(datum: tag(10, 1, 2027), stufe: 0)
 erwarte("Frist angenommen", ohneFrist.frist, tag(17, 1, 2027), "Mahnung")
 erwarte("Titel", ohneFrist.titel, "Zahlungserinnerung", "Mahnung")
 
-// MARK: 9. Ausdrucke je Rechnung
+// MARK: 9. Ausfertigungen: vorhanden auf Papier, gedruckt wird die Differenz
 
-let mitKopie = Person(name: "Thomas Beispiel", kopien: 1)
-var beleg = Rechnung(personID: mitKopie.id)
-erwarte("Vorgabe der Person", beleg.exemplare(mitKopie), 1, "Kopien")
-erwarte("braucht", beleg.brauchtKopien(mitKopie), true, "Kopien")
-beleg.kopien = 0
-erwarte("Rechnung sagt keine", beleg.brauchtKopien(mitKopie), false, "Kopien")
-beleg.kopien = 2
-erwarte("Rechnung sagt zwei", beleg.offeneKopien(mitKopie), 2, "Kopien")
-erwarte("abweichend", beleg.eigeneKopien(mitKopie), true, "Kopien")
-beleg.gedrucktAm = Date()
-erwarte("gedruckt", beleg.offeneKopien(mitKopie), 0, "Kopien")
-erwarte("gedruckt braucht nicht", beleg.brauchtKopien(mitKopie), false, "Kopien")
-beleg.gedrucktAm = nil
+let person9 = Person(name: "Thomas Beispiel")
+var beleg = Rechnung(personID: person9.id)
+erwarte("ohne Angabe: ein Original", beleg.vorhanden, 1, "Ausfertigungen")
+beleg.papier = 2
+erwarte("Original + Duplikat, 2 benötigt", beleg.fehlend(bei: 2), 0, "Ausfertigungen")
+erwarte("Original + Duplikat, 3 benötigt", beleg.fehlend(bei: 3), 1, "Ausfertigungen")
+erwarte("braucht nichts bei 2", beleg.brauchtAusdruck(person9, benoetigt: 2), false, "Ausfertigungen")
+beleg.papier = 1
+erwarte("Original, 2 benötigt", beleg.fehlend(bei: 2), 1, "Ausfertigungen")
+beleg.papier = 0
+erwarte("nur digital, 2 benötigt", beleg.fehlend(bei: 2), 2, "Ausfertigungen")
+beleg.gedruckt = 1
+erwarte("einer gedruckt", beleg.fehlend(bei: 2), 1, "Ausfertigungen")
+erwarte("Text", beleg.vorhandenText, "Nur digital · 1× gedruckt", "Ausfertigungen")
+erwarte("braucht", beleg.brauchtAusdruck(person9, benoetigt: 2), true, "Ausfertigungen")
 beleg.kasseEingereichtAm = Date()
 beleg.beihilfeEingereichtAm = Date()
-erwarte("eingereicht braucht nicht", beleg.brauchtKopien(mitKopie), false, "Kopien")
+erwarte("eingereicht braucht nicht", beleg.brauchtAusdruck(person9, benoetigt: 2), false, "Ausfertigungen")
+erwarte("nie unter null", beleg.fehlend(bei: 0), 0, "Ausfertigungen")
+let alterDruck = #"{"id":"6F1C2E9A-1111-4E0B-9C7A-2B1D3E4F5A6B","kopien":2,"gedrucktAm":700000000}"#
+let alterDruckGelesen = try? JSONDecoder().decode(Rechnung.self, from: Data(alterDruck.utf8))
+erwarte("alter Druck zählt", alterDruckGelesen?.gedruckt, 2, "Ausfertigungen")
+erwarte("alter Druck: Original", alterDruckGelesen?.papierExemplare, 1, "Ausfertigungen")
+if let wieder = try? JSONDecoder().decode(Rechnung.self, from: JSONEncoder().encode(beleg)) {
+    erwarte("Papier gesichert", wieder.papier, 0, "Ausfertigungen")
+    erwarte("Gedruckt gesichert", wieder.gedruckt, 1, "Ausfertigungen")
+}
 let altesJSON = #"{"id":"6F1C2E9A-1111-4E0B-9C7A-2B1D3E4F5A6B","aussteller":"Dr. Alt"}"#
 let gelesen = try? JSONDecoder().decode(Rechnung.self, from: Data(altesJSON.utf8))
 erwarte("alte Rechnung lesbar", gelesen?.aussteller, "Dr. Alt", "Kopien")
-erwarte("alte Rechnung ohne eigene Zahl", gelesen.map { $0.kopien == nil }, true, "Kopien")
+erwarte("alte Rechnung nichts gedruckt", gelesen?.gedruckt, 0, "Kopien")
+
+// MARK: Papierformat
+
+func mm(_ w: (breite: Double, hoehe: Double)) -> String { "\(Int(w.breite.rounded())) × \(Int(w.hoehe.rounded()))" }
+let rezepttext = "Muster 16\nGebühr frei\naut idem\nBetriebsstätten-Nr 123456789"
+erwarte("Rezept quer", Papierformat.erkennen(breite: 1480, hoehe: 1050, text: "", art: .arztrechnung), .rezept, "Format")
+erwarte("Rezept hochkant mit Marke", Papierformat.erkennen(breite: 1050, hoehe: 1480, text: rezepttext, art: .arztrechnung), .rezept, "Format")
+erwarte("Privatrezept", Papierformat.erkennen(breite: 2100, hoehe: 2970, text: "PRIVATREZEPT\nRp.", art: .apotheke), .rezept, "Format")
+erwarte("Arztrechnung", Papierformat.erkennen(breite: 2100, hoehe: 2970, text: "Ausstellung Wiederholungsrezept", art: .arztrechnung), .a4, "Format")
+erwarte("Kassenbon", Papierformat.erkennen(breite: 600, hoehe: 1800, text: "Apotheke am Markt", art: .apotheke), .bon, "Format")
+erwarte("Apothekenquittung", Papierformat.erkennen(breite: 1480, hoehe: 2100, text: "Quittung", art: .apotheke), .a5, "Format")
+erwarte("Rezept quer mm", mm(Papierformat.rezept.seite(breite: 1480, hoehe: 1050)), "148 × 105", "Format")
+erwarte("Rezept hochkant mm", mm(Papierformat.rezept.seite(breite: 1050, hoehe: 1480)), "105 × 148", "Format")
+erwarte("A4 mm", mm(Papierformat.a4.seite(breite: 1000, hoehe: 1414)), "210 × 297", "Format")
+erwarte("A4 schmaler Scan passt hinein", mm(Papierformat.a4.seite(breite: 1000, hoehe: 1500)), "198 × 297", "Format")
+erwarte("A5 mm", mm(Papierformat.a5.seite(breite: 1000, hoehe: 1414)), "148 × 209", "Format")
+erwarte("Bon mm", mm(Papierformat.bon.seite(breite: 600, hoehe: 1800)), "80 × 240", "Format")
+erwarte("Eigen mm", mm(Papierformat.eigen.seite(breite: 1000, hoehe: 500, eigeneBreiteMM: 170)), "170 × 85", "Format")
+erwarte("Punkte A4", Int(Papierformat.punkte(210).rounded()), 595, "Format")
 if var r = gelesen {
-    r.kopien = 2
+    r.format = .eigen
+    r.formatBreiteMM = 170
     let wieder = try? JSONDecoder().decode(Rechnung.self, from: JSONEncoder().encode(r))
-    erwarte("Zahl gesichert", wieder?.kopien, 2, "Kopien")
+    erwarte("Format gesichert", wieder?.format, .eigen, "Format")
+    erwarte("Breite gesichert", wieder?.formatBreiteMM, 170, "Format")
 }
+erwarte("alte Rechnung ohne Format", gelesen.map { $0.format == nil }, true, "Format")
+let unbekannt = #"{"id":"6F1C2E9A-1111-4E0B-9C7A-2B1D3E4F5A6B","format":"b5"}"#
+erwarte("unbekanntes Format stört nicht", (try? JSONDecoder().decode(Rechnung.self, from: Data(unbekannt.utf8))).map { $0.format == nil }, true, "Format")
+
+// MARK: Aufteilung (Krankenhaus rechnet direkt mit der Kasse ab)
+
+let klinik = """
+Universitätsklinikum Musterstadt · Abteilung Patientenabrechnung
+Herrn
+Thomas Beispiel
+Rechnungsnummer: KH-2026-55120
+Rechnungsdatum: 02.12.2026
+Stationäre Behandlung vom 10.11.2026 bis 14.11.2026
+Gesamtkosten 8.420,00 EUR
+abzüglich Zahlung Ihrer privaten Krankenversicherung 2.526,00 EUR
+Rechnungsbetrag 5.894,00 EUR
+Zahlbar bis 02.01.2027
+IBAN DE89 3704 0044 0532 0130 00
+"""
+v = Rechnungsleser.lesen(klinik, heute: heute)
+erwarte("Direktabrechnung erkannt", v.direktabrechnung, true, "Aufteilung")
+erwarte("Restbetrag", v.betragCent, 589400, "Aufteilung")
+erwarte("Internist keine Direktabrechnung", Rechnungsleser.lesen(internist, heute: heute).direktabrechnung, false, "Aufteilung")
+let siebzig = Person(name: "Thomas Beispiel", beihilfeProzent: 70)
+var kh = Rechnung()
+kh.betragCent = 589400
+erwarte("geteilt Beihilfe", kh.erwartetBeihilfe(siebzig), 412580, "Aufteilung")
+kh.aufteilung = .nurBeihilfe
+erwarte("nur Beihilfe: voller Betrag", kh.erwartetBeihilfe(siebzig), 589400, "Aufteilung")
+erwarte("nur Beihilfe: Kasse 0", kh.erwartetKasse(siebzig), 0, "Aufteilung")
+erwarte("Kasse entfällt", kh.hatKasse(siebzig), false, "Aufteilung")
+erwarte("Kasse direkt angezeigt", kh.kasseDirekt(siebzig), true, "Aufteilung")
+erwarte("Kasse fertig", kh.kasseFertig(siebzig), true, "Aufteilung")
+kh.beihilfeEingereichtAm = Date()
+erwarte("eingereicht ohne Kasse", kh.eingereicht(siebzig), true, "Aufteilung")
+erwarte("Schritte", kh.fortschritt(siebzig).gesamt, 3, "Aufteilung")
+kh.aufteilung = .nurKasse
+erwarte("nur Kasse: Beihilfe 0", kh.erwartetBeihilfe(siebzig), 0, "Aufteilung")
+erwarte("nur Kasse: voller Betrag", kh.erwartetKasse(siebzig), 589400, "Aufteilung")
+if let wieder = try? JSONDecoder().decode(Rechnung.self, from: JSONEncoder().encode(kh)) {
+    erwarte("Aufteilung gesichert", wieder.aufteilung, .nurKasse, "Aufteilung")
+}
+erwarte("alte Rechnung geteilt", gelesen?.aufteilung, .geteilt, "Aufteilung")
+
+// MARK: Seiten (Rechnung + Verordnung + Rezept in einem Scan)
+
+let verordnungstext = "Heilmittelverordnung\nKrankengymnastik 6 x\nDiagnose: Lumbalgie\nDatum 03.10.2026"
+let seitentexte = [internist, "Pos. GOÄ 5 Faktor 2,3 Zwischensumme", verordnungstext, rezepttext, ""]
+let formen: [(breite: Double, hoehe: Double)] = [(1000, 1414), (1000, 1414), (1000, 1414), (1480, 1050), (600, 1900)]
+let blaetter = Blatt.erkennen(texte: seitentexte, formen: formen, belegart: .arztrechnung)
+erwarte("Seite 1", blaetter.first?.art, .rechnung, "Seiten")
+erwarte("Seite 2 setzt fort", blaetter.count > 1 ? blaetter[1].art : nil, .rechnung, "Seiten")
+erwarte("Seite 3 Verordnung", blaetter.count > 2 ? blaetter[2].art : nil, .verordnung, "Seiten")
+erwarte("Seite 3 A5", blaetter.count > 2 ? blaetter[2].format : nil, .a5, "Seiten")
+erwarte("Seite 4 Rezept", blaetter.count > 3 ? blaetter[3].art : nil, .rezept, "Seiten")
+erwarte("Seite 4 Rezeptformat", blaetter.count > 3 ? blaetter[3].format : nil, .rezept, "Seiten")
+erwarte("Seite 5 Bon", blaetter.count > 4 ? blaetter[4].format : nil, .bon, "Seiten")
+erwarte("Seite 1 A4", blaetter.first?.format, .a4, "Seiten")
+let lesetext = Blatt.lesetext(texte: seitentexte, blaetter: blaetter)
+erwarte("Verordnung nicht gelesen", lesetext.contains("Heilmittelverordnung"), false, "Seiten")
+erwarte("Rezept nicht gelesen", lesetext.contains("Muster 16"), false, "Seiten")
+// Mit dem Rezept im Text wäre die Arztrechnung als Apothekenbeleg gelesen worden.
+erwarte("Rechnung bleibt Rechnung", Rechnungsleser.lesen(lesetext, heute: heute).apotheke, false, "Seiten")
+erwarte("nur Rezept: alles gelesen", Blatt.lesetext(texte: [rezepttext], blaetter: [Blatt(art: .rezept, format: .rezept)]), rezepttext, "Seiten")
+let arztbrief = Seitenart.erkennen(text: "Sehr geehrter Herr Kollege, Befund vom 1.12.", breite: 1000, hoehe: 1414, vorherige: .rechnung, belegart: .arztrechnung)
+erwarte("Arztbrief", arztbrief, .befund, "Seiten")
+var mehrseitig = Rechnung()
+mehrseitig.blaetter = blaetter
+erwarte("Seitenarten-Text", mehrseitig.seitenartenText, "Rechnung + Verordnung + Rezept + Quittung/Bon", "Seiten")
+erwarte("Blatt hinter dem Ende", mehrseitig.blatt(9).art, .quittung, "Seiten")
+var alt105 = Rechnung()
+alt105.format = .rezept
+erwarte("alte Gesamtangabe gilt je Seite", alt105.blatt(1).format, .rezept, "Seiten")
+if let wieder = try? JSONDecoder().decode(Rechnung.self, from: JSONEncoder().encode(mehrseitig)) {
+    erwarte("Seiten gesichert", wieder.blaetter, blaetter, "Seiten")
+}
+let kaputt = #"{"id":"6F1C2E9A-1111-4E0B-9C7A-2B1D3E4F5A6B","blaetter":[{"art":"neuartig","format":"a5"}]}"#
+let kaputtGelesen = try? JSONDecoder().decode(Rechnung.self, from: Data(kaputt.utf8))
+erwarte("unbekannte Seitenart stört nicht", kaputtGelesen?.blaetter.first?.art, .sonstiges, "Seiten")
+erwarte("Format daneben bleibt", kaputtGelesen?.blaetter.first?.format, .a5, "Seiten")
 
 // MARK: Grundtypen
 

@@ -92,13 +92,13 @@ struct UebersichtView: View {
                         Image(systemName: "arrow.up.arrow.down")
                     }
                     .accessibilityLabel("Sortieren")
-                    if !werk.ausstehendeKopien.isEmpty || werk.personen.contains(where: { $0.kopien > 0 }) {
+                    if !werk.zumEinreichen.isEmpty {
                         Button {
                             kopien = true
                         } label: {
                             Image(systemName: "printer")
                                 .overlay(alignment: .topTrailing) {
-                                    let n = werk.ausstehendeKopien.count
+                                    let n = werk.ausstehendeAusdrucke.count
                                     if n > 0 {
                                         Text("\(n)")
                                             .font(.caption2.weight(.bold))
@@ -110,8 +110,8 @@ struct UebersichtView: View {
                                     }
                                 }
                         }
-                        .accessibilityLabel("Kopien drucken")
-                        .accessibilityValue("\(werk.ausstehendeKopien.count) Rechnungen")
+                        .accessibilityLabel("Ausfertigungen drucken")
+                        .accessibilityValue("\(werk.ausstehendeAusdrucke.count) Belege")
                     }
                     Button {
                         export = true

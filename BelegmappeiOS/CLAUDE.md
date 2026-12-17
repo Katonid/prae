@@ -21,6 +21,15 @@
   Empfänger, Seiten bearbeiten, Ausdrucke je Person, Weitergeben,
   Datum ändern, sichtbarer iCloud-Ordner von Anfang an.
   1.0.3 (4): Ausdrucke je Rechnung einstellbar.
+  1.0.4 (5): Face ID startet von selbst, auch nach der Rückkehr aus dem
+  Hintergrund.
+  1.0.5 (6): Papierformat je Beleg (Rezept, A5, A6, Bon, eigene Breite),
+  Druck in echter Größe auch aus der Rechnung heraus.
+  1.0.6 (7): Aufteilung je Rechnung (nur Beihilfe, Kasse direkt
+  abgerechnet), Seitenart und Format JE SEITE.
+  1.0.7 (8): Ausfertigungen — „auf Papier vorhanden" je Beleg, „benötigt"
+  beim Drucken, gedruckt wird die Differenz (ersetzt Ausdrucke je
+  Person/Rechnung).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - Zweck (Ansage des Nutzers, 12/2026): Arztrechnungen als Privatpatient mit
@@ -78,7 +87,7 @@
   Grundtypen, Leser, Rechnung und Abgleich mit `Tests/LeserTest.swift` als
   Hauptprogramm (nachgebaute Belege: Internist, PVS, Zahnarzt, Labor mit
   OCR-Fehler in der IBAN, Privatrezept, Kassenbon, Mahnung; dazu
-  Doppelerkennung, Empfängerbuch und Ausdrucke je Rechnung; 97 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
+  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung und Seitenarten; 155 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
   Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die
   Tests laufen; wer eine echte Rechnung findet, an der eine Regel
   scheitert, baut sie (anonymisiert) als Fall nach.**
@@ -149,28 +158,89 @@
   `Ablage.liesmichAnlegen` beim Start `Liesmich.txt` an, und
   `personenOrdnerAnlegen` je Person einen Unterordner. (Bis 1.0.1 suchte
   der Nutzer den Ordner nach dem Anlegen der Personen vergeblich.)
-- **Ausdrucke je Person** (`Person.kopien`, 0/1/2): 0 = alles per App;
-  1 = Original an die Kasse, Ausdruck an die Beihilfe; 2 = zwei Ausdrucke.
-  `Rechnung.gedrucktAm` merkt, was gedruckt ist; `brauchtKopien` = Person
-  will welche, nicht gedruckt, nicht eingereicht, nicht im Archiv.
-  Gedruckt wird beim Erfassen (Schalter, vorbelegt) oder gesammelt über das
-  Druckersymbol der Übersicht (`DruckView`). `Druckwerk.bogen` setzt alles
-  auf A4: große Belege ein Blatt je Seite, kleine in Originalgröße
-  nebeneinander mit Schnittlinie. Die Exemplare stecken IM PDF
-  (`UIPrintInfo` kennt keine Anzahl). Mit gemerktem Drucker (Einstellungen
-  → Drucker, je Gerät) geht der Auftrag ohne Dialog hinaus
-  (`print(to:)`); sonst Druckdialog. Auf dem iPad brauchen Druck- und
-  Druckerwahl-Dialog einen Anker (`Druckwerk.anker`).
-- **Ausdrucke je Rechnung** (1.0.3, Ansage des Nutzers): `Rechnung.kopien`
-  überschreibt die Vorgabe der Person; `nil` = Vorgabe (folgt deren
-  späterer Änderung). Gemeint ist, wie viele Ausdrucke NOCH gebraucht
-  werden: `offeneKopien` ist nach dem Drucken 0; wer danach hochstellt,
-  braucht weitere (`Belegwerk.kopienSetzen` löscht dann `gedrucktAm`).
-  Einstellbar mit `KopienWahl` (Plus/Minus) beim Erfassen, in der
-  Rechnung (Karte „Ausdrucke" mit „Jetzt drucken") und unter „Einreichen";
-  in der Sammelliste (`DruckView`) je Zeile über das „n×"-Menü — dort
-  Haken und Menü als ZWEI Tippflächen, ein Menü in einem Knopf bekäme in
-  der Liste keinen eigenen Tipp.
+- **Ausfertigungen** (1.0.7, Ansage des Nutzers: „0/1/2 Ausdrucke ist
+  nicht die richtige Herangehensweise"). Beim ERFASSEN wird angegeben, wie
+  viele Exemplare auf Papier schon da sind (`Rechnung.papier`: 0 = nur
+  digital, 1 = Original, 2 = Original + Duplikat; `PapierWahl`; vorbelegt
+  1 beim Scan, 0 beim PDF; `nil` bei älteren = 1). Beim DRUCKEN wird
+  eingestellt, wie viele Ausfertigungen je Beleg gebraucht werden
+  (`Einstellungen.ausfertigungen`, je Gerät gemerkt, Vorgabe 2, Stepper oben
+  im Sammeldruck `DruckView`). Gedruckt wird die Differenz:
+  `fehlend(bei:)` = benötigt − (`papier` + `gedruckt`), nie unter 0.
+  `Rechnung.gedruckt` zählt die Ausdrucke der App (`Belegwerk.drucken`
+  zählt hoch; „Zurücksetzen", falls der Drucker nichts lieferte). Beispiel
+  des Nutzers: 2 benötigt, Original + Duplikat → nichts; 3 → einer.
+  Der Sammeldruck zeigt nur Belege, die nicht eingereicht, nicht im Archiv
+  sind und denen etwas fehlt; je Zeile lässt sich „auf Papier" ändern.
+  Beim Erfassen „Fehlende gleich drucken" (aus, wenn nichts fehlt).
+  **Ersetzt** `Person.kopien` (aus der Oberfläche entfernt, wird nur noch
+  gelesen) und `Rechnung.kopien` (nur noch zum Umrechnen alter Daten:
+  „gedruckt am" ohne Zahl → `gedruckt = max(1, kopien ?? 1)`). Gedruckt
+  wird auf A4: `Druckwerk.bogen` setzt große Belege ein Blatt je Seite,
+  kleine in Originalgröße nebeneinander mit Schnittlinie; die Exemplare
+  stecken IM PDF (`UIPrintInfo` kennt keine Anzahl). Mit gemerktem Drucker
+  (Einstellungen → Drucker) ohne Dialog (`print(to:)`); auf dem iPad
+  brauchen die Dialoge einen Anker (`Druckwerk.anker`). Im Sammeldruck je
+  Zeile Haken und Menü als ZWEI Tippflächen — ein Menü in einem Knopf
+  bekäme in der Liste keinen eigenen Tipp.
+- **Papierformat** (1.0.5, Ansage des Nutzers: „ein Rezept in A6 wird
+  flächenfüllend auf A4 gedruckt"). `Papierformat` in `Grundtypen.swift`
+  (A4, A5, A6, Rezept = DIN A6 quer 148 × 105 mm/Muster 16, Kassenbon
+  80 mm, eigene Breite), `Rechnung.format` (`nil` = wie die Datei — ältere
+  Rechnungen, eingelesene PDFs mit passender Größe) und `formatBreiteMM`.
+  `PDFWerk.formatieren` setzt jede Seite VERLUSTFREI auf die echte Größe
+  (zeichnet die alte Seite skaliert, Textebene bleibt). Erkannt wird
+  (`Papierformat.erkennen`): lang und schmal → Bon; eindeutige Rezeptmarke
+  im Text („Muster 16", „aut idem", „Gebühr frei", „Privatrezept" … — NICHT
+  „Rezept" allein, das steht als GOÄ 2 auf Arztrechnungen) → Rezept; quer →
+  Rezept; sonst A4 bzw. A5 beim Apothekenbeleg. **A4 und A5 sind an der
+  Form nicht zu unterscheiden** (beide 1 : 1,41) — dafür die Wahl beim
+  Erfassen (Karte mit `BlattSkizze`) und in der Rechnung (`FormatView`,
+  Menü und Karte „Ausdrucke"). Ältere Belege, deren PDF nicht zur
+  erkannten Größe passt (`PDFWerk.passt`, 8 %), bekommen in der Rechnung
+  den Hinweis „Wird blattfüllend gedruckt" mit einem Tipp zum Umstellen.
+  Der Seiteneditor bringt neue/gedrehte Seiten in dasselbe Format.
+  **Zwei Fehler bis 1.0.4:** „Drucken" in der Rechnung und in der
+  Dokumentansicht gab das PDF unverändert an iOS, das jede Seite aufs Blatt
+  zieht — jetzt `Druckwerk.einzeln` (über `bogen`). Und `Druckwerk.drucken`
+  druckt über `Bogenrenderer` (`UIPrintPageRenderer`) im Maßstab 1 : 1
+  statt als `printingItem` (iOS verkleinert auf den bedruckbaren Bereich,
+  ein Rezept käme ein paar Prozent zu klein heraus); `Papierwahl` wählt A4.
+  NICHT gemessen: ob der Renderer auf einem echten Drucker genau 148 mm
+  liefert.
+- **Aufteilung je Rechnung** (1.0.6, Ansage des Nutzers: Krankenhaus
+  rechnet direkt mit der Kasse ab, nur der Rest geht an die Beihilfe).
+  `Aufteilung` (`geteilt` | `nurBeihilfe` | `nurKasse`) in
+  `Grundtypen.swift`, `Rechnung.aufteilung`. **Alle Rechnungen fragen
+  `r.hatKasse(p)`, `r.hatBeihilfe(p)`, `r.beihilfeSatz(p)` — nie mehr
+  `p.hatKasse` oder `p.beihilfeProzent` direkt**, sonst rechnet eine Stelle
+  an der Aufteilung vorbei. `nurBeihilfe` = Beihilfe 100 %: der Kassenteil
+  entfällt wie ein 0-%-Teil (zählt als erledigt) und wird als Station
+  „Krankenkasse: direkt abgerechnet ✓" gezeigt (`kasseDirekt`), in der
+  Tabelle „direkt". Es werden KEINE Kassen-Daten gesetzt — zurückstellen
+  auf „geteilt" bringt die Schritte unberührt zurück. Einstellbar im
+  Formular (nur wenn die Person Kasse UND Beihilfe hat) und im Menü der
+  Rechnung. Erkannt (`Rechnungsleser.istDirektabrechnung`):
+  „Direktabrechnung", „abzüglich Zahlung Ihrer privaten
+  Krankenversicherung", „Beihilfeanteil", Klinik-Card …
+- **Seitenart und Format JE SEITE** (1.0.6, Ansage des Nutzers: „ich scanne
+  die Verordnung mit"). `Seitenart` (Rechnung, Rezept, Verordnung,
+  Quittung/Bon, Befund/Arztbrief, Sonstiges) und `Blatt` (Art, Format,
+  Breite) in `Grundtypen.swift`; `Rechnung.blaetter` (leer bei älteren —
+  dann gilt `format` für alle Seiten, `Rechnung.blatt(i)`). Erkannt wird je
+  Seite (`Seitenart.erkennen`): Rechnungsmerkmale zuerst (Rechnungsnummer,
+  IBAN, GOÄ, Zwischensumme …), dann Rezept, Verordnung, Quittung, Befund,
+  dann die Form; eine Seite ohne Merkmale setzt die vorige fort.
+  `Papierformat.vorschlag`: Rezept → A6 quer, Verordnung/Quittung → A5,
+  sonst A4, lang und schmal → Bon. Wer die Art ändert, bekommt das passende
+  Format mit (`BlattZeile`). **Gelesen (Betrag, Datum, IBAN) werden nur
+  Rechnungs- und Quittungsseiten** (`Blatt.lesetext`, gibt es keine: alle)
+  — vorher machte ein mitgescanntes Privatrezept die ganze Arztrechnung zum
+  Apothekenbeleg, und eine Verordnung konnte das Datum stellen.
+  `Texterkennung.seiten` liefert Text je Seite. `PDFWerk.formatieren(_,
+  blaetter:)` je Seite. Der Seiteneditor trägt die Angaben beim Umstellen
+  mit und ordnet neue Seiten ein; `FormatView` heißt jetzt „Seiten und
+  Formate".
 - **Mahnungen** (`Rechnung.mahnungen`, `Mahnung`): Stufe 0 =
   Zahlungserinnerung … 3 = letzte Mahnung. Die Frist der jüngsten Mahnung
   ersetzt das Zahlungsziel (`zahlenBis`) — für Dringlichkeit, Sortierung,
@@ -230,6 +300,17 @@
 - **Sperren erst im HINTERGRUND, nicht bei „inaktiv"** — die Face-ID-Abfrage
   selbst macht die App kurz inaktiv; sonst sperrte sie sich beim Entsperren.
   Bei „inaktiv" deckt nur der Sichtschutz ab (App-Umschalter).
+- **Face ID fragt von selbst** (1.0.4, Ansage des Nutzers: „nicht erst auf
+  Entsperren tippen"). Falle bis 1.0.3: Die Sperre setzt im Hintergrund ein,
+  `StartView` erscheint also, während die App HINTEN ist — die Abfrage aus
+  `.task` scheiterte dort (`LAError.notInteractive`), und es blieb nur der
+  Knopf. Jetzt fragt `StartView` bei jedem Wechsel nach `.active`, einmal je
+  Vordergrund-Runde (`automatischGefragt`, zurückgesetzt bei `.background`
+  — die Abfrage selbst macht die App kurz inaktiv/aktiv, sonst fragte sie
+  nach „Abbrechen" endlos neu). `Sperre.Ergebnis.nichtJetzt` (notInteractive,
+  systemCancel, appCancel) wird still wiederholt, `.abgebrochen` zeigt den
+  Knopf. Beim Kaltstart läuft Face ID parallel zum Auftakt; weiter geht es
+  erst, wenn beides fertig ist.
 - **Beim Start wird immer nach der Person gefragt** (Ansage des Nutzers).
   Nach einer Rückkehr aus dem Hintergrund nicht — dann geht es dort weiter,
   wo man war.

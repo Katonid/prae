@@ -190,9 +190,28 @@ struct Rechnung: Identifiable, Hashable, Codable, Sendable {
     /// Person eingestellt — manche Verrechnungsstellen legen schon eine
     /// Kopie bei, dann reicht hier eine weniger.
     var kopien: Int?
+    /// Wie viele Exemplare dieses Belegs auf PAPIER schon da sind, ohne die
+    /// Ausdrucke der App (Ansage des Nutzers, 12/2026: „beim Erfassen
+    /// einstellen, ob es ein Duplikat gibt"): 0 = nur digital (PDF aus der
+    /// E-Mail), 1 = Original, 2 = Original + Duplikat. `nil` = nicht
+    /// angegeben (vor 1.0.7) — gilt als ein Original.
+    var papier: Int?
+    /// Wie viele Ausdrucke die App von diesem Beleg schon gemacht hat.
+    var gedruckt: Int = 0
     /// Wann die Ausdrucke für die Einreichung gedruckt wurden — damit
     /// „Kopien drucken" in der Übersicht nur noch Fehlendes druckt.
     var gedrucktAm: Date?
+    /// Wie groß der Beleg in Wirklichkeit ist; das PDF hat genau diese
+    /// Größe, und so wird er gedruckt. `nil` = wie die Datei ist (ältere
+    /// Rechnungen, eingelesene PDFs).
+    var format: Papierformat?
+    /// Je gescannter Seite: Art (Rechnung, Verordnung, Rezept …) und Format.
+    /// Leer bei Rechnungen vor 1.0.6 — dann gilt `format` für alle Seiten.
+    var blaetter: [Blatt] = []
+    /// Wer die Rechnung trägt; Vorgabe: nach dem Satz der Person.
+    var aufteilung: Aufteilung = .geteilt
+    /// Nur bei `format == .eigen`: Breite in mm.
+    var formatBreiteMM: Int?
 
     /// `nil` = automatisch (archiviert, wenn alles erledigt ist);
     /// `true`/`false` = von Hand ins Archiv gelegt bzw. herausgeholt.
@@ -238,7 +257,7 @@ struct Rechnung: Identifiable, Hashable, Codable, Sendable {
         case rechnungsdatum, betragCent, faelligAm, faelligAngenommen
         case empfaenger, iban, bic, verwendungszweck
         case bezahltAm, kasseEingereichtAm, beihilfeEingereichtAm, kasseErstattetAm, beihilfeErstattetAm
-        case kasseErstattetCent, beihilfeErstattetCent, mahnungen, kopien, gedrucktAm, archivVonHand
+        case kasseErstattetCent, beihilfeErstattetCent, mahnungen, kopien, papier, gedruckt, gedrucktAm, format, formatBreiteMM, blaetter, aufteilung, archivVonHand
         case notiz, seiten, texterkennung, erfasstAm, geaendert, ordnerpfad
     }
 
@@ -271,6 +290,18 @@ struct Rechnung: Identifiable, Hashable, Codable, Sendable {
         mahnungen = c.wert(.mahnungen, [Mahnung]())
         kopien = (c.wahlweise(.kopien) as Int?).map { max(0, min(9, $0)) }
         gedrucktAm = c.wahlweise(.gedrucktAm)
+        papier = (c.wahlweise(.papier) as Int?).map { max(0, min(9, $0)) }
+        if let g = c.wahlweise(.gedruckt) as Int? {
+            gedruckt = max(0, min(99, g))
+        } else {
+            // Vor 1.0.7: „gedruckt am" ohne Zahl — die damals verlangte
+            // Zahl (mindestens einer) gilt als gedruckt.
+            gedruckt = gedrucktAm != nil ? max(1, kopien ?? 1) : 0
+        }
+        format = c.wahlweise(.format)
+        aufteilung = c.wert(.aufteilung, Aufteilung.geteilt)
+        blaetter = c.wert(.blaetter, [Blatt]())
+        formatBreiteMM = (c.wahlweise(.formatBreiteMM) as Int?).map { max(30, min(300, $0)) }
         archivVonHand = c.wahlweise(.archivVonHand)
         notiz = c.wert(.notiz, "")
         seiten = c.wert(.seiten, 0)
@@ -309,31 +340,51 @@ extension Rechnung {
 
     /// Ist jeder Teil, den es gibt, eingereicht?
     func eingereicht(_ p: Person?) -> Bool {
-        let kasse = !(p?.hatKasse ?? true) || kasseEingereichtAm != nil || kasseErstattetAm != nil
-        let beihilfe = !(p?.hatBeihilfe ?? true) || beihilfeEingereichtAm != nil || beihilfeErstattetAm != nil
+        let kasse = !hatKasse(p) || kasseEingereichtAm != nil || kasseErstattetAm != nil
+        let beihilfe = !hatBeihilfe(p) || beihilfeEingereichtAm != nil || beihilfeErstattetAm != nil
         return kasse && beihilfe
     }
 
-    /// Fehlen für diese Rechnung noch Ausdrucke? Nur, solange sie nicht
-    /// eingereicht und nicht im Archiv ist.
-    func brauchtKopien(_ p: Person?) -> Bool {
-        exemplare(p) > 0 && gedrucktAm == nil && !eingereicht(p) && !imArchiv(p)
+    // MARK: Ausfertigungen
+
+    /// Exemplare auf Papier, die nicht von der App kommen.
+    var papierExemplare: Int { papier ?? 1 }
+
+    /// Alles, was auf Papier da ist: eigene Exemplare + Ausdrucke der App.
+    var vorhanden: Int { papierExemplare + gedruckt }
+
+    /// Wie viele noch gedruckt werden müssen, wenn insgesamt `benoetigt`
+    /// Ausfertigungen gebraucht werden: die Differenz, nie weniger als 0.
+    func fehlend(bei benoetigt: Int) -> Int { max(0, benoetigt - vorhanden) }
+
+    /// Fehlt noch etwas auf Papier? Nur, solange nicht eingereicht und
+    /// nicht im Archiv.
+    func brauchtAusdruck(_ p: Person?, benoetigt: Int) -> Bool {
+        fehlend(bei: benoetigt) > 0 && !eingereicht(p) && !imArchiv(p)
     }
 
-    /// Wie viele Ausdrucke: eigene Angabe der Rechnung, sonst die der Person.
-    func exemplare(_ p: Person?) -> Int { kopien ?? p?.kopien ?? 0 }
+    /// „Nur digital", „Original", „Original + Duplikat", „3 Exemplare"
+    static func papierText(_ n: Int) -> String {
+        switch n {
+        case 0: return "Nur digital"
+        case 1: return "Original"
+        case 2: return "Original + Duplikat"
+        default: return "\(n) Exemplare"
+        }
+    }
 
-    /// Wie viele Ausdrucke noch fehlen: nach dem Drucken keine mehr.
-    func offeneKopien(_ p: Person?) -> Int { gedrucktAm == nil ? exemplare(p) : 0 }
-
-    /// Weicht die Rechnung von der Vorgabe der Person ab?
-    func eigeneKopien(_ p: Person?) -> Bool { kopien != nil && kopien != (p?.kopien ?? 0) }
+    /// „Original + Duplikat · 1× gedruckt"
+    var vorhandenText: String {
+        let papierteil = Rechnung.papierText(papierExemplare)
+        guard gedruckt > 0 else { return papierteil }
+        return papierteil + " · \(gedruckt)× gedruckt"
+    }
 
     var bezahlt: Bool { bezahltAm != nil }
 
     func erwartetBeihilfe(_ p: Person?) -> Int? {
         guard let betragCent else { return nil }
-        return Geld.anteil(betragCent, prozent: p?.beihilfeProzent ?? 50)
+        return Geld.anteil(betragCent, prozent: beihilfeSatz(p))
     }
 
     func erwartetKasse(_ p: Person?) -> Int? {
@@ -343,8 +394,58 @@ extension Rechnung {
 
     /// Erstattung für diesen Teil vollständig? Entfällt er (0 %), zählt er
     /// als erledigt.
-    func kasseFertig(_ p: Person?) -> Bool { !(p?.hatKasse ?? true) || kasseErstattetAm != nil }
-    func beihilfeFertig(_ p: Person?) -> Bool { !(p?.hatBeihilfe ?? true) || beihilfeErstattetAm != nil }
+    func kasseFertig(_ p: Person?) -> Bool { !hatKasse(p) || kasseErstattetAm != nil }
+    func beihilfeFertig(_ p: Person?) -> Bool { !hatBeihilfe(p) || beihilfeErstattetAm != nil }
+
+    // MARK: Seiten
+
+    /// Angaben zu Seite `i` (ab 0): die eigenen, sonst aus der früheren
+    /// Angabe für die ganze Rechnung.
+    func blatt(_ i: Int) -> Blatt {
+        if blaetter.indices.contains(i) { return blaetter[i] }
+        let art: Seitenart = blaetter.last?.art ?? (istApotheke ? .quittung : .rechnung)
+        return Blatt(art: art, format: format, breiteMM: formatBreiteMM)
+    }
+
+    /// „Rechnung + Verordnung" — für die Anzeige, jede Art einmal.
+    var seitenartenText: String? {
+        var arten: [Seitenart] = []
+        for b in blaetter where !arten.contains(b.art) { arten.append(b.art) }
+        guard arten.count > 1 else { return nil }
+        return arten.map(\.titel).joined(separator: " + ")
+    }
+
+    // MARK: Aufteilung
+
+    /// Satz der Beihilfe für DIESE Rechnung: der der Person, außer die
+    /// Rechnung geht ganz an einen Teil.
+    func beihilfeSatz(_ p: Person?) -> Int {
+        switch aufteilung {
+        case .geteilt: return p?.beihilfeProzent ?? 50
+        case .nurBeihilfe: return 100
+        case .nurKasse: return 0
+        }
+    }
+
+    func kasseSatz(_ p: Person?) -> Int { 100 - beihilfeSatz(p) }
+
+    /// Gibt es für diese Rechnung einen Kassen- bzw. Beihilfeteil?
+    func hatKasse(_ p: Person?) -> Bool { beihilfeSatz(p) < 100 }
+    func hatBeihilfe(_ p: Person?) -> Bool { beihilfeSatz(p) > 0 }
+
+    /// Die Kasse hat direkt abgerechnet (Krankenhaus) — ihr Teil ist erledigt,
+    /// obwohl die Person sonst einen Kassenteil hat. Für die Anzeige.
+    func kasseDirekt(_ p: Person?) -> Bool { aufteilung == .nurBeihilfe && (p?.hatKasse ?? true) }
+    func beihilfeEntfaellt(_ p: Person?) -> Bool { aufteilung == .nurKasse && (p?.hatBeihilfe ?? true) }
+
+    /// „Beihilfe 70 % · Kasse 30 %", „Beihilfe 100 % · Kasse direkt"
+    func aufteilungText(_ p: Person?) -> String {
+        switch aufteilung {
+        case .geteilt: return p?.aufteilung ?? "50 : 50"
+        case .nurBeihilfe: return "Beihilfe 100 % · Kasse direkt"
+        case .nurKasse: return "Kasse 100 %"
+        }
+    }
 
     func vollstaendig(_ p: Person?) -> Bool { bezahlt && kasseFertig(p) && beihilfeFertig(p) }
 
@@ -408,12 +509,12 @@ extension Rechnung {
     func fortschritt(_ p: Person?) -> (erledigt: Int, gesamt: Int) {
         var gesamt = 1
         var erledigt = bezahlt ? 1 : 0
-        if p?.hatKasse ?? true {
+        if hatKasse(p) {
             gesamt += 2
             if kasseEingereichtAm != nil || kasseErstattetAm != nil { erledigt += 1 }
             if kasseErstattetAm != nil { erledigt += 1 }
         }
-        if p?.hatBeihilfe ?? true {
+        if hatBeihilfe(p) {
             gesamt += 2
             if beihilfeEingereichtAm != nil || beihilfeErstattetAm != nil { erledigt += 1 }
             if beihilfeErstattetAm != nil { erledigt += 1 }

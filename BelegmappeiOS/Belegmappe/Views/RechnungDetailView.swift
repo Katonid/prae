@@ -21,6 +21,10 @@ struct RechnungDetailView: View {
     @State private var mahnungBearbeiten: Mahnung?
     @State private var mahnungAnsehen: URL?
     @State private var druckt = false
+    @State private var formatOffen = false
+    /// Für Belege ohne Format (vor 1.0.5 erfasst), deren PDF nicht zur
+    /// erkannten Größe passt — etwa ein Rezept, das als A4 abgelegt wurde.
+    @State private var formatVorschlag: [Blatt]?
 
     var body: some View {
         if let r = werk.rechnung(id) {
@@ -35,6 +39,7 @@ struct RechnungDetailView: View {
         return ScrollView {
             VStack(spacing: 18) {
                 kopf(r, p)
+                if let v = formatVorschlag, r.format == nil, r.blaetter.isEmpty { formatHinweis(r, v) }
                 if !r.mahnungen.isEmpty { mahnungen(r) }
                 if !r.bezahlt { zahlung(r) }
                 if !r.eingereicht(p) && !r.imArchiv(p) {
@@ -42,7 +47,7 @@ struct RechnungDetailView: View {
                     ausdrucke(r, p)
                 }
                 stationen(r, p)
-                if r.betragCent != nil && (p?.hatKasse ?? true || p?.hatBeihilfe ?? true) {
+                if r.betragCent != nil && (r.hatKasse(p) || r.hatBeihilfe(p)) {
                     erstattung(r, p)
                 }
                 angaben(r, p)
@@ -66,14 +71,35 @@ struct RechnungDetailView: View {
                     if !r.istApotheke {
                         Button { neueMahnung = true } label: { Label("Mahnung eintragen", systemImage: "envelope.badge") }
                     }
+                    if r.aufteilung != .geteilt || ((p?.hatKasse ?? true) && (p?.hatBeihilfe ?? true)) {
+                        Menu {
+                            Picker("Abrechnung", selection: Binding(get: { r.aufteilung }, set: { neu in
+                                var n = werk.rechnung(r.id) ?? r
+                                n.aufteilung = neu
+                                withAnimation(.spring) { werk.sichern(n) }
+                            })) {
+                                ForEach(Aufteilung.allCases) { a in
+                                    Label(a == .geteilt ? "Nach Satz (\(p?.aufteilung ?? "50 : 50"))" : a.titel,
+                                          systemImage: a.symbol).tag(a)
+                                }
+                            }
+                        } label: {
+                            Label("Abrechnung: " + r.aufteilungText(p), systemImage: "chart.pie")
+                        }
+                    }
                     Divider()
                     Button { drucken(r) } label: { Label("Drucken", systemImage: "printer") }
                         .disabled(scan == nil)
-                    if r.exemplare(p) > 0 {
+                    Button { formatOffen = true } label: {
+                        Label("Seiten und Formate", systemImage: "ruler")
+                    }
+                    .disabled(scan == nil)
+                    let fehlt = r.fehlend(bei: werk.einstellungen.ausfertigungen)
+                    if fehlt > 0 {
                         Button {
-                            Task { await kopienDrucken(r, max(1, r.offeneKopien(p) > 0 ? r.offeneKopien(p) : r.exemplare(p))) }
+                            Task { await kopienDrucken(r, fehlt) }
                         } label: {
-                            Label(r.exemplare(p) == 1 ? "1 Ausdruck zum Einreichen" : "\(r.exemplare(p)) Ausdrucke zum Einreichen",
+                            Label(fehlt == 1 ? "Fehlende Ausfertigung drucken" : "\(fehlt) fehlende Ausfertigungen drucken",
                                   systemImage: "printer.dotmatrix")
                         }
                         .disabled(scan == nil || druckt)
@@ -111,6 +137,9 @@ struct RechnungDetailView: View {
             DokumentView(url: a.url, titel: "Mahnung", teilen: nil)
         }
         .sheet(isPresented: $ueberweisen) { UeberweisungView(id: r.id) }
+        .sheet(isPresented: $formatOffen) {
+            if let scan { FormatView(rechnungID: r.id, scan: scan, vorschlag: formatVorschlag) }
+        }
         .sheet(isPresented: $dokumentOffen) {
             if let scan { DokumentView(url: scan, titel: r.titel, teilen: teilen) }
         }
@@ -291,20 +320,44 @@ struct RechnungDetailView: View {
         .disabled(scan == nil)
     }
 
-    /// Wie viele Ausdrucke diese Rechnung noch braucht — einstellbar, und
-    /// gleich zu drucken.
+    /// Was auf Papier da ist, was gedruckt wurde, was bei der gemerkten
+    /// Zahl der Ausfertigungen noch fehlt — und gleich zu drucken.
     private func ausdrucke(_ r: Rechnung, _ p: Person?) -> some View {
-        let offen = r.offeneKopien(p)
+        let benoetigt = werk.einstellungen.ausfertigungen
+        let offen = r.fehlend(bei: benoetigt)
         return VStack(alignment: .leading, spacing: 12) {
-            KopienWahl(anzahl: offen, vorgabe: p?.kopien ?? 0, gedrucktAm: r.gedrucktAm) { neu in
-                werk.kopienSetzen(neu, fuer: r.id)
+            PapierWahl(anzahl: r.papierExemplare) { werk.papierSetzen($0, fuer: r.id) }
+            if r.gedruckt > 0 {
+                HStack {
+                    Label(gedrucktText(r), systemImage: "printer.fill")
+                        .font(.subheadline)
+                    Spacer()
+                    Button("Zurücksetzen") { werk.gedrucktZuruecksetzen(r.id) }
+                        .font(.caption)
+                        .buttonStyle(.borderless)
+                }
             }
+            Text(bilanzText(r, benoetigt: benoetigt))
+                .font(.caption)
+                .foregroundStyle(offen > 0 ? Stil.koralle : Stil.minze)
+            Button { formatOffen = true } label: {
+                HStack {
+                    Label("Seiten und Formate", systemImage: "ruler")
+                    Spacer()
+                    Text(seitenText(r)).foregroundStyle(.secondary).lineLimit(1)
+                    Image(systemName: "chevron.right").font(.caption.weight(.bold)).foregroundStyle(.tertiary)
+                }
+                .font(.subheadline)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(scan == nil)
             if offen > 0 {
                 Button {
                     Task { await kopienDrucken(r, offen) }
                 } label: {
                     HStack {
-                        Label(offen == 1 ? "Jetzt drucken" : "Jetzt \(offen)× drucken", systemImage: "printer")
+                        Label(offen == 1 ? "Fehlende jetzt drucken" : "\(offen) fehlende jetzt drucken", systemImage: "printer")
                             .font(.subheadline.weight(.semibold))
                         if druckt { Spacer(); ProgressView() }
                     }
@@ -318,9 +371,86 @@ struct RechnungDetailView: View {
         .karte()
     }
 
+    /// Kurz, was die Seiten sind: „Rechnung + Rezept (Rezept)" oder das Format.
+    private func seitenText(_ r: Rechnung) -> String {
+        if !r.blaetter.isEmpty { return Blattsumme.text(r.blaetter) }
+        return Formattext.titel(r.format)
+    }
+
+    /// Älterer Beleg, dessen Seiten nach ihrer Form nicht A4 sind: in einem
+    /// Tipp auf die richtigen Größen stellen.
+    private func formatHinweis(_ r: Rechnung, _ v: [Blatt]) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .top, spacing: 14) {
+                BlattSkizze(belegMM: (210, 297), bild: vorschau, breite: 44)
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Wird blattfüllend gedruckt").font(.headline)
+                    Text(hinweisText(v))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            HStack {
+                Button {
+                    Task { await formatSetzen(r, v) }
+                } label: {
+                    Label("Übernehmen", systemImage: "arrow.down.right.and.arrow.up.left")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.borderedProminent)
+                .tint(Stil.petrol)
+                Button("Seiten ansehen …") { formatOffen = true }
+                    .buttonStyle(.borderless)
+                    .font(.subheadline)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .karte()
+    }
+
+    private func hinweisText(_ v: [Blatt]) -> String {
+        if v.count == 1, let f = v.first?.format {
+            return "Sieht aus wie: \(f.titel) (\(f.hinweis)). In dieser Größe ablegen und drucken?"
+        }
+        return "Erkannt: " + Blattsumme.text(v) + ". Jede Seite in ihrer echten Größe ablegen und drucken?"
+    }
+
+    private func formatSetzen(_ r: Rechnung, _ v: [Blatt]) async {
+        guard let scan, let daten = try? Data(contentsOf: scan) else { return }
+        let neu = await Task.detached(priority: .userInitiated) {
+            PDFWerk.formatieren(daten, blaetter: v)
+        }.value
+        var geaendert = werk.rechnung(r.id) ?? r
+        geaendert.blaetter = v
+        geaendert.format = nil
+        geaendert.formatBreiteMM = nil
+        werk.scanErsetzen(neu, seiten: PDFWerk.seitenzahl(neu), rechnung: geaendert)
+        withAnimation { formatVorschlag = nil }
+        werk.meldung = .init(text: "Seiten gesichert: " + Blattsumme.text(v), symbol: "ruler")
+    }
+
+    private func gedrucktText(_ r: Rechnung) -> String {
+        let wann = r.gedrucktAm.map { ", zuletzt am " + Kalendertag($0).text } ?? ""
+        return "\(r.gedruckt)× gedruckt" + wann
+    }
+
+    /// „2 Ausfertigungen benötigt · vorhanden 1 · fehlt 1"
+    private func bilanzText(_ r: Rechnung, benoetigt: Int) -> String {
+        let fehlt = r.fehlend(bei: benoetigt)
+        let teil = "\(benoetigt) \(benoetigt == 1 ? "Ausfertigung" : "Ausfertigungen") benötigt · vorhanden \(r.vorhanden)"
+        let rest: String
+        switch fehlt {
+        case 0: rest = "genug"
+        case 1: rest = "1 fehlt"
+        default: rest = "\(fehlt) fehlen"
+        }
+        return teil + " · " + rest
+    }
+
     private func einreichText(_ r: Rechnung, _ p: Person?) -> String {
-        let n = r.offeneKopien(p)
-        guard r.brauchtKopien(p), n > 0 else {
+        let n = r.fehlend(bei: werk.einstellungen.ausfertigungen)
+        guard r.brauchtAusdruck(p, benoetigt: werk.einstellungen.ausfertigungen), n > 0 else {
             return "PDF an die Beihilfe- oder Kassen-App, als Foto oder auf Papier"
         }
         return (n == 1 ? "1 Ausdruck fehlt" : "\(n) Ausdrucke fehlen") + " · oder als PDF an eine App"
@@ -364,19 +494,22 @@ struct RechnungDetailView: View {
             .padding(.bottom, 12)
             station(r, \.bezahltAm, r.istApotheke ? "In der Apotheke bezahlt" : "Bezahlt", "eurosign.circle", Stil.minze,
                     untertitel: r.betragCent.map { Geld.text($0) + (r.istApotheke ? " an der Kasse" : " überwiesen") }, letzte: false)
-            if p?.hatKasse ?? true {
+            if r.kasseDirekt(p) {
+                direktStation(p)
+            }
+            if r.hatKasse(p) {
                 station(r, \.kasseEingereichtAm, "Bei der Krankenkasse eingereicht", "paperplane", Stil.petrol,
                         untertitel: p?.kasse.isEmpty == false ? p?.kasse : nil, letzte: false)
             }
-            if p?.hatBeihilfe ?? true {
+            if r.hatBeihilfe(p) {
                 station(r, \.beihilfeEingereichtAm, "Bei der Beihilfe eingereicht", "paperplane", Stil.violett,
                         untertitel: p?.beihilfestelle.isEmpty == false ? p?.beihilfestelle : nil, letzte: false)
             }
-            if p?.hatKasse ?? true {
+            if r.hatKasse(p) {
                 station(r, \.kasseErstattetAm, "Von der Krankenkasse erstattet", "arrow.uturn.backward", Stil.petrol,
-                        untertitel: r.erwartetKasse(p).map { "erwartet \(Geld.text($0))" }, letzte: !(p?.hatBeihilfe ?? true))
+                        untertitel: r.erwartetKasse(p).map { "erwartet \(Geld.text($0))" }, letzte: !r.hatBeihilfe(p))
             }
-            if p?.hatBeihilfe ?? true {
+            if r.hatBeihilfe(p) {
                 station(r, \.beihilfeErstattetAm, "Von der Beihilfe erstattet", "arrow.uturn.backward", Stil.violett,
                         untertitel: r.erwartetBeihilfe(p).map { "erwartet \(Geld.text($0))" }, letzte: true)
             }
@@ -390,6 +523,36 @@ struct RechnungDetailView: View {
         }
         .padding(18)
         .karte()
+    }
+
+    /// Die Kasse hat direkt mit dem Krankenhaus abgerechnet: eingereicht und
+    /// bezahlt, ohne dass hier etwas zu tun ist.
+    private func direktStation(_ p: Person?) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                Image(systemName: "checkmark")
+                    .font(.subheadline.weight(.bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 44, height: 44)
+                    .background(Stil.petrol.gradient, in: Circle())
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Krankenkasse: direkt abgerechnet").font(.subheadline.weight(.semibold))
+                    Text(direktText(p)).font(.caption).foregroundStyle(.secondary)
+                }
+                Spacer()
+            }
+            Rectangle()
+                .fill(Stil.petrol.opacity(0.6))
+                .frame(width: 2, height: 16)
+                .padding(.leading, 21)
+                .padding(.vertical, 3)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private func direktText(_ p: Person?) -> String {
+        let kasse = p?.kasse.isEmpty == false ? (p?.kasse ?? "") + " · " : ""
+        return kasse + "eingereicht und bezahlt – diese Rechnung geht ganz an die Beihilfe"
     }
 
     private func station(_ r: Rechnung, _ pfad: WritableKeyPath<Rechnung, Date?>, _ titel: String,
@@ -420,14 +583,14 @@ struct RechnungDetailView: View {
             HStack {
                 Text("Erstattung").font(.headline)
                 Spacer()
-                Text(p?.aufteilung ?? "50 : 50").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(r.aufteilungText(p)).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
             }
-            if p?.hatKasse ?? true {
-                vergleich(r, titel: "Krankenkasse", prozent: p?.kasseProzent ?? 50, farbe: Stil.petrol,
+            if r.hatKasse(p) {
+                vergleich(r, titel: "Krankenkasse", prozent: r.kasseSatz(p), farbe: Stil.petrol,
                           erwartet: r.erwartetKasse(p) ?? 0, pfad: \.kasseErstattetCent, gesetzt: r.kasseErstattetAm != nil)
             }
-            if p?.hatBeihilfe ?? true {
-                vergleich(r, titel: "Beihilfe", prozent: p?.beihilfeProzent ?? 50, farbe: Stil.violett,
+            if r.hatBeihilfe(p) {
+                vergleich(r, titel: "Beihilfe", prozent: r.beihilfeSatz(p), farbe: Stil.violett,
                           erwartet: r.erwartetBeihilfe(p) ?? 0, pfad: \.beihilfeErstattetCent, gesetzt: r.beihilfeErstattetAm != nil)
             }
             if let eigen = r.eigenanteil(p) {
@@ -510,7 +673,7 @@ struct RechnungDetailView: View {
             zeile("Abrechnungsstelle", r.abrechnungsstelle)
             zeile("Behandlung", r.behandlung)
             zeile("Notiz", r.notiz)
-            zeile("Ausdrucke gemacht", r.gedrucktAm.map { Kalendertag($0).lang })
+            zeile("Auf Papier", r.vorhandenText)
             zeile("Erfasst", r.erfasstAm.formatted(.dateTime.day().month().year().hour().minute().locale(Locale(identifier: "de_DE"))))
             if let pfad = r.ordnerpfad {
                 Label(pfad, systemImage: "folder")
@@ -540,6 +703,18 @@ struct RechnungDetailView: View {
         guard let ablage = werk.ablage, let url = await ablage.scanBereitstellen(r.id) else { return }
         scan = url
         vorschau = await Vorschaubilder.shared.laden(url: url, schluessel: r.id.uuidString, breite: 300)
+        formatVorschlag = nil
+        // Ältere Rechnung ohne Angaben je Seite: erkennen, und nur dann
+        // hinweisen, wenn eine Seite nicht in ihrer Größe liegt. Den Text
+        // gibt es nur gesamt; er zählt für Seite 1, die übrigen gehen nach
+        // ihrer Form.
+        if r.format == nil, r.blaetter.isEmpty, let daten = try? Data(contentsOf: url) {
+            let groessen = PDFWerk.seitengroessen(daten)
+            let v = Blatt.erkennen(texte: [r.texterkennung],
+                                   formen: groessen.map { (breite: Double($0.width), hoehe: Double($0.height)) },
+                                   belegart: r.art)
+            if zip(groessen, v).contains(where: { !PDFWerk.passt($0.0, zu: $0.1) }) { formatVorschlag = v }
+        }
         teilen = Teilen.kopie(von: url, name: (Ablage.belegpfad(r, person: p) as NSString).lastPathComponent)
     }
 
@@ -551,14 +726,8 @@ struct RechnungDetailView: View {
     }
 
     private func drucken(_ r: Rechnung) {
-        guard let scan else { return }
-        let info = UIPrintInfo(dictionary: nil)
-        info.jobName = r.titel
-        info.outputType = .general
-        let steuerung = UIPrintInteractionController.shared
-        steuerung.printInfo = info
-        steuerung.printingItem = scan
-        steuerung.present(animated: true)
+        guard let scan, let daten = try? Data(contentsOf: scan) else { return }
+        Task { await Druckwerk.einzeln(daten, name: r.titel) }
     }
 }
 
@@ -639,12 +808,8 @@ struct DokumentView: View {
                     ToolbarItemGroup(placement: .topBarLeading) {
                         ShareLink(item: teilen ?? url) { Image(systemName: "square.and.arrow.up") }
                         Button {
-                            let s = UIPrintInteractionController.shared
-                            let info = UIPrintInfo(dictionary: nil)
-                            info.jobName = titel
-                            s.printInfo = info
-                            s.printingItem = url
-                            s.present(animated: true)
+                            guard let daten = try? Data(contentsOf: url) else { return }
+                            Task { await Druckwerk.einzeln(daten, name: titel) }
                         } label: {
                             Image(systemName: "printer")
                         }

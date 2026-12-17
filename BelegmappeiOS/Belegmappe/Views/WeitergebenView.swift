@@ -91,15 +91,16 @@ struct WeitergebenView: View {
             }
 
             Section {
-                KopienWahl(anzahl: r.offeneKopien(p), vorgabe: p?.kopien ?? 0, gedrucktAm: r.gedrucktAm) { neu in
-                    werk.kopienSetzen(neu, fuer: r.id)
-                }
-                let n = max(1, r.offeneKopien(p) > 0 ? r.offeneKopien(p) : r.exemplare(p))
+                PapierWahl(anzahl: r.papierExemplare) { werk.papierSetzen($0, fuer: r.id) }
+                let fehlt = r.fehlend(bei: werk.einstellungen.ausfertigungen)
+                let n = max(1, fehlt)
                 Button {
                     Task { await drucken(r, exemplare: n) }
                 } label: {
                     HStack {
-                        Label(n == 1 ? "1 Ausdruck" : "\(n) Ausdrucke", systemImage: "printer")
+                        Label(fehlt == 0 ? "Eine weitere Ausfertigung drucken"
+                                        : (fehlt == 1 ? "Fehlende Ausfertigung drucken" : "\(fehlt) fehlende Ausfertigungen drucken"),
+                              systemImage: "printer")
                         if druckt { Spacer(); ProgressView() }
                     }
                 }
@@ -107,16 +108,18 @@ struct WeitergebenView: View {
             } header: {
                 Text("Auf Papier")
             } footer: {
-                if let p {
-                    Text("Vorgabe für \(p.vorname): \(p.kopienText). Für diese Rechnung oben einstellbar – etwa eine weniger, wenn die Verrechnungsstelle schon eine Kopie beigelegt hat.")
-                }
+                Text("Benötigt: \(werk.einstellungen.ausfertigungen) Ausfertigungen – vorhanden \(r.vorhanden) (\(r.vorhandenText)). Die Zahl der benötigten stellst du beim Sammeldruck über das Druckersymbol ein.")
             }
 
             Section {
-                if p?.hatKasse ?? true {
+                if r.kasseDirekt(p) {
+                    Label("Krankenkasse: direkt abgerechnet", systemImage: "checkmark.circle.fill")
+                        .foregroundStyle(Stil.petrol)
+                }
+                if r.hatKasse(p) {
                     schritt(r, \.kasseEingereichtAm, "Bei der Krankenkasse eingereicht", Stil.petrol, p?.kasse)
                 }
-                if p?.hatBeihilfe ?? true {
+                if r.hatBeihilfe(p) {
                     schritt(r, \.beihilfeEingereichtAm, "Bei der Beihilfe eingereicht", Stil.violett, p?.beihilfestelle)
                 }
             } header: {

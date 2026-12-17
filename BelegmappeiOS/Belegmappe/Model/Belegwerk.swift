@@ -25,9 +25,13 @@ final class Einstellungen {
     /// Rückfrage (`UIPrintInteractionController.print(to:)`).
     var druckerURL: String? { didSet { d.set(druckerURL, forKey: "druckerURL") } }
     var druckerName: String? { didSet { d.set(druckerName, forKey: "druckerName") } }
+    /// Wie viele Ausfertigungen je Beleg insgesamt gebraucht werden — beim
+    /// Sammeldruck eingestellt und hier gemerkt. Gedruckt wird die Differenz
+    /// zu dem, was schon auf Papier da ist.
+    var ausfertigungen: Int { didSet { d.set(ausfertigungen, forKey: "ausfertigungen") } }
 
     init() {
-        d.register(defaults: ["erinnerungenAn": true, "vorlaufTage": 3, "stunde": 9, "sperreAn": true])
+        d.register(defaults: ["erinnerungenAn": true, "vorlaufTage": 3, "stunde": 9, "sperreAn": true, "ausfertigungen": 2])
         erinnerungenAn = d.bool(forKey: "erinnerungenAn")
         vorlaufTage = d.integer(forKey: "vorlaufTage")
         stunde = d.integer(forKey: "stunde")
@@ -38,6 +42,7 @@ final class Einstellungen {
         filter = Bildfilter(rawValue: d.string(forKey: "filter") ?? "") ?? .farbe
         druckerURL = d.string(forKey: "druckerURL")
         druckerName = d.string(forKey: "druckerName")
+        ausfertigungen = max(1, min(9, d.integer(forKey: "ausfertigungen")))
     }
 }
 
@@ -280,34 +285,39 @@ final class Belegwerk {
 
     // MARK: - Ausdrucke
 
-    /// Stellt ein, wie viele Ausdrucke eine Rechnung NOCH braucht.
-    /// - 0: keine (mehr). Ist schon gedruckt, bleibt es dabei.
-    /// - n > 0: n Ausdrucke stehen aus, auch wenn schon einmal gedruckt
-    ///   wurde — wer nach dem Drucken hochstellt, braucht weitere.
-    /// Gleich der Vorgabe der Person → `nil`, damit die Rechnung einer
-    /// späteren Änderung der Vorgabe folgt.
-    func kopienSetzen(_ anzahl: Int, fuer id: UUID) {
+    /// Wie viele Exemplare auf Papier schon da sind (0 = nur digital,
+    /// 1 = Original, 2 = Original + Duplikat).
+    func papierSetzen(_ anzahl: Int, fuer id: UUID) {
         guard var r = rechnung(id) else { return }
-        let vorgabe = person(r.personID)?.kopien ?? 0
-        let n = max(0, min(9, anzahl))
-        if n == 0 {
-            guard r.gedrucktAm == nil else { return }
-            r.kopien = vorgabe == 0 ? nil : 0
-        } else {
-            r.kopien = n == vorgabe ? nil : n
-            r.gedrucktAm = nil
-        }
+        r.papier = max(0, min(9, anzahl))
         sichern(r)
     }
 
-    /// Rechnungen, für die noch Ausdrucke fehlen — nicht eingereicht, nicht
-    /// im Archiv, nicht gedruckt, und die Person braucht welche.
-    var ausstehendeKopien: [Rechnung] {
+    /// Ausdrucke vergessen — etwa wenn der Drucker nichts herausgegeben hat.
+    func gedrucktZuruecksetzen(_ id: UUID) {
+        guard var r = rechnung(id) else { return }
+        r.gedruckt = 0
+        r.gedrucktAm = nil
+        sichern(r)
+    }
+
+    /// Noch nicht eingereicht und nicht im Archiv — die Kandidaten fürs
+    /// Drucken.
+    var zumEinreichen: [Rechnung] {
         rechnungen.filter { r in
-            (aktivePersonID == nil || r.personID == aktivePersonID) && r.brauchtKopien(person(r.personID))
+            let p = person(r.personID)
+            return (aktivePersonID == nil || r.personID == aktivePersonID) && !r.eingereicht(p) && !r.imArchiv(p)
         }
         .sorted { ($0.rechnungsdatum ?? Kalendertag($0.erfasstAm)) < ($1.rechnungsdatum ?? Kalendertag($1.erfasstAm)) }
     }
+
+    /// Rechnungen, denen bei `benoetigt` Ausfertigungen noch Papier fehlt.
+    func ausstehend(bei benoetigt: Int) -> [Rechnung] {
+        zumEinreichen.filter { $0.fehlend(bei: benoetigt) > 0 }
+    }
+
+    /// Mit der gemerkten Zahl der Ausfertigungen — für das Zeichen am Drucker.
+    var ausstehendeAusdrucke: [Rechnung] { ausstehend(bei: einstellungen.ausfertigungen) }
 
     /// Druckt die Belege, jeden so oft wie angegeben, auf A4 — ein großer
     /// Beleg je Blatt, kleine (Rezept, Kassenbon) in Originalgröße
@@ -323,6 +333,7 @@ final class Belegwerk {
         for e in auftrag {
             guard var r = rechnung(e.rechnung.id) else { continue }
             r.gedrucktAm = Date()
+            r.gedruckt += e.exemplare
             sichern(r, still: true)
         }
         let blaetter = auftrag.reduce(0) { $0 + $1.exemplare }

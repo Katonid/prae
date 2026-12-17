@@ -28,6 +28,9 @@ struct Lesevorschlag: Equatable, Sendable {
     var mahnung = false
     var mahnstufe: Int?
     var mahngebuehrCent: Int?
+    /// Die Kasse hat direkt abgerechnet (Krankenhaus), die Rechnung geht
+    /// nur noch an die Beihilfe.
+    var direktabrechnung = false
 }
 
 /// Liest aus dem erkannten Text einer deutschen Arztrechnung die Felder
@@ -80,6 +83,8 @@ enum Rechnungsleser {
             v.mahngebuehrCent = m.gebuehr
         }
 
+        v.direktabrechnung = istDirektabrechnung(zeilen)
+
         if istApothekenbeleg(zeilen) {
             // Der Arzt steht auf dem Rezept, die Apotheke hat abgerechnet.
             v.apotheke = true
@@ -115,6 +120,15 @@ enum Rechnungsleser {
             if text.count >= 6 { return text }
         }
         return nil
+    }
+
+    // MARK: - Direktabrechnung
+
+    /// Krankenhaus oder Klinik hat mit der privaten Krankenversicherung
+    /// direkt abgerechnet; berechnet wird nur der Rest (der Beihilfeanteil).
+    static func istDirektabrechnung(_ zeilen: [String]) -> Bool {
+        let text = zeilen.joined(separator: "\n")
+        return enthaelt(text, #"direktabrechnung|direkt mit ihrer (privaten )?kranken(versicherung|kasse)|klinik-?card|card für privatversicherte|(abzüglich|abzgl\.?) (der )?(zahlung|leistung|erstattung|anteil)\w* (ihrer|der) (privaten )?kranken(versicherung|kasse)|von ihrer (privaten )?kranken(versicherung|kasse) (bereits |direkt )?(bezahlt|beglichen|übernommen)|beihilfeanteil|beihilfefähiger restbetrag"#)
     }
 
     // MARK: - Mahnung

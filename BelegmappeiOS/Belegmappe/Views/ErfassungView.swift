@@ -76,6 +76,11 @@ struct ErfassungView: View {
     @State private var strahl: CGFloat = 0
     @State private var kiBenutzt = false
     @State private var text = ""
+    /// Text je Seite, Angaben je Seite und — bei einem eingelesenen PDF —
+    /// die Größe jeder Seite in der Datei (Punkt).
+    @State private var seitentexte: [String] = []
+    @State private var blaetter: [Blatt] = []
+    @State private var dateigroessen: [CGSize] = []
     @State private var vorschlag = Lesevorschlag()
     /// Felder, die aus einer früheren Rechnung desselben Empfängers kommen.
     @State private var gemerkt: Set<String> = []
@@ -83,8 +88,9 @@ struct ErfassungView: View {
     @State private var doppelIgnoriert = false
     @State private var doppelFrage = false
     @State private var drucken = false
-    /// Ausdrucke für DIESE Rechnung, vorbelegt mit der Vorgabe der Person.
-    @State private var kopien = 0
+    /// Wie viele Exemplare auf Papier schon da sind: ein Scan hat ein
+    /// Original, ein eingelesenes PDF keins.
+    @State private var papier = 1
 
     enum Phase: Int { case vorbereiten, lesen, deuten, fertig }
 
@@ -105,6 +111,7 @@ struct ErfassungView: View {
                         if let doppel, !doppelIgnoriert { doppelHinweis(doppel) }
                         RechnungsFormular(rechnung: $rechnung, personID: $personID, erkannt: erkannt, gemerkt: gemerkt)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
+                        formatwahl
                         druckwahl
                     }
                 }
@@ -127,10 +134,6 @@ struct ErfassungView: View {
         .interactiveDismissDisabled(phase == .fertig)
         .task { await vorbereiten() }
         .onChange(of: pruefschluessel) { _, _ in doppelPruefen() }
-        .onChange(of: personID) { _, neu in
-            kopien = werk.person(neu)?.kopien ?? 0
-            drucken = kopien > 0
-        }
         .confirmationDialog("Diese Rechnung gibt es schon", isPresented: $doppelFrage, titleVisibility: .visible) {
             if let doppel {
                 Button("Als \(Mahnung.titel(vorschlag.mahnstufe ?? 1)) zur Rechnung legen") { alsMahnungSichern(doppel) }
@@ -161,6 +164,17 @@ struct ErfassungView: View {
                     .scaledToFit()
                     .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                     .shadow(color: .black.opacity(0.18), radius: 14, y: 6)
+                    .overlay(alignment: .bottomLeading) {
+                        if phase == .fertig, blaetter.count > 1, blaetter.indices.contains(i) {
+                            Label(blaetter[i].art.titel, systemImage: blaetter[i].art.symbol)
+                                .font(.caption.weight(.semibold))
+                                .padding(.horizontal, 10)
+                                .padding(.vertical, 5)
+                                .background(.ultraThinMaterial, in: Capsule())
+                                .padding(8)
+                                .transition(.scale.combined(with: .opacity))
+                        }
+                    }
                     .overlay {
                         if phase == .lesen || phase == .deuten {
                             GeometryReader { g in
@@ -213,6 +227,8 @@ struct ErfassungView: View {
         withAnimation(.spring) {
             roh.remove(at: i)
             seiten.remove(at: i)
+            if blaetter.indices.contains(i) { blaetter.remove(at: i) }
+            if seitentexte.indices.contains(i) { seitentexte.remove(at: i) }
             seite = min(seite, seiten.count - 1)
         }
     }
@@ -295,27 +311,74 @@ struct ErfassungView: View {
     // MARK: Drucken
 
     private var druckwahl: some View {
-        let vorgabe = werk.person(personID)?.kopien ?? 0
+        @Bindable var e = werk.einstellungen
+        let fehlend = max(0, e.ausfertigungen - papier)
         return VStack(alignment: .leading, spacing: 12) {
-            KopienWahl(anzahl: kopien, vorgabe: vorgabe, gedrucktAm: nil) { neu in
-                kopien = neu
-                drucken = neu > 0
-            }
-            if kopien > 0 {
-                Divider()
-                Toggle(isOn: $drucken) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Gleich nach dem Sichern drucken").font(.subheadline)
-                        Text(werk.einstellungen.druckerName.map { "an \($0)" } ?? "mit Druckdialog")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
+            PapierWahl(anzahl: papier) { papier = $0 }
+            Divider()
+            Toggle(isOn: $drucken.animation(.spring)) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(fehlend == 0 ? "Nichts zu drucken" : "Fehlende gleich drucken")
+                        .font(.subheadline)
+                    Text(fehlendText(fehlend, von: e.ausfertigungen))
+                        .font(.caption).foregroundStyle(.secondary)
                 }
-                .tint(Stil.petrol)
+            }
+            .tint(Stil.petrol)
+            .disabled(fehlend == 0)
+            if drucken && fehlend > 0 {
+                Stepper(value: $e.ausfertigungen, in: 1...9) {
+                    Text("Benötigt: \(e.ausfertigungen) \(e.ausfertigungen == 1 ? "Ausfertigung" : "Ausfertigungen")")
+                        .font(.subheadline).monospacedDigit()
+                }
+                Text(werk.einstellungen.druckerName.map { "Drucker: \($0)" } ?? "mit Druckdialog")
+                    .font(.caption).foregroundStyle(.secondary)
             }
         }
         .padding(16)
         .karte(radius: 18)
         .padding(.horizontal)
+    }
+
+    private func fehlendText(_ fehlend: Int, von benoetigt: Int) -> String {
+        let basis = "Bei \(benoetigt) benötigten \(benoetigt == 1 ? "Ausfertigung" : "Ausfertigungen")"
+        switch fehlend {
+        case 0: return basis + " ist genug Papier da."
+        case 1: return basis + " fehlt 1. Sonst später gesammelt über das Druckersymbol."
+        default: return basis + " fehlen \(fehlend). Sonst später gesammelt über das Druckersymbol."
+        }
+    }
+
+    // MARK: Papierformat
+
+    private var formatwahl: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            HStack(spacing: 6) {
+                Text(blaetter.count > 1 ? "Seiten und Formate" : "Papierformat").font(.subheadline.weight(.semibold))
+                if erkannt.contains("format") { ErkanntMarke() }
+                Spacer()
+            }
+            ForEach(blaetter.indices, id: \.self) { i in
+                if i > 0 { Divider() }
+                BlattZeile(nummer: i + 1,
+                           bild: i < seiten.count ? seiten[i] : nil,
+                           form: i < seiten.count ? seiten[i].size : nil,
+                           blatt: $blaetter[i],
+                           dateiMM: dateiMM(i))
+            }
+            Text("So kommt jede Seite aufs A4-Blatt: in echter Größe, kleine oben links mit Schnittlinie.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .padding(16)
+        .karte(radius: 18)
+        .padding(.horizontal)
+    }
+
+    private func dateiMM(_ i: Int) -> (breite: Double, hoehe: Double)? {
+        guard quelle.pdf != nil, i < dateigroessen.count else { return nil }
+        return (Papierformat.millimeter(Double(dateigroessen[i].width)),
+                Papierformat.millimeter(Double(dateigroessen[i].height)))
     }
 
     private var filterwahl: some View {
@@ -382,13 +445,14 @@ struct ErfassungView: View {
         filter = werk.einstellungen.filter
         rechnung.personID = personID
         if let art = quelle.art { rechnung.art = art }
-        kopien = werk.person(personID)?.kopien ?? 0
-        drucken = kopien > 0
+        papier = quelle.pdf != nil ? 0 : 1
+        drucken = false
         if let pdf = quelle.pdf {
             seiten = PDFWerk.seitenbilder(pdf, breite: 1400)
             phase = .lesen
             starteStrahl()
-            text = await Texterkennung.text(ausPDF: pdf)
+            dateigroessen = PDFWerk.seitengroessen(pdf)
+            seitentexte = await Texterkennung.seiten(ausPDF: pdf)
         } else {
             var aufbereitet: [UIImage] = []
             for b in quelle.bilder {
@@ -403,16 +467,36 @@ struct ErfassungView: View {
             // Gelesen wird am unverbesserten Bild — die Texterkennung hat
             // ihre eigene Aufbereitung, und ein harter Schwarzweißfilter
             // kann feine Ziffern verschlucken.
-            text = await Texterkennung.text(aus: roh)
+            seitentexte = await Texterkennung.seiten(aus: roh)
         }
+        text = seitentexte.joined(separator: "\n\n")
         withAnimation { phase = .deuten }
-        let regeln = Rechnungsleser.lesen(text)
-        let ki = await KILeser.lesen(text)
+        seitenEinordnen()
+        // Gelesen wird nur, was Rechnung oder Quittung ist: Eine mitgescannte
+        // Verordnung darf das Datum nicht stellen, ein Rezept die
+        // Arztrechnung nicht zum Apothekenbeleg machen.
+        let lesetext = Blatt.lesetext(texte: seitentexte, blaetter: blaetter)
+        let regeln = Rechnungsleser.lesen(lesetext)
+        let ki = await KILeser.lesen(lesetext)
         kiBenutzt = ki != nil
         uebernehmen(KILeser.vereinen(regeln: regeln, ki: ki))
         try? await Task.sleep(for: .milliseconds(300))
         withAnimation(.spring(duration: 0.6)) { phase = .fertig }
         doppelPruefen()
+    }
+
+    /// Jede Seite einordnen: Art aus Text und Form, Format passend dazu.
+    /// Ein eingelesenes PDF, dessen Seite schon die passende Größe hat,
+    /// bleibt an dieser Seite, wie es ist.
+    private func seitenEinordnen() {
+        let formen = seiten.map { (breite: Double($0.size.width), hoehe: Double($0.size.height)) }
+        var neu = Blatt.erkennen(texte: seitentexte, formen: formen, belegart: quelle.art ?? .arztrechnung)
+        if quelle.pdf != nil {
+            for i in neu.indices where i < dateigroessen.count && PDFWerk.passt(dateigroessen[i], zu: neu[i]) {
+                neu[i].format = nil
+            }
+        }
+        blaetter = neu
     }
 
     private func starteStrahl() {
@@ -434,6 +518,10 @@ struct ErfassungView: View {
         var r = rechnung
         var e: Set<String> = []
         if quelle.art == nil, v.apotheke { r.art = .apotheke; e.insert("art") }
+        if v.direktabrechnung, !v.apotheke { r.aufteilung = .nurBeihilfe; e.insert("aufteilung") }
+        if blaetter.contains(where: { $0.art != .rechnung || ($0.format != nil && $0.format != .a4) }) {
+            e.insert("format")
+        }
         func setze(_ wert: String?, _ pfad: WritableKeyPath<Rechnung, String>, _ name: String) {
             if let wert, !wert.isEmpty { r[keyPath: pfad] = wert; e.insert(name) }
         }
@@ -479,8 +567,8 @@ struct ErfassungView: View {
     }
 
     private var fertigesPDF: Data {
-        if let d = quelle.pdf { return d }
-        return PDFWerk.pdf(aus: seiten, art: rechnung.art)
+        let roh = quelle.pdf ?? PDFWerk.pdf(aus: seiten, art: rechnung.art)
+        return PDFWerk.formatieren(roh, blaetter: blaetter)
     }
 
     private func sichern() {
@@ -497,17 +585,20 @@ struct ErfassungView: View {
             r.faelligAm = nil
             r.faelligAngenommen = false
         }
+        r.blaetter = blaetter
+        r.format = nil
+        r.formatBreiteMM = nil
         let pdf = fertigesPDF
         r.seiten = max(1, quelle.pdf != nil ? PDFWerk.seitenzahl(pdf) : seiten.count)
-        let vorgabe = werk.person(personID)?.kopien ?? 0
-        r.kopien = kopien == vorgabe ? nil : kopien
+        r.papier = papier
         werk.sichern(r, scan: pdf)
         werk.meldung = .init(text: r.istApotheke ? "Apothekenbeleg abgelegt" : "Rechnung abgelegt",
                              symbol: "tray.and.arrow.down.fill")
-        if drucken, kopien > 0 {
+        let fehlend = r.fehlend(bei: werk.einstellungen.ausfertigungen)
+        if drucken, fehlend > 0 {
             let werk = self.werk
             let gesichert = r
-            let kopien = self.kopien
+            let kopien = fehlend
             Task {
                 // Erst das Blatt schließen lassen, dann den Druckdialog zeigen.
                 try? await Task.sleep(for: .milliseconds(700))
@@ -537,6 +628,42 @@ struct ErfassungView: View {
 
 /// Die Felder einer Rechnung — beim Erfassen und beim Bearbeiten dieselben.
 struct RechnungsFormular: View {
+    /// Nur zeigen, wenn die Person Kasse UND Beihilfe hat — oder schon
+    /// etwas anderes eingestellt ist.
+    private var zeigeAufteilung: Bool {
+        let p = werk.person(personID)
+        return rechnung.aufteilung != .geteilt || ((p?.hatKasse ?? true) && (p?.hatBeihilfe ?? true))
+    }
+
+    private func aufteilungTitel(_ a: Aufteilung) -> String {
+        guard a == .geteilt, let p = werk.person(personID) else { return a.titel }
+        return "Nach Satz (\(p.aufteilung))"
+    }
+
+    private var aufteilungWahl: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Picker(selection: $rechnung.aufteilung.animation(.spring)) {
+                ForEach(Aufteilung.allCases) { a in
+                    Label(aufteilungTitel(a), systemImage: a.symbol).tag(a)
+                }
+            } label: {
+                HStack {
+                    Text("Abrechnung")
+                    if erkannt.contains("aufteilung") { ErkanntMarke() }
+                }
+            }
+            if rechnung.aufteilung == .nurBeihilfe {
+                Text("Die Krankenkasse hat direkt abgerechnet, etwa mit dem Krankenhaus. Ihr Teil gilt als eingereicht und bezahlt; der Betrag hier geht ganz an die Beihilfe.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } else if rechnung.aufteilung == .nurKasse {
+                Text("Die Beihilfe entfällt für diese Rechnung; der Betrag geht ganz an die Krankenkasse.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
     @Environment(Belegwerk.self) private var werk
     @Binding var rechnung: Rechnung
     @Binding var personID: UUID?
@@ -567,6 +694,10 @@ struct RechnungsFormular: View {
                         Text("Person")
                         if erkannt.contains("person") { ErkanntMarke() }
                     }
+                }
+                if zeigeAufteilung {
+                    Divider()
+                    aufteilungWahl
                 }
             }
             gruppe(apotheke ? "Apotheke und Rezept" : "Wer und was") {
