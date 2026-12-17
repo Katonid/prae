@@ -231,7 +231,8 @@ struct ErfassungView: View {
         } else {
             var aufbereitet: [UIImage] = []
             for b in quelle.bilder {
-                let gerade = quelle.entzerren ? await Bildwerk.entzerrt(b) : b
+                var gerade = b
+                if quelle.entzerren { gerade = await Bildwerk.entzerrt(b) }
                 aufbereitet.append(Bildwerk.verkleinert(gerade))
             }
             roh = aufbereitet

@@ -201,7 +201,8 @@ struct KopierZeile: View {
 
     var body: some View {
         Button {
-            UIPasteboard.general.string = wert.replacingOccurrences(of: titel == "IBAN" ? " " : "\u{0}", with: "")
+            // Die IBAN ohne Leerzeichen — so nimmt sie jedes Banking-Formular.
+            UIPasteboard.general.string = titel == "IBAN" ? wert.replacingOccurrences(of: " ", with: "") : wert
             withAnimation(.spring) { kopiert = true }
             Task {
                 try? await Task.sleep(for: .seconds(1.5))

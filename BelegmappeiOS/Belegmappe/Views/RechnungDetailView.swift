@@ -104,7 +104,7 @@ struct RechnungDetailView: View {
                     .font(.system(size: 38, weight: .heavy, design: .rounded))
                     .monospacedDigit()
                     .contentTransition(.numericText())
-                    .foregroundStyle(r.betragCent == nil ? AnyShapeStyle(.secondary) : AnyShapeStyle(Stil.marke))
+                    .foregroundStyle(r.betragCent == nil ? AnyShapeStyle(HierarchicalShapeStyle.secondary) : AnyShapeStyle(Stil.marke))
                 if let t = r.faelligText() {
                     Plakette(text: t, symbol: d == .bezahlt ? "checkmark.circle.fill" : "clock.fill", farbe: Stil.farbe(d))
                 }

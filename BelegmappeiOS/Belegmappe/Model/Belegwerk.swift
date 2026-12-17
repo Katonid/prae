@@ -216,7 +216,7 @@ final class Belegwerk {
                 && r.imArchiv(person(r.personID)) == archiv
                 && (suche.isEmpty || r.suchtext.localizedCaseInsensitiveContains(suche))
         }
-        let sortierung = archiv && einstellungen.sortierung == .dringlichkeit ? .rechnungsdatum : einstellungen.sortierung
+        let sortierung: Sortierung = archiv && einstellungen.sortierung == .dringlichkeit ? .rechnungsdatum : einstellungen.sortierung
         return sortierung.sortiere(liste, absteigend: einstellungen.absteigend)
     }
 
