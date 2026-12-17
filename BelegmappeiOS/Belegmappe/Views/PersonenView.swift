@@ -6,6 +6,7 @@ struct PersonenwahlView: View {
     @Environment(Belegwerk.self) private var werk
     @State private var neuePerson = false
     @State private var erschienen = false
+    @State private var bearbeitet: Person?
 
     var body: some View {
         ZStack {
@@ -56,6 +57,7 @@ struct PersonenwahlView: View {
         .sheet(isPresented: $neuePerson) {
             PersonEditor(person: Person(name: "", farbe: werk.personen.count))
         }
+        .sheet(item: $bearbeitet) { p in PersonEditor(person: p) }
         .onAppear {
             withAnimation(.spring(duration: 0.7, bounce: 0.3).delay(0.1)) { erschienen = true }
         }
@@ -110,6 +112,11 @@ struct PersonenwahlView: View {
             }
         }
         .buttonStyle(.plain)
+        .contextMenu {
+            if let p {
+                Button { bearbeitet = p } label: { Label("\(p.vorname) bearbeiten", systemImage: "pencil") }
+            }
+        }
         .opacity(erschienen ? 1 : 0)
         .offset(y: erschienen ? 0 : 30)
         .animation(.spring(duration: 0.6, bounce: 0.3).delay(Double(index) * 0.06), value: erschienen)
@@ -252,9 +259,40 @@ struct PersonEditor: View {
                     Text("Üblich sind 50 % für Beihilfeberechtigte, 70 % für Ehegatten und Versorgungsempfänger, 80 % für Kinder. Den Rest trägt die private Krankenversicherung. 0 % heißt: keine Beihilfe.")
                 }
 
-                Section("Wo eingereicht wird") {
-                    TextField("Krankenversicherung, z. B. Debeka", text: $person.kasse)
-                    TextField("Beihilfestelle, z. B. Landesamt für Finanzen", text: $person.beihilfestelle)
+                Section {
+                    LabeledContent {
+                        TextField("z. B. Debeka, DBK, Allianz", text: $person.kasse)
+                            .multilineTextAlignment(.trailing)
+                    } label: {
+                        Label("Krankenkasse", systemImage: "cross.case.fill").foregroundStyle(Stil.petrol)
+                    }
+                    LabeledContent {
+                        TextField("z. B. LBV NRW", text: $person.beihilfestelle)
+                            .multilineTextAlignment(.trailing)
+                    } label: {
+                        Label("Beihilfestelle", systemImage: "building.columns.fill").foregroundStyle(Stil.violett)
+                    }
+                } header: {
+                    Text("Wo eingereicht wird")
+                } footer: {
+                    Text("Die Namen stehen an jeder Rechnung bei „eingereicht\u{201C}.")
+                }
+
+                Section {
+                    Picker("Ausdrucke je Rechnung", selection: $person.kopien) {
+                        Text("0").tag(0)
+                        Text("1").tag(1)
+                        Text("2").tag(2)
+                    }
+                    .pickerStyle(.segmented)
+                    Text(kopienErklaerung)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                        .animation(.default, value: person.kopien)
+                } header: {
+                    Text("Ausdrucke je Rechnung")
+                } footer: {
+                    Text("Gedruckt wird gleich beim Erfassen oder gesammelt über das Druckersymbol in der Übersicht – dort nur, was noch nicht eingereicht und noch nicht gedruckt ist.")
                 }
 
                 if !istNeu {
@@ -291,6 +329,14 @@ struct PersonEditor: View {
                 }
             }
             .onAppear { eigenerSatz = ![50, 70, 80].contains(person.beihilfeProzent) }
+        }
+    }
+
+    private var kopienErklaerung: String {
+        switch person.kopien {
+        case 0: return "Alles wird per App eingereicht – keine Ausdrucke."
+        case 1: return "Das erhaltene Exemplar geht an die Krankenkasse, ein Ausdruck an die Beihilfestelle."
+        default: return "Zwei Ausdrucke von jeder Rechnung."
         }
     }
 

@@ -155,6 +155,161 @@ erwarte("Fällig", v.faelligAm, tag(15, 12, 2026), "Labor")
 erwarte("IBAN", v.iban, "DE89 3704 0044 0532 0130 00", "Labor")
 erwarte("Leistung", v.leistung, "Labor", "Labor")
 
+// MARK: 5. Privatrezept mit Taxe der Apotheke
+
+let rezept = """
+Privatrezept
+Herrn
+Thomas Beispiel
+Musterweg 5
+81375 München
+Rp.
+Ibuprofen 600 mg 50 Stück N2
+Pantoprazol 20 mg 30 Stück
+Dr. med. Andreas Huber
+Facharzt für Innere Medizin
+Leopoldstr. 12 · 80802 München
+München, den 08.12.2026
+Löwen-Apotheke · Marktplatz 3 · 80331 München
+Abgabedatum 09.12.2026
+PZN 01016070 18,45
+PZN 01117932 21,03
+Gesamt-Brutto 39,48
+"""
+
+v = Rechnungsleser.lesen(rezept, heute: heute)
+erwarte("Apotheke", v.apotheke, true, "Rezept")
+erwarte("Apothekenname", v.aussteller, "Löwen-Apotheke", "Rezept")
+erwarte("Verordnet", v.verordnetVon, "Dr. med. Andreas Huber", "Rezept")
+erwarte("Betrag", v.betragCent, 3948, "Rezept")
+erwarte("kein Ziel", v.faelligAm, nil, "Rezept")
+erwarte("keine Mahnung", v.mahnung, false, "Rezept")
+
+// MARK: 6. Kassenbon einer Apotheke
+
+let bon = """
+Apotheke am Rathaus
+Rathausplatz 1, 48143 Münster
+Tel. 0251 123456
+Nasenspray 0,1% 1 x 4,95
+Vitamin D3 1000 IE 1 x 12,90
+SUMME EUR 17,85
+Gegeben BAR 20,00
+Rückgeld 2,15
+17.12.2026 10:42 Bon 4471
+"""
+
+v = Rechnungsleser.lesen(bon, heute: heute)
+erwarte("Apotheke", v.apotheke, true, "Bon")
+erwarte("Apothekenname", v.aussteller, "Apotheke am Rathaus", "Bon")
+erwarte("Betrag", v.betragCent, 1785, "Bon")
+erwarte("Datum", v.rechnungsdatum, tag(17, 12, 2026), "Bon")
+
+// MARK: 7. Mahnung zur Rechnung des Internisten
+
+let mahnung = """
+Dr. med. Andreas Huber · Facharzt für Innere Medizin · Leopoldstr. 12 · 80802 München
+Herrn
+Thomas Beispiel
+Musterweg 5
+81375 München
+München, den 10.01.2027
+2. Mahnung
+Rechnung Nr. 2026-1187 vom 03.12.2026
+Leider konnten wir bis heute keinen Zahlungseingang feststellen.
+Rechnungsbetrag 77,93 €
+Mahngebühr 5,00 €
+Offener Betrag 82,93 €
+Bitte überweisen Sie den Betrag bis zum 24.01.2027.
+IBAN DE89 3704 0044 0532 0130 00
+"""
+
+let morgen = Kalendertag(jahr: 2027, monat: 1, tag: 12)!
+v = Rechnungsleser.lesen(mahnung, heute: morgen)
+erwarte("Mahnung", v.mahnung, true, "Mahnung")
+erwarte("Stufe", v.mahnstufe, 2, "Mahnung")
+erwarte("Gebühr", v.mahngebuehrCent, 500, "Mahnung")
+erwarte("Frist", v.faelligAm, tag(24, 1, 2027), "Mahnung")
+erwarte("Nummer", v.rechnungsnummer, "2026-1187", "Mahnung")
+
+let hinweis = Rechnungsleser.lesen(internist, heute: heute)
+erwarte("Rechnung ist keine Mahnung", hinweis.mahnung, false, "Mahnung")
+
+// MARK: 8. Doppelt erfasst? Bekannte Empfänger?
+
+let thomas = UUID()
+let lena = UUID()
+func rechnung(_ person: UUID, _ aussteller: String, _ nummer: String, _ datum: Kalendertag, _ cent: Int,
+              iban: String = "", empfaenger: String = "") -> Rechnung {
+    var r = Rechnung(personID: person)
+    r.aussteller = aussteller
+    r.rechnungsnummer = nummer
+    r.rechnungsdatum = datum
+    r.betragCent = cent
+    r.iban = iban
+    r.empfaenger = empfaenger
+    return r
+}
+
+let alt = rechnung(thomas, "Dr. med. Andreas Huber", "2026-1187", tag(3, 12, 2026), 7793,
+                   iban: "DE89 3704 0044 0532 0130 00", empfaenger: "Dr. med. Andreas Huber")
+let drk = rechnung(thomas, "DRK Blutspendedienst West", "B-99812", tag(2, 11, 2026), 4500,
+                   iban: "DE02 1203 0000 0000 2020 51", empfaenger: "Deutsches Rotes Kreuz Blutspendedienst")
+let bestand = [alt, drk]
+
+// Dieselbe Rechnung noch einmal gescannt
+var nochmal = rechnung(thomas, "Dr. med. Andreas Huber", "2026-1187", tag(3, 12, 2026), 7793)
+var fund = Abgleich.doppelt(nochmal, text: "", mahnung: false, in: bestand)
+erwarte("Duplikat", fund?.rechnungID, alt.id, "Doppelt")
+erwarte("Duplikat Grund", fund?.grund, .gleicheNummer, "Doppelt")
+erwarte("Duplikat keine Mahnung", fund?.wohlMahnung, false, "Doppelt")
+
+// Nummer schlecht erkannt, aber gleiche Angaben
+nochmal.rechnungsnummer = "2O26-1l87"
+fund = Abgleich.doppelt(nochmal, text: "", mahnung: false, in: bestand)
+erwarte("Angaben", fund?.grund, .gleicheAngaben, "Doppelt")
+
+// Die Mahnung: neues Datum, höherer Betrag, alte Nummer steht im Text
+let gemahnt = rechnung(thomas, "Dr. med. Andreas Huber", "", tag(10, 1, 2027), 8293)
+fund = Abgleich.doppelt(gemahnt, text: mahnung, mahnung: true, in: bestand)
+erwarte("Mahnung gefunden", fund?.rechnungID, alt.id, "Doppelt")
+erwarte("Mahnung mehr", fund?.mehrCent, 500, "Doppelt")
+erwarte("Mahnung erkannt", fund?.wohlMahnung, true, "Doppelt")
+
+// Gleiche Angaben, aber andere Person: zwei Kinder, eine Impfung — kein Duplikat
+let geschwister = rechnung(lena, "Dr. med. Andreas Huber", "", tag(3, 12, 2026), 7793)
+erwarte("andere Person", Abgleich.doppelt(geschwister, text: "", mahnung: false, in: bestand)?.rechnungID, nil, "Doppelt")
+
+// Zu großer Abstand im Betrag: eine andere Rechnung
+let andere = rechnung(thomas, "Dr. med. Andreas Huber", "", tag(3, 12, 2026), 24000)
+erwarte("anderer Betrag", Abgleich.doppelt(andere, text: "", mahnung: false, in: bestand)?.rechnungID, nil, "Doppelt")
+
+// Empfängerbuch
+let buch = Abgleich.empfaengerbuch(bestand)
+erwarte("Buch", buch.count, 2, "Empfänger")
+var halb = Rechnung(personID: thomas)
+halb.aussteller = "Rotes Kreuz Blutspende"
+let passend = Abgleich.passend(fuer: halb, in: buch)
+erwarte("Rotes Kreuz", passend?.iban, "DE02120300000000202051", "Empfänger")
+erwarte("Name", passend?.name, "Deutsches Rotes Kreuz Blutspendedienst", "Empfänger")
+halb.aussteller = "Dr. Meier"
+erwarte("Unbekannt", Abgleich.passend(fuer: halb, in: buch)?.iban, nil, "Empfänger")
+erwarte("Tippen", Abgleich.vorschlaege("Rotes Kr", in: buch).first?.iban, "DE02120300000000202051", "Empfänger")
+erwarte("Zu kurz", Abgleich.vorschlaege("Rot", in: buch).count, 0, "Empfänger")
+var mitIBAN = Rechnung()
+mitIBAN.iban = "DE89370400440532013000"
+erwarte("Über IBAN", Abgleich.passend(fuer: mitIBAN, in: buch)?.name, "Dr. med. Andreas Huber", "Empfänger")
+
+// Mahnung verschiebt die Frist
+var mitMahnung = alt
+mitMahnung.mahnungen = [Mahnung(datum: tag(10, 1, 2027), stufe: 2, gebuehrCent: 500, frist: tag(24, 1, 2027))]
+erwarte("Frist", mitMahnung.zahlenBis, tag(24, 1, 2027), "Mahnung")
+erwarte("Stufe", mitMahnung.mahnstufe, 2, "Mahnung")
+erwarte("Dringlich", mitMahnung.dringlichkeit(vorlauf: 3, heute: tag(12, 1, 2027)), .bald, "Mahnung")
+let ohneFrist = Mahnung(datum: tag(10, 1, 2027), stufe: 0)
+erwarte("Frist angenommen", ohneFrist.frist, tag(17, 1, 2027), "Mahnung")
+erwarte("Titel", ohneFrist.titel, "Zahlungserinnerung", "Mahnung")
+
 // MARK: Grundtypen
 
 erwarte("Geld 1", Geld.cent(aus: "1.234,56 €"), 123456, "Geld")

@@ -193,3 +193,29 @@ extension KeyedDecodingContainer {
         (try? decodeIfPresent(T.self, forKey: schluessel)) ?? nil
     }
 }
+
+// MARK: - Belegart
+
+/// Was eingescannt wurde. Eine Arztrechnung ist DIN A4 und wird überwiesen;
+/// ein Apothekenbeleg (Privatrezept mit Taxe der Apotheke, Quittung,
+/// Kassenbon) ist kleiner und an der Kasse schon bezahlt — eingereicht bei
+/// Kasse und Beihilfe wird er trotzdem (Ansage des Nutzers, 12/2026).
+enum Belegart: String, Codable, CaseIterable, Identifiable, Sendable {
+    case arztrechnung, apotheke
+
+    var id: String { rawValue }
+
+    var titel: String {
+        switch self {
+        case .arztrechnung: return "Arztrechnung"
+        case .apotheke: return "Apotheke"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .arztrechnung: return "stethoscope"
+        case .apotheke: return "pills.fill"
+        }
+    }
+}

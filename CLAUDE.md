@@ -1,5 +1,13 @@
 # Arbeitsweise in diesem Repo
 
+## Sprache — auch die Zwischenmeldungen
+
+Ansage des Nutzers, 12/2026: **Alles, was der Nutzer zu sehen bekommt, ist
+Deutsch** — nicht nur die Schlussantwort, sondern auch die Zwischenmeldungen
+während der Arbeit (Sätze zwischen den Werkzeugaufrufen, die Beschreibungen
+von Befehlen, Kapitelüberschriften, Fortschrittsnotizen). Englisch war dort
+bisher die Regel und störte ihn.
+
 ## Pull Requests & Merges
 
 Wenn eine Arbeitseinheit fertig und auf den Arbeitsbranch gepusht ist:

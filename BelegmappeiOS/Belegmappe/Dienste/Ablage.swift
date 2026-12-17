@@ -63,11 +63,16 @@ final class Ablage: @unchecked Sendable {
         await Task.detached(priority: .userInitiated) { () -> Ablage in
             guard FileManager.default.ubiquityIdentityToken != nil,
                   let wurzel = FileManager.default.url(forUbiquityContainerIdentifier: behaelter)
-            else { return oertlich }
+            else {
+                let ort = oertlich
+                ort.liesmichAnlegen()
+                return ort
+            }
             let wolke = Ablage(inWolke: true,
                                daten: wurzel.appendingPathComponent("Daten", isDirectory: true),
                                belege: wurzel.appendingPathComponent("Documents", isDirectory: true))
             wolke.oertlichesUmziehen()
+            wolke.liesmichAnlegen()
             return wolke
         }.value
     }
@@ -198,6 +203,50 @@ final class Ablage: @unchecked Sendable {
         try schreiben(try Ablage.kodierer.encode(personen), nach: personenDatei)
     }
 
+    // MARK: - Damit der Ordner sichtbar wird
+
+    /// iCloud Drive zeigt den Ordner einer App erst, wenn darin wenigstens
+    /// eine DATEI liegt — ein leerer `Documents`-Ordner bleibt unsichtbar.
+    /// Bis 1.0.1 entstand die erste Datei erst mit dem ersten Scan; der
+    /// Nutzer suchte den Ordner nach dem Anlegen der Personen vergeblich
+    /// (12/2026). Deshalb liegt von Anfang an diese Datei darin.
+    func liesmichAnlegen() {
+        let ziel = belegOrdner.appendingPathComponent("Liesmich.txt")
+        // Auch die Platzhalter-Datei zählt: Ein anderes Gerät hat sie schon angelegt.
+        let platzhalter = belegOrdner.appendingPathComponent(".Liesmich.txt.icloud")
+        guard !FileManager.default.fileExists(atPath: ziel.path),
+              !FileManager.default.fileExists(atPath: platzhalter.path) else { return }
+        let text = """
+        Arztrechnungen
+
+        Hier legt die App „Arztrechnungen" (Belegmappe) jede Rechnung als PDF ab,
+        gut benannt nach Person und Jahr:
+
+            Person/2026/2026-12-03 – Dr. med. Muster – Innere Medizin – 77,93 €.pdf
+
+        Von hier lassen sich die PDFs in andere Apps laden, etwa in der
+        Beihilfe NRW App über „PDF-Belege hochladen".
+
+        Die Dateien in diesem Ordner sind KOPIEN. Verschieben, umbenennen oder
+        löschen schadet nichts – das Original bleibt in der App, und
+        „Einstellungen → Ordner neu aufbauen" legt alle Kopien wieder an.
+        """
+        try? schreiben(Data(text.utf8), nach: ziel)
+    }
+
+    /// Je Person ein Unterordner, schon bevor die erste Rechnung kommt.
+    func personenOrdnerAnlegen(_ personen: [Person]) {
+        for p in personen {
+            let name = Ablage.ordnername(p)
+            let ordner = belegOrdner.appendingPathComponent(name, isDirectory: true)
+            guard !FileManager.default.fileExists(atPath: ordner.path) else { continue }
+            var fehler: NSError?
+            NSFileCoordinator().coordinate(writingItemAt: ordner, options: [], error: &fehler) { ort in
+                try? FileManager.default.createDirectory(at: ort, withIntermediateDirectories: true)
+            }
+        }
+    }
+
     func scanURL(_ id: UUID) -> URL { scanOrdner.appendingPathComponent("\(id.uuidString).pdf") }
 
     func scanSichern(_ pdf: Data, fuer id: UUID) throws {
@@ -224,6 +273,39 @@ final class Ablage: @unchecked Sendable {
         entfernen(rechnungenOrdner.appendingPathComponent("\(r.id.uuidString).json"))
         entfernen(scanURL(r.id))
         if let pfad = r.ordnerpfad { entfernen(belegOrdner.appendingPathComponent(pfad)) }
+        for m in r.mahnungen { mahnungEntfernen(m) }
+    }
+
+    func mahnungEntfernen(_ m: Mahnung) {
+        entfernen(scanURL(m.id))
+        if let pfad = m.ordnerpfad { entfernen(belegOrdner.appendingPathComponent(pfad)) }
+    }
+
+    /// Legt die gescannten Mahnungen neben die Rechnung in den Ordner
+    /// („… – 2. Mahnung vom 2027-01-10.pdf") und gibt sie mit Pfad zurück.
+    func mahnungenAblegen(_ r: Rechnung, person: Person?) -> [Mahnung] {
+        r.mahnungen.map { m in
+            guard m.hatScan else { return m }
+            var neu = m
+            let pfad = Ablage.mahnungspfad(m, zu: r, person: person)
+            let quelle = scanURL(m.id)
+            guard FileManager.default.fileExists(atPath: quelle.path), let daten = lesen(quelle) else { return m }
+            if let alt = m.ordnerpfad, alt != pfad { entfernen(belegOrdner.appendingPathComponent(alt)) }
+            if !FileManager.default.fileExists(atPath: belegOrdner.appendingPathComponent(pfad).path) {
+                try? schreiben(daten, nach: belegOrdner.appendingPathComponent(pfad))
+            }
+            neu.ordnerpfad = pfad
+            return neu
+        }
+    }
+
+    static func mahnungspfad(_ m: Mahnung, zu r: Rechnung, person: Person?) -> String {
+        let beleg = belegpfad(r, person: person) as NSString
+        let ordner = beleg.deletingLastPathComponent
+        let tag = r.rechnungsdatum ?? Kalendertag(r.erfasstAm)
+        var name = sauber("\(tag.iso) – \(r.titel) – \(m.titel) vom \(m.datum.iso)")
+        if name.count > 140 { name = String(name.prefix(140)) }
+        return ordner + "/" + name + ".pdf"
     }
 
     // MARK: - Der sichtbare Ordner
@@ -263,13 +345,18 @@ final class Ablage: @unchecked Sendable {
     static func belegpfad(_ r: Rechnung, person: Person?) -> String {
         let tag = r.rechnungsdatum ?? Kalendertag(r.erfasstAm)
         var teile = [tag.iso, r.titel]
+        if r.istApotheke, !r.titel.lowercased().contains("apotheke") { teile.append("Apotheke") }
         let leistung = r.leistung.trimmingCharacters(in: .whitespaces)
         if !leistung.isEmpty { teile.append(String(leistung.prefix(40))) }
         if let b = r.betragCent { teile.append(Geld.text(b)) }
         var name = sauber(teile.joined(separator: " – "))
         if name.count > 140 { name = String(name.prefix(140)) }
+        return "\(ordnername(person))/\(tag.jahr)/\(name).pdf"
+    }
+
+    static func ordnername(_ person: Person?) -> String {
         let wer = sauber(person?.name ?? "Ohne Person")
-        return "\(wer.isEmpty ? "Ohne Person" : wer)/\(tag.jahr)/\(name).pdf"
+        return wer.isEmpty ? "Ohne Person" : wer
     }
 
     private static func sauber(_ s: String) -> String {

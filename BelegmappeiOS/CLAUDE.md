@@ -17,6 +17,9 @@
 - **Versionierung:** Patch + Build je +1 bei jeder neuen Fassung
   (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
   Erste Fassung: 1.0.0 (1). 1.0.1 (2): Tabellenexport, Name „Arztrechnungen".
+  1.0.2 (3): Apothekenbelege, Mahnungen, Doppelerkennung, bekannte
+  Empfänger, Seiten bearbeiten, Ausdrucke je Person, Weitergeben,
+  Datum ändern, sichtbarer iCloud-Ordner von Anfang an.
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - Zweck (Ansage des Nutzers, 12/2026): Arztrechnungen als Privatpatient mit
@@ -71,9 +74,10 @@
   Leistung (Fachgebiet + erkannte Leistungsarten), Behandlungszeitraum,
   Patient (ordnet die Person automatisch zu).
 - **Tests ohne iPhone:** `sh BelegmappeiOS/Tests/pruefen.sh` übersetzt
-  Grundtypen und Leser mit `Tests/LeserTest.swift` als Hauptprogramm (vier
-  nachgebaute Rechnungen: Internist, PVS, Zahnarzt, Labor mit OCR-Fehler in
-  der IBAN; 49 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
+  Grundtypen, Leser, Rechnung und Abgleich mit `Tests/LeserTest.swift` als
+  Hauptprogramm (nachgebaute Belege: Internist, PVS, Zahnarzt, Labor mit
+  OCR-Fehler in der IBAN, Privatrezept, Kassenbon, Mahnung; dazu
+  Doppelerkennung und Empfängerbuch; 86 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
   Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die
   Tests laufen; wer eine echte Rechnung findet, an der eine Regel
   scheitert, baut sie (anonymisiert) als Fall nach.**
@@ -125,6 +129,77 @@
   `Gestaltung` (Farben, `Aurora`, `Markenzeichen`, `Avatar`,
   `Fortschrittsring`, Meldung mit Funkenregen).
 
+## Seit 1.0.2 (Ansagen des Nutzers, 12/2026)
+
+- **Belegart** (`Belegart` in `Grundtypen.swift`): `arztrechnung` oder
+  `apotheke` (Privatrezept mit Taxe, Apothekenquittung, Kassenbon). Der
+  Leser erkennt Apothekenbelege (`istApothekenbeleg`: „Apotheke" als Wort,
+  PZN, Privatrezept, Abgabedatum, Gesamt-Brutto …); dann ist der Aussteller
+  die Apotheke, der Arzt steht in `verordnetVon`. Ein Apothekenbeleg ist
+  **beim Sichern bezahlt** (am Belegdatum), hat kein Zahlungsziel und keine
+  Überweisung, wird aber bei Kasse und Beihilfe eingereicht wie jede
+  Rechnung. Im Plus-Menü: „Apothekenbeleg scannen" wählt die Art vor.
+- **Echte Papiergröße im PDF** (`PDFWerk.breite`): Arztrechnung 595 pt
+  (A4), Apothekenbeleg 420 pt (Rezept DIN A6 quer) oder 227 pt (Kassenbon,
+  Seitenverhältnis > 1,8). Bis 1.0.1 wurde alles auf A4-Breite gezogen —
+  ein Rezept kam riesig aus dem Drucker.
+- **Sichtbarer Ordner von Anfang an:** iCloud Drive zeigt den Ordner einer
+  App erst, wenn in `Documents` eine DATEI liegt. Deshalb legt
+  `Ablage.liesmichAnlegen` beim Start `Liesmich.txt` an, und
+  `personenOrdnerAnlegen` je Person einen Unterordner. (Bis 1.0.1 suchte
+  der Nutzer den Ordner nach dem Anlegen der Personen vergeblich.)
+- **Ausdrucke je Person** (`Person.kopien`, 0/1/2): 0 = alles per App;
+  1 = Original an die Kasse, Ausdruck an die Beihilfe; 2 = zwei Ausdrucke.
+  `Rechnung.gedrucktAm` merkt, was gedruckt ist; `brauchtKopien` = Person
+  will welche, nicht gedruckt, nicht eingereicht, nicht im Archiv.
+  Gedruckt wird beim Erfassen (Schalter, vorbelegt) oder gesammelt über das
+  Druckersymbol der Übersicht (`DruckView`). `Druckwerk.bogen` setzt alles
+  auf A4: große Belege ein Blatt je Seite, kleine in Originalgröße
+  nebeneinander mit Schnittlinie. Die Exemplare stecken IM PDF
+  (`UIPrintInfo` kennt keine Anzahl). Mit gemerktem Drucker (Einstellungen
+  → Drucker, je Gerät) geht der Auftrag ohne Dialog hinaus
+  (`print(to:)`); sonst Druckdialog. Auf dem iPad brauchen Druck- und
+  Druckerwahl-Dialog einen Anker (`Druckwerk.anker`).
+- **Mahnungen** (`Rechnung.mahnungen`, `Mahnung`): Stufe 0 =
+  Zahlungserinnerung … 3 = letzte Mahnung. Die Frist der jüngsten Mahnung
+  ersetzt das Zahlungsziel (`zahlenBis`) — für Dringlichkeit, Sortierung,
+  Erinnerungen. Ohne erkannte Frist: eine Woche, als „angenommen"
+  markiert. Gemahnte Rechnungen sind nie mehr „in Ruhe offen". **Der
+  Nutzer überweist ohne Mahngebühr** (seine Entscheidung): Betrag und
+  GiroCode bleiben beim Rechnungsbetrag, die Gebühr wird nur vermerkt.
+  Gescannte Mahnungen liegen als eigenes PDF (`Daten/Scans/<mahnungId>.pdf`)
+  und als Kopie neben der Rechnung im Ordner.
+- **Doppelt erfasst?** (`Abgleich.doppelt`, reine Foundation): gleiche
+  Rechnungsnummer (auch: alte Nummer steht im Text der Mahnung) — oder,
+  NUR bei derselben Person, gleicher Absender + gleiches Datum + Betrag
+  gleich oder bis `toleranz` (25 € bzw. 20 %) höher. Höherer Betrag oder
+  erkannte Mahnung → Vorschlag „Als Mahnung ablegen". Andere Person ohne
+  gleiche Nummer ist nie ein Duplikat (zwei Kinder, eine Impfung).
+- **Bekannte Empfänger** (`Abgleich.empfaengerbuch`): aus den Rechnungen
+  selbst gebildet, je gültiger IBAN ein Eintrag — keine eigene Datei, gleicht
+  sich also mit ab. Beim Erfassen ergänzt `passend` eine fehlende IBAN
+  (Feld mit Uhr-Symbol markiert); im Formular schlägt „Schon einmal
+  überwiesen" vor, sobald oben ein bekannter Name steht (`vorschlaege`:
+  jedes Wort Anfang eines bekannten Wortes, eins davon ≥ 4 Zeichen).
+  Füllwörter wie „Praxis", „Facharzt", „Verrechnungsstelle" zählen nicht.
+- **Seiten bearbeiten** (`SeitenEditorView`): hinzufügen (Scanner, Fotos,
+  Dateien), löschen, drehen (das BILD wird gedreht, nicht die Seite),
+  umstellen. Neue Seiten werden gelesen; nur LEERE Felder werden ergänzt.
+  Beim Erfassen lässt sich eine falsch gescannte Seite gleich entfernen.
+- **Datum ändern:** Tipp auf einen erledigten Schritt → „Datum ändern"
+  oder „Zurücknehmen" (`HaltenSchalter.datumAendern`). Setzen bleibt
+  geschützt (Gedrückthalten).
+- **Weitergeben** (`WeitergebenView`, „Einreichen"): Teilen-Blatt (PDF),
+  Anleitung „aus der Ziel-App holen" mit dem Ordnerpfad — die Beihilfe NRW
+  App hat „PDF-Belege hochladen" —, Seiten als Fotos sichern
+  (`NSPhotoLibraryAddUsageDescription`, nur Hinzufügen), Ausdruck, und die
+  Häkchen „eingereicht". Eine App kann einer anderen nichts direkt
+  hineinlegen; ob die DBK-App PDFs annimmt, ist NICHT geprüft.
+- **Krankenkasse je Person** gab es seit 1.0.0 im Editor, aber
+  unauffällig; jetzt als „Krankenkasse" beschriftet, in der Personenliste
+  der Einstellungen gezeigt, und die Personenwahl hat „Bearbeiten" im
+  Kontextmenü.
+
 ## Regeln, die nicht verloren gehen dürfen
 
 - **Geschützte Häkchen** (`HaltenSchalter`): Setzen nur durch 0,8 s
@@ -154,7 +229,7 @@
   `iCloud.de.familie.belegmappe` anhaken bzw. mit „+" anlegen. **Ein grüner
   Bau in GitHub Actions beweist nicht, dass sich die App signieren lässt.**
 
-## Nicht gemessen (1.0.0/1.0.1)
+## Nicht gemessen (1.0.0–1.0.2)
 
 Gebaut ohne Gerät. Gemessen sind die Leserregeln (49 Prüfungen an
 nachgebauten Rechnungen). Nicht gesehen: wie die Erkennung an ECHTEN
@@ -162,5 +237,9 @@ Rechnungen trifft, wie Apple Intelligence antwortet, ob der iCloud-Abgleich
 zwischen zwei Geräten rund läuft, wie der Auftakt auf einem Gerät wirkt und
 ob die Banking-Apps des Nutzers den GiroCode lesen. Die Tabelle ist mit
 openpyxl und LibreOffice geprüft, NICHT in Numbers oder Excel geöffnet.
+1.0.2: nicht gesehen, wie echte Rezepte und Kassenbons erkannt werden,
+wie `Druckwerk` auf einem echten Drucker aussieht (Ränder, Originalgröße),
+ob `print(to:)` mit dem gemerkten Drucker ohne Dialog druckt, und ob die
+Beihilfe NRW App bzw. die DBK-App im Teilen-Blatt erscheinen.
 **Nicht als erledigt
 darstellen.**

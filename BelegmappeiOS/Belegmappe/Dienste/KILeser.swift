@@ -105,7 +105,9 @@ enum KILeser {
     static func vereinen(regeln r: Lesevorschlag, ki: Lesevorschlag?) -> Lesevorschlag {
         guard let ki else { return r }
         var v = r
-        if let a = ki.aussteller {
+        // Beim Apothekenbeleg bleibt es bei den Regeln: Das Modell nennt
+        // dort gern den verordnenden Arzt als Aussteller.
+        if !r.apotheke, let a = ki.aussteller {
             // Haben beide einen Namen und teilen sie ein Wort, bleibt der
             // wörtliche aus den Regeln; sonst gilt das Modell.
             if let alt = r.aussteller {
@@ -116,18 +118,18 @@ enum KILeser {
                 v.aussteller = a
             }
         }
-        if v.abrechnungsstelle == nil { v.abrechnungsstelle = ki.abrechnungsstelle }
+        if !v.apotheke, v.abrechnungsstelle == nil { v.abrechnungsstelle = ki.abrechnungsstelle }
         if let l = ki.leistung { v.leistung = l }
         if v.patient == nil { v.patient = ki.patient }
         if v.rechnungsdatum == nil, let d = ki.rechnungsdatum {
             v.rechnungsdatum = d
-            if v.faelligAm == nil || v.faelligAngenommen {
+            if !v.apotheke, v.faelligAm == nil || v.faelligAngenommen {
                 v.faelligAm = d.plus(tage: v.zahlungsfristTage ?? 30)
                 v.faelligAngenommen = v.zahlungsfristTage == nil
             }
         }
         if v.betragCent == nil { v.betragCent = ki.betragCent }
-        if v.empfaenger == nil { v.empfaenger = v.abrechnungsstelle ?? v.aussteller }
+        if !v.apotheke, v.empfaenger == nil { v.empfaenger = v.abrechnungsstelle ?? v.aussteller }
         return v
     }
 }

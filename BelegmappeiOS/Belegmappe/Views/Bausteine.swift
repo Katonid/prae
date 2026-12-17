@@ -18,8 +18,13 @@ struct HaltenSchalter: View {
     var gesperrt = false
     var setzen: () -> Void
     var zuruecknehmen: () -> Void
+    /// Ist dies gesetzt, lässt sich das Datum eines erledigten Schritts
+    /// ändern — „überwiesen am 12.12.", auch wenn erst heute bestätigt.
+    var datumAendern: ((Date) -> Void)? = nil
 
     @State private var fuellung: CGFloat = 0
+    @State private var datumOffen = false
+    @State private var neuesDatum = Date()
     @State private var haelt = false
     @State private var hinweis = false
     @State private var rueckfrage = false
@@ -73,10 +78,40 @@ struct HaltenSchalter: View {
         }
         .sensoryFeedback(.success, trigger: gesetztAm != nil) { alt, neu in !alt && neu }
         .sensoryFeedback(.impact(weight: .light), trigger: haelt) { _, neu in neu }
-        .confirmationDialog("„\(titel)\u{201C} zurücknehmen?", isPresented: $rueckfrage, titleVisibility: .visible) {
+        .confirmationDialog(datumAendern == nil ? "„\(titel)\u{201C} zurücknehmen?" : titel,
+                            isPresented: $rueckfrage, titleVisibility: .visible) {
+            if datumAendern != nil {
+                Button("Datum ändern") {
+                    neuesDatum = gesetztAm ?? Date()
+                    datumOffen = true
+                }
+            }
             Button("Zurücknehmen", role: .destructive, action: zuruecknehmen)
         } message: {
-            Text("Der Schritt gilt dann wieder als offen.")
+            Text(datumAendern == nil ? "Der Schritt gilt dann wieder als offen."
+                 : "Datum ändern, oder zurücknehmen – dann gilt der Schritt wieder als offen.")
+        }
+        .sheet(isPresented: $datumOffen) {
+            NavigationStack {
+                DatePicker(titel, selection: $neuesDatum, in: ...Date(), displayedComponents: .date)
+                    .datePickerStyle(.graphical)
+                    .environment(\.locale, Locale(identifier: "de_DE"))
+                    .tint(farbe)
+                    .padding()
+                    .navigationTitle(titel)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar {
+                        ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { datumOffen = false } }
+                        ToolbarItem(placement: .confirmationAction) {
+                            Button("Übernehmen") {
+                                datumAendern?(neuesDatum)
+                                datumOffen = false
+                            }
+                            .fontWeight(.bold)
+                        }
+                    }
+            }
+            .presentationDetents([.medium, .large])
         }
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)

@@ -12,6 +12,9 @@ struct UebersichtView: View {
     @State private var pfad = NavigationPath()
     @State private var einstellungen = false
     @State private var export = false
+    @State private var kopien = false
+    /// Was der Scanner liefern soll: `nil` = der Leser entscheidet.
+    @State private var scanArt: Belegart?
     @State private var quelle: Erfassungsquelle?
     @State private var scanner = false
     @State private var fotoauswahl: [PhotosPickerItem] = []
@@ -89,6 +92,27 @@ struct UebersichtView: View {
                         Image(systemName: "arrow.up.arrow.down")
                     }
                     .accessibilityLabel("Sortieren")
+                    if !werk.ausstehendeKopien.isEmpty || werk.personen.contains(where: { $0.kopien > 0 }) {
+                        Button {
+                            kopien = true
+                        } label: {
+                            Image(systemName: "printer")
+                                .overlay(alignment: .topTrailing) {
+                                    let n = werk.ausstehendeKopien.count
+                                    if n > 0 {
+                                        Text("\(n)")
+                                            .font(.caption2.weight(.bold))
+                                            .foregroundStyle(.white)
+                                            .padding(.horizontal, 5)
+                                            .padding(.vertical, 1)
+                                            .background(Stil.koralle, in: Capsule())
+                                            .offset(x: 10, y: -8)
+                                    }
+                                }
+                        }
+                        .accessibilityLabel("Kopien drucken")
+                        .accessibilityValue("\(werk.ausstehendeKopien.count) Rechnungen")
+                    }
                     Button {
                         export = true
                     } label: {
@@ -111,10 +135,11 @@ struct UebersichtView: View {
         }
         .sheet(isPresented: $einstellungen) { EinstellungenView() }
         .sheet(isPresented: $export) { ExportView(personID: werk.aktivePersonID) }
+        .sheet(isPresented: $kopien) { DruckView() }
         .fullScreenCover(isPresented: $scanner) {
             Dokumentscanner { seiten in
                 scanner = false
-                if !seiten.isEmpty { quelle = .bilder(seiten, entzerren: false) }
+                if !seiten.isEmpty { quelle = .bilder(seiten, entzerren: false, art: scanArt) }
             } abbruch: {
                 scanner = false
             }
@@ -250,6 +275,7 @@ struct UebersichtView: View {
     private var scanleiste: some View {
         HStack(spacing: 12) {
             Button {
+                scanArt = nil
                 if VNDocumentCameraViewController.isSupported {
                     scanner = true
                 } else {
@@ -266,6 +292,14 @@ struct UebersichtView: View {
             .disabled(werk.personen.isEmpty)
 
             Menu {
+                if VNDocumentCameraViewController.isSupported {
+                    Button {
+                        scanArt = .apotheke
+                        scanner = true
+                    } label: {
+                        Label("Apothekenbeleg scannen", systemImage: "pills")
+                    }
+                }
                 Button { fotosOffen = true } label: { Label("Aus Fotos", systemImage: "photo.on.rectangle") }
                 Button { dateienOffen = true } label: { Label("Aus Dateien (PDF)", systemImage: "folder") }
             } label: {
@@ -359,6 +393,10 @@ struct RechnungKarte: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack(spacing: 8) {
                     if zeigePerson { Avatar(person: person, groesse: 22) }
+                    if r.istApotheke {
+                        Image(systemName: "pills.fill").font(.subheadline).foregroundStyle(Stil.minze)
+                            .accessibilityLabel("Apotheke")
+                    }
                     Text(r.titel)
                         .font(.headline)
                         .lineLimit(1)
@@ -372,6 +410,10 @@ struct RechnungKarte: View {
                                  farbe: farbe)
                     } else if let datum = r.rechnungsdatum {
                         Plakette(text: datum.text, symbol: "calendar", farbe: .secondary)
+                    }
+                    if !r.bezahlt, let stufe = r.mahnstufe {
+                        Plakette(text: Mahnung.titel(stufe), symbol: "envelope.badge.fill",
+                                 farbe: stufe >= 2 ? Stil.rot : Stil.koralle)
                     }
                     if r.bezahlt && !r.vollstaendig(person) {
                         Plakette(text: wartetText(r), symbol: "hourglass", farbe: Stil.violett)

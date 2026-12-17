@@ -9,13 +9,15 @@ struct Erfassungsquelle: Identifiable {
     /// Fotos aus der Mediathek kommen schief an; der Dokumentscanner hat
     /// schon selbst entzerrt.
     var entzerren = false
+    /// Vorgewählt („Apothekenbeleg scannen"); sonst entscheidet der Leser.
+    var art: Belegart?
 
-    static func bilder(_ b: [UIImage], entzerren: Bool) -> Erfassungsquelle {
-        Erfassungsquelle(bilder: b, pdf: nil, entzerren: entzerren)
+    static func bilder(_ b: [UIImage], entzerren: Bool, art: Belegart? = nil) -> Erfassungsquelle {
+        Erfassungsquelle(bilder: b, pdf: nil, entzerren: entzerren, art: art)
     }
 
-    static func pdf(_ d: Data) -> Erfassungsquelle {
-        Erfassungsquelle(bilder: [], pdf: d, entzerren: false)
+    static func pdf(_ d: Data, art: Belegart? = nil) -> Erfassungsquelle {
+        Erfassungsquelle(bilder: [], pdf: d, entzerren: false, art: art)
     }
 }
 
@@ -74,6 +76,13 @@ struct ErfassungView: View {
     @State private var strahl: CGFloat = 0
     @State private var kiBenutzt = false
     @State private var text = ""
+    @State private var vorschlag = Lesevorschlag()
+    /// Felder, die aus einer früheren Rechnung desselben Empfängers kommen.
+    @State private var gemerkt: Set<String> = []
+    @State private var doppel: Abgleich.Doppelfund?
+    @State private var doppelIgnoriert = false
+    @State private var doppelFrage = false
+    @State private var drucken = false
 
     enum Phase: Int { case vorbereiten, lesen, deuten, fertig }
 
@@ -91,14 +100,16 @@ struct ErfassungView: View {
                     if phase != .fertig {
                         lesestand
                     } else {
-                        RechnungsFormular(rechnung: $rechnung, personID: $personID, erkannt: erkannt)
+                        if let doppel, !doppelIgnoriert { doppelHinweis(doppel) }
+                        RechnungsFormular(rechnung: $rechnung, personID: $personID, erkannt: erkannt, gemerkt: gemerkt)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
+                        druckwahl
                     }
                 }
                 .padding(.vertical)
             }
             .background(Color(.systemGroupedBackground))
-            .navigationTitle("Neue Rechnung")
+            .navigationTitle(rechnung.istApotheke ? "Neuer Apothekenbeleg" : "Neue Rechnung")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -113,6 +124,24 @@ struct ErfassungView: View {
         }
         .interactiveDismissDisabled(phase == .fertig)
         .task { await vorbereiten() }
+        .onChange(of: pruefschluessel) { _, _ in doppelPruefen() }
+        .onChange(of: personID) { _, neu in
+            drucken = (werk.person(neu)?.kopien ?? 0) > 0
+        }
+        .confirmationDialog("Diese Rechnung gibt es schon", isPresented: $doppelFrage, titleVisibility: .visible) {
+            if let doppel {
+                Button("Als \(Mahnung.titel(vorschlag.mahnstufe ?? 1)) zur Rechnung legen") { alsMahnungSichern(doppel) }
+                Button("Trotzdem als neue Rechnung sichern") {
+                    doppelIgnoriert = true
+                    sichern()
+                }
+                Button("Verwerfen", role: .destructive) { schliessen() }
+            }
+        } message: {
+            if let doppel, let alt = werk.rechnung(doppel.rechnungID) {
+                Text("\(alt.titel) vom \(alt.rechnungsdatum?.text ?? "–") über \(alt.betragCent.map { Geld.text($0) } ?? "–") liegt schon in der Mappe.")
+            }
+        }
         .onChange(of: filter) { _, neu in
             werk.einstellungen.filter = neu
             Task { await filterAnwenden() }
@@ -157,6 +186,131 @@ struct ErfassungView: View {
         .animation(.spring(duration: 0.6), value: phase)
         .overlay {
             if seiten.isEmpty { ProgressView() }
+        }
+        .overlay(alignment: .topTrailing) {
+            // Eine falsch gescannte Seite gleich wieder herausnehmen.
+            if phase == .fertig, quelle.pdf == nil, seiten.count > 1 {
+                Button(role: .destructive) {
+                    seiteEntfernen(seite)
+                } label: {
+                    Image(systemName: "trash")
+                        .font(.subheadline.weight(.semibold))
+                        .padding(10)
+                }
+                .buttonStyle(.glass)
+                .padding(.trailing, 36)
+                .padding(.top, 6)
+                .accessibilityLabel("Seite \(seite + 1) entfernen")
+            }
+        }
+    }
+
+    private func seiteEntfernen(_ i: Int) {
+        guard roh.indices.contains(i), seiten.indices.contains(i), seiten.count > 1 else { return }
+        withAnimation(.spring) {
+            roh.remove(at: i)
+            seiten.remove(at: i)
+            seite = min(seite, seiten.count - 1)
+        }
+    }
+
+    // MARK: Doppelt?
+
+    /// Ändert sich eines dieser Felder, wird neu geprüft.
+    private var pruefschluessel: String {
+        [rechnung.rechnungsnummer, rechnung.rechnungsdatum?.iso ?? "", String(rechnung.betragCent ?? -1),
+         rechnung.aussteller, personID?.uuidString ?? ""].joined(separator: "|")
+    }
+
+    private func doppelPruefen() {
+        guard phase == .fertig else { return }
+        var r = rechnung
+        r.personID = personID
+        let neu = werk.doppelt(r, text: text, mahnung: vorschlag.mahnung)
+        if neu?.rechnungID != doppel?.rechnungID { doppelIgnoriert = false }
+        withAnimation(.spring) { doppel = neu }
+    }
+
+    private func doppelHinweis(_ d: Abgleich.Doppelfund) -> some View {
+        let alt = werk.rechnung(d.rechnungID)
+        let mahnung = d.wohlMahnung
+        return VStack(alignment: .leading, spacing: 12) {
+            Label(mahnung ? "Das sieht nach einer \(Mahnung.titel(vorschlag.mahnstufe ?? 1)) aus" : "Diese Rechnung liegt schon in der Mappe",
+                  systemImage: mahnung ? "envelope.badge.fill" : "doc.on.doc.fill")
+                .font(.headline)
+                .foregroundStyle(mahnung ? Stil.koralle : Stil.bernstein)
+            if let alt {
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(alt.titel).font(.subheadline.weight(.semibold))
+                    Text(kurzfassung(alt))
+                        .font(.footnote).foregroundStyle(.secondary)
+                    if let b = alt.bezahltAm {
+                        Text("Schon bezahlt am \(Kalendertag(b).text) – die Mahnung hat sich vielleicht mit der Zahlung gekreuzt.")
+                            .font(.footnote).foregroundStyle(Stil.minze)
+                    }
+                    if d.mehrCent > 0 {
+                        Text("Hier stehen \(Geld.text(d.mehrCent)) mehr – wohl Mahngebühr oder Zinsen.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                    }
+                    Text(d.grund == .gleicheNummer ? "Gleiche Rechnungsnummer." : "Gleicher Absender, gleiches Datum, passender Betrag.")
+                        .font(.caption).foregroundStyle(.tertiary)
+                }
+            }
+            HStack(spacing: 10) {
+                Button {
+                    alsMahnungSichern(d)
+                } label: {
+                    Label("Als Mahnung ablegen", systemImage: "envelope.badge")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.glassProminent)
+                .tint(mahnung ? Stil.koralle : Stil.petrol)
+                Menu {
+                    Button("Doch eine neue Rechnung") { withAnimation { doppelIgnoriert = true } }
+                    Button("Duplikat verwerfen", role: .destructive) { schliessen() }
+                } label: {
+                    Text("Andere Wahl").font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.glass)
+            }
+        }
+        .padding(18)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .karte()
+        .padding(.horizontal)
+        .transition(.move(edge: .top).combined(with: .opacity))
+    }
+
+    private func kurzfassung(_ r: Rechnung) -> String {
+        var teile: [String] = []
+        if let d = r.rechnungsdatum { teile.append("vom " + d.text) }
+        if !r.rechnungsnummer.isEmpty { teile.append("Nr. " + r.rechnungsnummer) }
+        if let b = r.betragCent { teile.append(Geld.text(b)) }
+        return teile.joined(separator: " · ")
+    }
+
+    // MARK: Drucken
+
+    @ViewBuilder
+    private var druckwahl: some View {
+        let kopien = werk.person(personID)?.kopien ?? 0
+        if kopien > 0 {
+            Toggle(isOn: $drucken) {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(kopien == 1 ? "Gleich 1 Ausdruck machen" : "Gleich \(kopien) Ausdrucke machen")
+                            .font(.subheadline.weight(.semibold))
+                        Text(werk.einstellungen.druckerName.map { "an \($0)" } ?? "Druckdialog nach dem Sichern")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: "printer.fill").foregroundStyle(Stil.petrol)
+                }
+            }
+            .tint(Stil.petrol)
+            .padding(16)
+            .karte(radius: 18)
+            .padding(.horizontal)
         }
     }
 
@@ -223,6 +377,8 @@ struct ErfassungView: View {
         guard roh.isEmpty else { return }
         filter = werk.einstellungen.filter
         rechnung.personID = personID
+        if let art = quelle.art { rechnung.art = art }
+        drucken = (werk.person(personID)?.kopien ?? 0) > 0
         if let pdf = quelle.pdf {
             seiten = PDFWerk.seitenbilder(pdf, breite: 1400)
             phase = .lesen
@@ -251,6 +407,7 @@ struct ErfassungView: View {
         uebernehmen(KILeser.vereinen(regeln: regeln, ki: ki))
         try? await Task.sleep(for: .milliseconds(300))
         withAnimation(.spring(duration: 0.6)) { phase = .fertig }
+        doppelPruefen()
     }
 
     private func starteStrahl() {
@@ -268,8 +425,10 @@ struct ErfassungView: View {
     }
 
     private func uebernehmen(_ v: Lesevorschlag) {
+        vorschlag = v
         var r = rechnung
         var e: Set<String> = []
+        if quelle.art == nil, v.apotheke { r.art = .apotheke; e.insert("art") }
         func setze(_ wert: String?, _ pfad: WritableKeyPath<Rechnung, String>, _ name: String) {
             if let wert, !wert.isEmpty { r[keyPath: pfad] = wert; e.insert(name) }
         }
@@ -282,6 +441,7 @@ struct ErfassungView: View {
         setze(v.bic, \.bic, "bic")
         setze(v.empfaenger, \.empfaenger, "empfaenger")
         setze(v.verwendungszweck, \.verwendungszweck, "verwendungszweck")
+        setze(v.verordnetVon, \.verordnetVon, "verordnetVon")
         if let d = v.rechnungsdatum { r.rechnungsdatum = d; e.insert("rechnungsdatum") }
         if let b = v.betragCent { r.betragCent = b; e.insert("betrag") }
         if let f = v.faelligAm { r.faelligAm = f; r.faelligAngenommen = v.faelligAngenommen; e.insert("faellig") }
@@ -292,24 +452,76 @@ struct ErfassungView: View {
             e.insert("person")
         }
         r.texterkennung = text
+        // Halb erkannt? Was ein früherer Empfänger schon wusste, ergänzen.
+        var g: Set<String> = []
+        if !r.istApotheke, let bekannt = Abgleich.passend(fuer: r, in: werk.empfaengerbuch) {
+            if !Rechnungsleser.ibanGueltig(r.iban) {
+                r.iban = bekannt.ibanGruppiert
+                e.remove("iban")
+                g.insert("iban")
+                if !bekannt.bic.isEmpty { r.bic = bekannt.bic; e.remove("bic"); g.insert("bic") }
+                r.empfaenger = bekannt.name
+                e.remove("empfaenger")
+                g.insert("empfaenger")
+            } else if r.empfaenger.isEmpty || !e.contains("empfaenger") {
+                r.empfaenger = bekannt.name
+                g.insert("empfaenger")
+            }
+        }
         rechnung = r
         erkannt = e
+        gemerkt = g
+    }
+
+    private var fertigesPDF: Data {
+        if let d = quelle.pdf { return d }
+        return PDFWerk.pdf(aus: seiten, art: rechnung.art)
     }
 
     private func sichern() {
+        if doppel != nil, !doppelIgnoriert {
+            doppelFrage = true
+            return
+        }
         var r = rechnung
         r.personID = personID
         r.erfasstAm = Date()
-        let pdf: Data
-        if let d = quelle.pdf {
-            pdf = d
-        } else {
-            pdf = PDFWerk.pdf(aus: seiten)
+        if r.istApotheke {
+            // In der Apotheke an der Kasse bezahlt — am Tag des Belegs.
+            if r.bezahltAm == nil { r.bezahltAm = r.rechnungsdatum?.datum ?? Date() }
+            r.faelligAm = nil
+            r.faelligAngenommen = false
         }
+        let pdf = fertigesPDF
         r.seiten = max(1, quelle.pdf != nil ? PDFWerk.seitenzahl(pdf) : seiten.count)
         werk.sichern(r, scan: pdf)
-        werk.meldung = .init(text: "Rechnung abgelegt", symbol: "tray.and.arrow.down.fill")
+        werk.meldung = .init(text: r.istApotheke ? "Apothekenbeleg abgelegt" : "Rechnung abgelegt",
+                             symbol: "tray.and.arrow.down.fill")
+        let kopien = werk.person(personID)?.kopien ?? 0
+        if drucken, kopien > 0 {
+            let werk = self.werk
+            let gesichert = r
+            Task {
+                // Erst das Blatt schließen lassen, dann den Druckdialog zeigen.
+                try? await Task.sleep(for: .milliseconds(700))
+                await werk.drucken([(gesichert, pdf, kopien)], name: gesichert.titel)
+            }
+        }
         Task { _ = await Erinnerungen.erlaubnisHolen() }
+        schliessen()
+    }
+
+    /// Die Mahnung wird an die bestehende Rechnung gehängt — samt Scan.
+    /// Der Betrag der Rechnung bleibt, wie er ist: Überwiesen wird ohne
+    /// Mahngebühr (Entscheidung des Nutzers).
+    private func alsMahnungSichern(_ d: Abgleich.Doppelfund) {
+        let m = Mahnung(datum: rechnung.rechnungsdatum ?? .heute,
+                        stufe: vorschlag.mahnstufe ?? 1,
+                        gebuehrCent: vorschlag.mahngebuehrCent ?? (d.mehrCent > 0 ? d.mehrCent : nil),
+                        forderungCent: rechnung.betragCent,
+                        frist: vorschlag.faelligAngenommen ? nil : rechnung.faelligAm)
+        werk.mahnungAnhaengen(m, an: d.rechnungID, scan: fertigesPDF)
+        werk.meldung = .init(text: "\(m.titel) zur Rechnung gelegt", symbol: "envelope.badge.fill")
         schliessen()
     }
 }
@@ -322,10 +534,23 @@ struct RechnungsFormular: View {
     @Binding var rechnung: Rechnung
     @Binding var personID: UUID?
     var erkannt: Set<String> = []
+    var gemerkt: Set<String> = []
+    @State private var abgelehnt: Set<String> = []
 
     var body: some View {
+        let apotheke = rechnung.istApotheke
         VStack(spacing: 16) {
-            gruppe("Für wen") {
+            gruppe("Was und für wen") {
+                HStack {
+                    Picker("Belegart", selection: $rechnung.art.animation(.spring)) {
+                        ForEach(Belegart.allCases) { a in
+                            Label(a.titel, systemImage: a.symbol).tag(a)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    if erkannt.contains("art") { ErkanntMarke() }
+                }
+                Divider()
                 Picker(selection: $personID) {
                     ForEach(werk.personen) { p in
                         Text(p.name).tag(Optional(p.id))
@@ -337,46 +562,70 @@ struct RechnungsFormular: View {
                     }
                 }
             }
-            gruppe("Wer und was") {
-                feld("Arzt oder Praxis", $rechnung.aussteller, "aussteller")
+            gruppe(apotheke ? "Apotheke und Rezept" : "Wer und was") {
+                feld(apotheke ? "Apotheke" : "Arzt oder Praxis", $rechnung.aussteller, "aussteller")
                 Divider()
-                feld("Abrechnungsstelle (z. B. PVS)", $rechnung.abrechnungsstelle, "abrechnungsstelle")
-                Divider()
-                feld("Leistung", $rechnung.leistung, "leistung")
-                Divider()
-                feld("Behandlung (Datum/Zeitraum)", $rechnung.behandlung, "behandlung")
-            }
-            gruppe("Rechnung") {
-                markiert("rechnungsdatum") { DatumFeld(titel: "Rechnungsdatum", tag: $rechnung.rechnungsdatum) }
-                Divider()
-                feld("Rechnungsnummer", $rechnung.rechnungsnummer, "rechnungsnummer")
-                Divider()
-                markiert("betrag") { BetragFeld(titel: "Betrag", cent: $rechnung.betragCent) }
-                Divider()
-                markiert("faellig") {
-                    DatumFeld(titel: "Zahlungsziel", tag: Binding(
-                        get: { rechnung.faelligAm },
-                        set: { rechnung.faelligAm = $0; rechnung.faelligAngenommen = false }),
-                              hinweis: rechnung.faelligAngenommen ? "Angenommen: 30 Tage ab Rechnungsdatum – bitte prüfen" : nil)
+                if apotheke {
+                    feld("Verordnet von (Arzt)", $rechnung.verordnetVon, "verordnetVon")
+                    Divider()
+                    feld("Arzneimittel", $rechnung.leistung, "leistung")
+                } else {
+                    feld("Abrechnungsstelle (z. B. PVS)", $rechnung.abrechnungsstelle, "abrechnungsstelle")
+                    Divider()
+                    feld("Leistung", $rechnung.leistung, "leistung")
+                    Divider()
+                    feld("Behandlung (Datum/Zeitraum)", $rechnung.behandlung, "behandlung")
                 }
             }
-            gruppe("Überweisung") {
-                feld("Empfänger", $rechnung.empfaenger, "empfaenger")
+            if !apotheke { bekannterEmpfaenger }
+            gruppe(apotheke ? "Beleg" : "Rechnung") {
+                markiert("rechnungsdatum") {
+                    DatumFeld(titel: apotheke ? "Gekauft am" : "Rechnungsdatum", tag: $rechnung.rechnungsdatum)
+                }
                 Divider()
-                HStack {
-                    feld("IBAN", $rechnung.iban, "iban", schrift: .body.monospaced())
-                        .textInputAutocapitalization(.characters)
-                    if !rechnung.iban.isEmpty {
-                        Image(systemName: Rechnungsleser.ibanGueltig(rechnung.iban) ? "checkmark.shield.fill" : "exclamationmark.shield.fill")
-                            .foregroundStyle(Rechnungsleser.ibanGueltig(rechnung.iban) ? Stil.minze : Stil.koralle)
-                            .accessibilityLabel(Rechnungsleser.ibanGueltig(rechnung.iban) ? "IBAN gültig" : "IBAN ungültig")
+                feld(apotheke ? "Belegnummer (freiwillig)" : "Rechnungsnummer", $rechnung.rechnungsnummer, "rechnungsnummer")
+                Divider()
+                markiert("betrag") { BetragFeld(titel: apotheke ? "Bezahlt" : "Betrag", cent: $rechnung.betragCent) }
+                if apotheke {
+                    Divider()
+                    Label("In der Apotheke schon bezahlt – es fehlt nur noch das Einreichen.", systemImage: "checkmark.seal.fill")
+                        .font(.footnote)
+                        .foregroundStyle(Stil.minze)
+                } else {
+                    Divider()
+                    markiert("faellig") {
+                        DatumFeld(titel: "Zahlungsziel", tag: Binding(
+                            get: { rechnung.faelligAm },
+                            set: { rechnung.faelligAm = $0; rechnung.faelligAngenommen = false }),
+                                  hinweis: rechnung.faelligAngenommen ? "Angenommen: 30 Tage ab Rechnungsdatum – bitte prüfen" : nil)
                     }
                 }
-                Divider()
-                feld("BIC (freiwillig)", $rechnung.bic, "bic", schrift: .body.monospaced())
-                    .textInputAutocapitalization(.characters)
-                Divider()
-                feld("Verwendungszweck", $rechnung.verwendungszweck, "verwendungszweck")
+            }
+            if !apotheke {
+                gruppe("Überweisung") {
+                    feld("Empfänger", $rechnung.empfaenger, "empfaenger")
+                    Divider()
+                    HStack {
+                        feld("IBAN", $rechnung.iban, "iban", schrift: .body.monospaced())
+                            .textInputAutocapitalization(.characters)
+                        if !rechnung.iban.isEmpty {
+                            Image(systemName: Rechnungsleser.ibanGueltig(rechnung.iban) ? "checkmark.shield.fill" : "exclamationmark.shield.fill")
+                                .foregroundStyle(Rechnungsleser.ibanGueltig(rechnung.iban) ? Stil.minze : Stil.koralle)
+                                .accessibilityLabel(Rechnungsleser.ibanGueltig(rechnung.iban) ? "IBAN gültig" : "IBAN ungültig")
+                        }
+                    }
+                    Divider()
+                    feld("BIC (freiwillig)", $rechnung.bic, "bic", schrift: .body.monospaced())
+                        .textInputAutocapitalization(.characters)
+                    Divider()
+                    feld("Verwendungszweck", $rechnung.verwendungszweck, "verwendungszweck")
+                    if !gemerkt.isEmpty {
+                        Label("Mit Uhr markiert: aus einer früheren Rechnung an denselben Empfänger – bitte prüfen.",
+                              systemImage: "clock.arrow.circlepath")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
             }
             gruppe("Notiz") {
                 TextField("z. B. „Kopie an Beihilfe geschickt\u{201C}", text: $rechnung.notiz, axis: .vertical)
@@ -384,6 +633,64 @@ struct RechnungsFormular: View {
             }
         }
         .padding(.horizontal)
+    }
+
+    // MARK: Bekannter Empfänger
+
+    /// Steht oben ein Name, an den schon einmal überwiesen wurde, und fehlt
+    /// unten die passende IBAN: hier mit einem Tipp übernehmen.
+    @ViewBuilder
+    private var bekannterEmpfaenger: some View {
+        let buch = werk.empfaengerbuch
+        let eingabe = [rechnung.aussteller, rechnung.abrechnungsstelle, rechnung.empfaenger].joined(separator: " ")
+        let aktuell = Abgleich.ibanRein(rechnung.iban)
+        let kandidaten = (Abgleich.passend(fuer: rechnung, in: buch).map { [$0] } ?? [])
+            + Abgleich.vorschlaege(rechnung.aussteller, in: buch)
+            + Abgleich.vorschlaege(rechnung.empfaenger, in: buch)
+        let passend = kandidaten.reduce(into: [Abgleich.Empfaenger]()) { liste, e in
+            if !liste.contains(where: { $0.iban == e.iban }) { liste.append(e) }
+        }
+        .filter { $0.iban != aktuell && !abgelehnt.contains($0.iban) }
+        .prefix(2)
+        if !eingabe.trimmingCharacters(in: .whitespaces).isEmpty && !passend.isEmpty {
+            VStack(alignment: .leading, spacing: 10) {
+                Label("Schon einmal überwiesen", systemImage: "clock.arrow.circlepath")
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Stil.violett)
+                ForEach(Array(passend)) { e in
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(e.name).font(.subheadline.weight(.semibold)).lineLimit(1)
+                            Text(e.ibanGruppiert).font(.caption.monospaced()).foregroundStyle(.secondary)
+                            Text(e.anzahl == 1 ? "1 frühere Rechnung" : "\(e.anzahl) frühere Rechnungen")
+                                .font(.caption2).foregroundStyle(.tertiary)
+                        }
+                        Spacer(minLength: 6)
+                        Button("Übernehmen") {
+                            withAnimation(.spring) {
+                                rechnung.empfaenger = e.name
+                                rechnung.iban = e.ibanGruppiert
+                                if !e.bic.isEmpty { rechnung.bic = e.bic }
+                            }
+                        }
+                        .buttonStyle(.glassProminent)
+                        .tint(Stil.violett)
+                        .font(.subheadline.weight(.semibold))
+                        Button {
+                            withAnimation { _ = abgelehnt.insert(e.iban) }
+                        } label: {
+                            Image(systemName: "xmark").font(.caption.weight(.bold)).foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Vorschlag ausblenden")
+                    }
+                }
+            }
+            .padding(16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Stil.violett.opacity(0.08), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .transition(.opacity.combined(with: .move(edge: .top)))
+        }
     }
 
     private func gruppe<Inhalt: View>(_ titel: String, @ViewBuilder _ inhalt: () -> Inhalt) -> some View {
@@ -403,6 +710,12 @@ struct RechnungsFormular: View {
             HStack(spacing: 4) {
                 Text(titel).font(.caption).foregroundStyle(.secondary)
                 if erkannt.contains(schluessel) { ErkanntMarke() }
+                if gemerkt.contains(schluessel) {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Stil.violett)
+                        .accessibilityLabel("aus einer früheren Rechnung")
+                }
             }
             TextField(titel, text: wert, axis: .vertical)
                 .font(schrift)

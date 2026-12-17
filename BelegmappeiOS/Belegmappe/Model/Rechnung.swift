@@ -15,16 +15,22 @@ struct Person: Identifiable, Hashable, Codable, Sendable {
     var farbe: Int
     var kasse: String
     var beihilfestelle: String
+    /// Wie viele Ausdrucke je Rechnung gebraucht werden (Ansage des Nutzers,
+    /// 12/2026): 0 = alles per App, keine Ausdrucke; 1 = das erhaltene
+    /// Exemplar geht an die Kasse, eine Kopie an die Beihilfe; 2 = zwei
+    /// Ausdrucke von jeder Rechnung.
+    var kopien: Int
     var geaendert: Date
 
     init(id: UUID = UUID(), name: String, beihilfeProzent: Int = 50, farbe: Int = 0,
-         kasse: String = "", beihilfestelle: String = "") {
+         kasse: String = "", beihilfestelle: String = "", kopien: Int = 0) {
         self.id = id
         self.name = name
         self.beihilfeProzent = beihilfeProzent
         self.farbe = farbe
         self.kasse = kasse
         self.beihilfestelle = beihilfestelle
+        self.kopien = kopien
         self.geaendert = Date()
     }
 
@@ -48,7 +54,7 @@ struct Person: Identifiable, Hashable, Codable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, beihilfeProzent, farbe, kasse, beihilfestelle, geaendert
+        case id, name, beihilfeProzent, farbe, kasse, beihilfestelle, kopien, geaendert
     }
 
     init(from decoder: Decoder) throws {
@@ -59,7 +65,84 @@ struct Person: Identifiable, Hashable, Codable, Sendable {
         farbe = c.wert(.farbe, 0)
         kasse = c.wert(.kasse, "")
         beihilfestelle = c.wert(.beihilfestelle, "")
+        kopien = max(0, min(2, c.wert(.kopien, 0)))
         geaendert = c.wert(.geaendert, Date.distantPast)
+    }
+
+    /// „1 Ausdruck je Rechnung"
+    var kopienText: String {
+        switch kopien {
+        case 0: return "keine Ausdrucke"
+        case 1: return "1 Ausdruck je Rechnung"
+        default: return "\(kopien) Ausdrucke je Rechnung"
+        }
+    }
+}
+
+// MARK: - Mahnung
+
+/// Eine Zahlungserinnerung oder Mahnung zu einer Rechnung.
+///
+/// Der Nutzer überweist auch nach einer Mahnung nur den Rechnungsbetrag,
+/// ohne Mahngebühr (seine Entscheidung, 12/2026). Die Mahnung wird
+/// festgehalten, damit sichtbar bleibt, wie dringend es inzwischen ist:
+/// Ihre Frist ersetzt das alte Zahlungsziel, ihre Stufe steht an der Karte.
+struct Mahnung: Identifiable, Hashable, Codable, Sendable {
+    var id: UUID
+    var datum: Kalendertag
+    /// 0 = Zahlungserinnerung, 1 = 1. Mahnung, 2 = 2. Mahnung,
+    /// 3 = letzte Mahnung (Inkasso oder Mahnbescheid angedroht).
+    var stufe: Int
+    var gebuehrCent: Int?
+    /// Was die Mahnung insgesamt fordert (mit Gebühr) — nur zur Ansicht.
+    var forderungCent: Int?
+    var frist: Kalendertag?
+    var fristAngenommen: Bool
+    var hatScan: Bool
+    var ordnerpfad: String?
+    var notiz: String
+
+    init(id: UUID = UUID(), datum: Kalendertag, stufe: Int, gebuehrCent: Int? = nil, forderungCent: Int? = nil,
+         frist: Kalendertag? = nil, hatScan: Bool = false, notiz: String = "") {
+        self.id = id
+        self.datum = datum
+        self.stufe = max(0, min(3, stufe))
+        self.gebuehrCent = gebuehrCent
+        self.forderungCent = forderungCent
+        // Ohne Frist auf der Mahnung: eine Woche — lieber zu früh als zu spät.
+        self.frist = frist ?? datum.plus(tage: 7)
+        self.fristAngenommen = frist == nil
+        self.hatScan = hatScan
+        self.ordnerpfad = nil
+        self.notiz = notiz
+    }
+
+    var titel: String { Mahnung.titel(stufe) }
+
+    static func titel(_ stufe: Int) -> String {
+        switch stufe {
+        case ...0: return "Zahlungserinnerung"
+        case 3...: return "Letzte Mahnung"
+        default: return "\(stufe). Mahnung"
+        }
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id, datum, stufe, gebuehrCent, forderungCent, frist, fristAngenommen, hatScan, ordnerpfad, notiz
+    }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(UUID.self, forKey: .id)
+        datum = c.wert(.datum, Kalendertag.heute)
+        stufe = c.wert(.stufe, 1)
+        gebuehrCent = c.wahlweise(.gebuehrCent)
+        forderungCent = c.wahlweise(.forderungCent)
+        frist = c.wahlweise(.frist)
+        fristAngenommen = c.wert(.fristAngenommen, false)
+        hatScan = c.wert(.hatScan, false)
+        ordnerpfad = c.wahlweise(.ordnerpfad)
+        notiz = c.wert(.notiz, "")
     }
 }
 
@@ -68,9 +151,13 @@ struct Person: Identifiable, Hashable, Codable, Sendable {
 struct Rechnung: Identifiable, Hashable, Codable, Sendable {
     var id: UUID
     var personID: UUID?
+    var art: Belegart
 
     // Was auf der Rechnung steht
+    /// Arzt oder Praxis — bei einem Apothekenbeleg die Apotheke.
     var aussteller: String
+    /// Nur beim Apothekenbeleg: wer das Rezept ausgestellt hat.
+    var verordnetVon: String
     var abrechnungsstelle: String
     var leistung: String
     var behandlung: String
@@ -97,6 +184,11 @@ struct Rechnung: Identifiable, Hashable, Codable, Sendable {
     var kasseErstattetCent: Int?
     var beihilfeErstattetCent: Int?
 
+    var mahnungen: [Mahnung]
+    /// Wann die Ausdrucke für die Einreichung gedruckt wurden — damit
+    /// „Kopien drucken" in der Übersicht nur noch Fehlendes druckt.
+    var gedrucktAm: Date?
+
     /// `nil` = automatisch (archiviert, wenn alles erledigt ist);
     /// `true`/`false` = von Hand ins Archiv gelegt bzw. herausgeholt.
     var archivVonHand: Bool?
@@ -113,7 +205,9 @@ struct Rechnung: Identifiable, Hashable, Codable, Sendable {
     init(id: UUID = UUID(), personID: UUID? = nil) {
         self.id = id
         self.personID = personID
+        art = .arztrechnung
         aussteller = ""
+        verordnetVon = ""
         abrechnungsstelle = ""
         leistung = ""
         behandlung = ""
@@ -126,6 +220,7 @@ struct Rechnung: Identifiable, Hashable, Codable, Sendable {
         iban = ""
         bic = ""
         verwendungszweck = ""
+        mahnungen = []
         notiz = ""
         seiten = 0
         texterkennung = ""
@@ -134,11 +229,11 @@ struct Rechnung: Identifiable, Hashable, Codable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, personID, aussteller, abrechnungsstelle, leistung, behandlung, rechnungsnummer
+        case id, personID, art, aussteller, verordnetVon, abrechnungsstelle, leistung, behandlung, rechnungsnummer
         case rechnungsdatum, betragCent, faelligAm, faelligAngenommen
         case empfaenger, iban, bic, verwendungszweck
         case bezahltAm, kasseEingereichtAm, beihilfeEingereichtAm, kasseErstattetAm, beihilfeErstattetAm
-        case kasseErstattetCent, beihilfeErstattetCent, archivVonHand
+        case kasseErstattetCent, beihilfeErstattetCent, mahnungen, gedrucktAm, archivVonHand
         case notiz, seiten, texterkennung, erfasstAm, geaendert, ordnerpfad
     }
 
@@ -146,7 +241,9 @@ struct Rechnung: Identifiable, Hashable, Codable, Sendable {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(UUID.self, forKey: .id)
         personID = c.wahlweise(.personID)
+        art = c.wert(.art, Belegart.arztrechnung)
         aussteller = c.wert(.aussteller, "")
+        verordnetVon = c.wert(.verordnetVon, "")
         abrechnungsstelle = c.wert(.abrechnungsstelle, "")
         leistung = c.wert(.leistung, "")
         behandlung = c.wert(.behandlung, "")
@@ -166,6 +263,8 @@ struct Rechnung: Identifiable, Hashable, Codable, Sendable {
         beihilfeErstattetAm = c.wahlweise(.beihilfeErstattetAm)
         kasseErstattetCent = c.wahlweise(.kasseErstattetCent)
         beihilfeErstattetCent = c.wahlweise(.beihilfeErstattetCent)
+        mahnungen = c.wert(.mahnungen, [Mahnung]())
+        gedrucktAm = c.wahlweise(.gedrucktAm)
         archivVonHand = c.wahlweise(.archivVonHand)
         notiz = c.wert(.notiz, "")
         seiten = c.wert(.seiten, 0)
@@ -183,7 +282,36 @@ extension Rechnung {
         let a = aussteller.trimmingCharacters(in: .whitespaces)
         if !a.isEmpty { return a }
         let b = abrechnungsstelle.trimmingCharacters(in: .whitespaces)
-        return b.isEmpty ? "Rechnung" : b
+        if !b.isEmpty { return b }
+        return art == .apotheke ? "Apotheke" : "Rechnung"
+    }
+
+    var istApotheke: Bool { art == .apotheke }
+
+    // MARK: Mahnungen
+
+    /// Höchste Mahnstufe; `nil`, wenn nie gemahnt wurde.
+    var mahnstufe: Int? { mahnungen.map(\.stufe).max() }
+
+    var letzteMahnung: Mahnung? { mahnungen.max { $0.datum < $1.datum } }
+
+    var mahngebuehrenCent: Int { mahnungen.reduce(0) { $0 + ($1.gebuehrCent ?? 0) } }
+
+    /// Bis wann wirklich gezahlt werden muss: die Frist der jüngsten
+    /// Mahnung, sonst das Zahlungsziel der Rechnung.
+    var zahlenBis: Kalendertag? { letzteMahnung?.frist ?? faelligAm }
+
+    /// Ist jeder Teil, den es gibt, eingereicht?
+    func eingereicht(_ p: Person?) -> Bool {
+        let kasse = !(p?.hatKasse ?? true) || kasseEingereichtAm != nil || kasseErstattetAm != nil
+        let beihilfe = !(p?.hatBeihilfe ?? true) || beihilfeEingereichtAm != nil || beihilfeErstattetAm != nil
+        return kasse && beihilfe
+    }
+
+    /// Fehlen für diese Rechnung noch Ausdrucke? Nur, solange sie nicht
+    /// eingereicht und nicht im Archiv ist.
+    func brauchtKopien(_ p: Person?) -> Bool {
+        (p?.kopien ?? 0) > 0 && gedrucktAm == nil && !eingereicht(p) && !imArchiv(p)
     }
 
     var bezahlt: Bool { bezahltAm != nil }
@@ -227,8 +355,8 @@ extension Rechnung {
 
     /// Tage bis zur Fälligkeit; `nil`, wenn bezahlt oder ohne Ziel.
     func tageBisFaellig(heute: Kalendertag = .heute) -> Int? {
-        guard !bezahlt, let faelligAm else { return nil }
-        return heute.tage(bis: faelligAm)
+        guard !bezahlt, let ziel = zahlenBis else { return nil }
+        return heute.tage(bis: ziel)
     }
 
     enum Dringlichkeit: Int, Comparable {
@@ -242,7 +370,8 @@ extension Rechnung {
         if t < 0 { return .ueberfaellig }
         if t == 0 { return .heute }
         if t <= vorlauf { return .bald }
-        return .offen
+        // Schon gemahnt: nie mehr „in Ruhe offen".
+        return mahnstufe != nil ? .bald : .offen
     }
 
     /// „in 3 Tagen", „heute fällig", „seit 2 Tagen überfällig"
@@ -279,7 +408,7 @@ extension Rechnung {
 
     /// Text, in dem die Suche sucht.
     var suchtext: String {
-        [aussteller, abrechnungsstelle, leistung, behandlung, rechnungsnummer, notiz,
+        [aussteller, verordnetVon, abrechnungsstelle, leistung, behandlung, rechnungsnummer, notiz,
          rechnungsdatum?.text ?? "", betragCent.map { Geld.text($0) } ?? ""]
             .joined(separator: " ")
     }
@@ -324,7 +453,7 @@ enum Sortierung: String, CaseIterable, Identifiable, Codable {
                 case (true, true):
                     return (a.bezahltAm ?? .distantPast) > (b.bezahltAm ?? .distantPast)
                 case (false, false):
-                    switch (a.faelligAm, b.faelligAm) {
+                    switch (a.zahlenBis, b.zahlenBis) {
                     case let (x?, y?): return x == y ? a.erfasstAm > b.erfasstAm : x < y
                     case (.some, nil): return true
                     case (nil, .some): return false

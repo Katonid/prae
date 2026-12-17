@@ -21,6 +21,10 @@ final class Einstellungen {
     var absteigend: Bool { didSet { d.set(absteigend, forKey: "absteigend") } }
     var letztePerson: String? { didSet { d.set(letztePerson, forKey: "letztePerson") } }
     var filter: Bildfilter { didSet { d.set(filter.rawValue, forKey: "filter") } }
+    /// Der gemerkte Drucker: Mit ihm druckt „Kopien drucken" ohne
+    /// Rückfrage (`UIPrintInteractionController.print(to:)`).
+    var druckerURL: String? { didSet { d.set(druckerURL, forKey: "druckerURL") } }
+    var druckerName: String? { didSet { d.set(druckerName, forKey: "druckerName") } }
 
     init() {
         d.register(defaults: ["erinnerungenAn": true, "vorlaufTage": 3, "stunde": 9, "sperreAn": true])
@@ -32,6 +36,8 @@ final class Einstellungen {
         absteigend = d.bool(forKey: "absteigend")
         letztePerson = d.string(forKey: "letztePerson")
         filter = Bildfilter(rawValue: d.string(forKey: "filter") ?? "") ?? .farbe
+        druckerURL = d.string(forKey: "druckerURL")
+        druckerName = d.string(forKey: "druckerName")
     }
 }
 
@@ -96,6 +102,7 @@ final class Belegwerk {
         unlesbar = bestand.unlesbar
         ausstehend = bestand.ausstehend
         if let id = aktivePersonID, !personen.contains(where: { $0.id == id }) { aktivePersonID = nil }
+        Task.detached(priority: .utility) { ablage.personenOrdnerAnlegen(personen) }
         await erinnerungenPlanen()
     }
 
@@ -125,7 +132,10 @@ final class Belegwerk {
         }
         let liste = personen
         let ablage = self.ablage
-        Task.detached { try? ablage?.sichern(liste) }
+        Task.detached {
+            try? ablage?.sichern(liste)
+            ablage?.personenOrdnerAnlegen(liste)
+        }
         // Neuer Name → neuer Unterordner für die Kopien dieser Person.
         if let alterName, alterName != p.name {
             for r in rechnungen where r.personID == p.id { sichern(r, still: true) }
@@ -161,16 +171,20 @@ final class Belegwerk {
         guard let ablage else { return }
         let fertig = neu
         Task {
-            let pfad = await Task.detached(priority: .utility) { () -> String? in
+            let pfad = await Task.detached(priority: .utility) { () -> Rechnung in
                 if let scan { try? ablage.scanSichern(scan, fuer: fertig.id) }
-                let pfad = ablage.belegAblegen(fertig, person: person)
                 var mitPfad = fertig
-                mitPfad.ordnerpfad = pfad
+                mitPfad.ordnerpfad = ablage.belegAblegen(fertig, person: person)
+                mitPfad.mahnungen = ablage.mahnungenAblegen(fertig, person: person)
                 try? ablage.sichern(mitPfad)
-                return pfad
+                return mitPfad
             }.value
-            if let i = rechnungen.firstIndex(where: { $0.id == fertig.id }), rechnungen[i].ordnerpfad != pfad {
-                rechnungen[i].ordnerpfad = pfad
+            if let i = rechnungen.firstIndex(where: { $0.id == fertig.id }) {
+                if rechnungen[i].ordnerpfad != pfad.ordnerpfad { rechnungen[i].ordnerpfad = pfad.ordnerpfad }
+                if rechnungen[i].mahnungen.map(\.ordnerpfad) != pfad.mahnungen.map(\.ordnerpfad),
+                   rechnungen[i].mahnungen.map(\.id) == pfad.mahnungen.map(\.id) {
+                    rechnungen[i].mahnungen = pfad.mahnungen
+                }
             }
             await erinnerungenPlanen()
         }
@@ -197,6 +211,104 @@ final class Belegwerk {
         if !vorher && nachher && r.archivVonHand == nil {
             meldung = Meldung(text: "Vollständig erstattet – ab ins Archiv", symbol: "archivebox.fill", feier: true)
         }
+    }
+
+    /// Ändert das Datum eines erledigten Schritts — etwa „überwiesen am",
+    /// wenn erst Tage später in der App bestätigt wurde.
+    func schrittDatum(_ pfad: WritableKeyPath<Rechnung, Date?>, an id: UUID, datum: Date) {
+        guard var r = rechnung(id), r[keyPath: pfad] != nil else { return }
+        r[keyPath: pfad] = datum
+        sichern(r)
+    }
+
+    // MARK: - Mahnungen
+
+    func mahnungAnhaengen(_ m: Mahnung, an id: UUID, scan: Data? = nil) {
+        guard var r = rechnung(id) else { return }
+        var neu = m
+        neu.hatScan = scan != nil
+        r.mahnungen.append(neu)
+        r.mahnungen.sort { $0.datum < $1.datum }
+        guard let scan, let ablage else {
+            sichern(r)
+            return
+        }
+        // Erst den Scan schreiben, dann sichern — beim Sichern wird er als
+        // Kopie in den Ordner gelegt und muss dafür schon da sein.
+        let mid = neu.id
+        let fertig = r
+        Task {
+            await Task.detached(priority: .utility) { try? ablage.scanSichern(scan, fuer: mid) }.value
+            sichern(fertig)
+        }
+    }
+
+    func mahnungSichern(_ m: Mahnung, an id: UUID) {
+        guard var r = rechnung(id), let i = r.mahnungen.firstIndex(where: { $0.id == m.id }) else { return }
+        r.mahnungen[i] = m
+        r.mahnungen.sort { $0.datum < $1.datum }
+        sichern(r)
+    }
+
+    func mahnungEntfernen(_ m: Mahnung, von id: UUID) {
+        guard var r = rechnung(id) else { return }
+        r.mahnungen.removeAll { $0.id == m.id }
+        let ablage = self.ablage
+        Task.detached { ablage?.mahnungEntfernen(m) }
+        sichern(r)
+    }
+
+    // MARK: - Seiten
+
+    /// Ersetzt den Scan (Seiten hinzugefügt, gelöscht, gedreht, umgestellt).
+    /// Die Kopie im Ordner wird beim Sichern neu geschrieben.
+    func scanErsetzen(_ pdf: Data, seiten: Int, rechnung r: Rechnung, zusatztext: String = "") {
+        var neu = r
+        neu.seiten = max(1, seiten)
+        if !zusatztext.isEmpty { neu.texterkennung += "\n" + zusatztext }
+        Vorschaubilder.shared.vergessen(r.id.uuidString)
+        sichern(neu, scan: pdf)
+    }
+
+    // MARK: - Abgleich
+
+    var empfaengerbuch: [Abgleich.Empfaenger] { Abgleich.empfaengerbuch(rechnungen) }
+
+    func doppelt(_ r: Rechnung, text: String, mahnung: Bool) -> Abgleich.Doppelfund? {
+        Abgleich.doppelt(r, text: text, mahnung: mahnung, in: rechnungen)
+    }
+
+    // MARK: - Ausdrucke
+
+    /// Rechnungen, für die noch Ausdrucke fehlen — nicht eingereicht, nicht
+    /// im Archiv, nicht gedruckt, und die Person braucht welche.
+    var ausstehendeKopien: [Rechnung] {
+        rechnungen.filter { r in
+            (aktivePersonID == nil || r.personID == aktivePersonID) && r.brauchtKopien(person(r.personID))
+        }
+        .sorted { ($0.rechnungsdatum ?? Kalendertag($0.erfasstAm)) < ($1.rechnungsdatum ?? Kalendertag($1.erfasstAm)) }
+    }
+
+    /// Druckt die Belege, jeden so oft wie angegeben, auf A4 — ein großer
+    /// Beleg je Blatt, kleine (Rezept, Kassenbon) in Originalgröße
+    /// nebeneinander. Mit gemerktem Drucker ohne Rückfrage. Gelingt es,
+    /// werden die Rechnungen als gedruckt vermerkt.
+    @discardableResult
+    func drucken(_ eintraege: [(rechnung: Rechnung, pdf: Data, exemplare: Int)], name: String) async -> Bool {
+        let auftrag = eintraege.filter { $0.exemplare > 0 }
+        guard !auftrag.isEmpty,
+              let daten = Druckwerk.bogen(auftrag.map { ($0.pdf, $0.exemplare) }) else { return false }
+        let ok = await Druckwerk.drucken(daten, name: name, drucker: einstellungen.druckerURL.flatMap(URL.init(string:)))
+        guard ok else { return false }
+        for e in auftrag {
+            guard var r = rechnung(e.rechnung.id) else { continue }
+            r.gedrucktAm = Date()
+            sichern(r, still: true)
+        }
+        let blaetter = auftrag.reduce(0) { $0 + $1.exemplare }
+        meldung = Meldung(text: blaetter == 1 ? "1 Ausdruck an den Drucker geschickt" : "\(blaetter) Ausdrucke an den Drucker geschickt",
+                          symbol: "printer.fill")
+        return true
     }
 
     func ablegen(_ r: Rechnung, insArchiv: Bool) {

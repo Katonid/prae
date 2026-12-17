@@ -18,6 +18,8 @@
 
 	<key>NSCameraUsageDescription</key>
 	<string>Damit du Arztrechnungen mit der Kamera scannen kannst. Die Bilder bleiben auf deinen Geräten und in deiner iCloud.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Damit du Rechnungsseiten als Fotos sichern und in Apps einreichen kannst, die nur Bilder annehmen – und den GiroCode als Bild.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Damit nur du deine Arztrechnungen öffnen kannst.</string>
 
