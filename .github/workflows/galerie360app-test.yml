@@ -15,23 +15,66 @@ on:
       - 'galerie360/galerie/**'
       - '.github/workflows/galerie360app-test.yml'
   workflow_dispatch:
+    inputs:
+      versuch:
+        description: 'Versuch 1–4 (setzt die Läuferwache; bestimmt den macOS-Läufer)'
+        type: string
+        default: '1'
 
 concurrency:
   group: galerie360app-test-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # Linux, vor jedem macOS-Auftrag: Quelltext vorprüfen, Läufer für diesen
+  # Versuch wählen, und nach einem Merge erkennen, ob der Stand auf dem
+  # Zweig schon grün geprüft wurde (dann läuft hier nichts mehr). Siehe
+  # .github/scripts/laeufer.py und die CLAUDE.md im Wurzelverzeichnis.
+  vorpruefung:
+    name: Vorprüfung (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      laeufer: ${{ steps.waehlen.outputs.laeufer }}
+      bauen: ${{ steps.waehlen.outputs.bauen }}
+    steps:
+      - name: Quelltext holen
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Quelltext vorprüfen
+        run: python3 scripts/swift-quelltext-pruefen.py Galerie360iOS
+
+      - name: Läufer wählen
+        id: waehlen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ABLAUF: galerie360app-test.yml
+          VERSUCH: ${{ inputs.versuch }}
+          EREIGNIS: ${{ github.event_name }}
+          ZWEIG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          python3 .github/scripts/laeufer.py waehlen | tee -a "$GITHUB_OUTPUT"
+
   test:
     name: Unit-Tests (iOS-Simulator)
-    runs-on: macos-latest
+    needs: [vorpruefung]
+    if: needs.vorpruefung.outputs.bauen == 'ja'
+    # Versuch 1–2: macos-latest; 3: macos-26-intel; 4: macos-15.
+    runs-on: ${{ needs.vorpruefung.outputs.laeufer }}
     timeout-minutes: 30
 
     steps:
       - name: Quelltext holen
         uses: actions/checkout@v4
 
-      - name: Quelltext vorprüfen
-        run: python3 scripts/swift-quelltext-pruefen.py Galerie360iOS
+      - name: Xcode wählen
+        run: bash .github/scripts/xcode-waehlen.sh
 
       - name: Werkzeuge zeigen
         run: xcodebuild -version
@@ -86,15 +129,18 @@ jobs:
     # Fotos-Zugriff mit der iOS-App (Ordner Gemeinsam/). „iOS-Apps bauen" kennt nur das
     # iOS-Ziel — übersetzt wird sie deshalb hier, für den tvOS-Simulator.
     name: Apple-TV-App übersetzen
-    runs-on: macos-latest
+    needs: [vorpruefung]
+    if: needs.vorpruefung.outputs.bauen == 'ja'
+    # Versuch 1–2: macos-latest; 3: macos-26-intel; 4: macos-15.
+    runs-on: ${{ needs.vorpruefung.outputs.laeufer }}
     timeout-minutes: 30
 
     steps:
       - name: Quelltext holen
         uses: actions/checkout@v4
 
-      - name: Quelltext vorprüfen
-        run: python3 scripts/swift-quelltext-pruefen.py Galerie360iOS
+      - name: Xcode wählen
+        run: bash .github/scripts/xcode-waehlen.sh
 
       - name: Übersetzen (tvOS-Simulator)
         run: |
@@ -123,12 +169,18 @@ jobs:
     # Übersetzen allein sagt nichts darüber, ob der Betrachter aufgeht. Bei einem Absturz
     # steht der Bericht (Ausnahme und Aufrufkette) im Protokoll.
     name: Apple-TV-Betrachter starten
-    runs-on: macos-latest
+    needs: [vorpruefung, tvos]
+    if: needs.vorpruefung.outputs.bauen == 'ja'
+    # Versuch 1–2: macos-latest; 3: macos-26-intel; 4: macos-15.
+    runs-on: ${{ needs.vorpruefung.outputs.laeufer }}
     timeout-minutes: 35
 
     steps:
       - name: Quelltext holen
         uses: actions/checkout@v4
+
+      - name: Xcode wählen
+        run: bash .github/scripts/xcode-waehlen.sh
 
       - name: Apple-TV-Simulator wählen und starten
         id: sim
@@ -289,8 +341,8 @@ jobs:
     # keinen macOS-Läufer.
     name: Web-Galerie im Browser
     runs-on: ubuntu-latest
-    needs: test
-    if: always()
+    needs: [vorpruefung, test]
+    if: ${{ !cancelled() && needs.vorpruefung.outputs.bauen == 'ja' }}
     timeout-minutes: 15
 
     steps:
@@ -320,3 +372,32 @@ jobs:
           npm install --no-save --silent playwright@1.49.1
           npx playwright install --with-deps chromium > /dev/null
           node Galerie360iOS/scripts/web-probe.js /tmp/web-probe
+
+  # Ordnet rote macOS-Aufträge ein. Nur bei Läufer-Engpass oder
+  # Umgebungsfehler (nie bei Programmfehlern) stößt sie nach einer Pause
+  # einen neuen Versuch an, bei Bedarf auf einem anderen Läufer.
+  laeuferwache:
+    name: Läuferwache
+    needs: [test, tvos, tvos-start]
+    if: ${{ !cancelled() && (needs.test.result == 'failure' || needs.test.result == 'cancelled' || needs.tvos.result == 'failure' || needs.tvos.result == 'cancelled' || needs.tvos-start.result == 'failure' || needs.tvos-start.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: write
+      contents: read
+      checks: read
+    steps:
+      - name: Quelltext holen
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+
+      - name: Einordnen und gegebenenfalls neu anstoßen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ABLAUF: galerie360app-test.yml
+          VERSUCH: ${{ inputs.versuch }}
+          ZWEIG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          EIGENE_AUFTRAEGE: Läuferwache,Vorprüfung (Linux)
+        run: python3 .github/scripts/laeufer.py wache

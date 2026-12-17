@@ -81,8 +81,23 @@ APPS = [
 GEMEINSAM = (
     ".github/workflows/ios-apps-build.yml",
     ".github/scripts/welche-apps.py",
+    ".github/scripts/xcode-waehlen.sh",
     "scripts/swift-quelltext-pruefen.py",
 )
+
+# Apps mit EIGENEM Arbeitsablauf, der sie bei jedem Push in ihren Ordner
+# ohnehin übersetzt (Unit-Tests bzw. Tafelbilds eigener Bau). Bei einer
+# gewöhnlichen Änderung baut „iOS-Apps bauen" sie NICHT noch einmal — das
+# war ein zweiter macOS-Auftrag für dieselbe Übersetzung (Ansage des
+# Nutzers 12/2026: keine unnötigen parallelen Aufträge). Keine davon wird
+# als Mac-App gebaut, es geht also nichts verloren. Von Hand angefordert
+# und beim Rundumbau sind sie weiter dabei.
+EIGENER_ABLAUF = {
+    "Tafelbild": "tafelbild-build.yml",
+    "Galerie360": "galerie360app-test.yml",
+    "Insta360Datum": "insta360datum-test.yml",
+    "PhotoLocator": "photolocator-test.yml",
+}
 
 LEER = "0000000000000000000000000000000000000000"
 
@@ -140,8 +155,44 @@ def geaenderte_dateien() -> list[str] | None:
     return None
 
 
+def schon_auf_zweig_gebaut(getroffen: list[dict[str, str]]) -> list[dict[str, str]]:
+    """Nach einem Merge auf den Hauptzweig: Apps, deren Stand auf dem Zweig
+    schon grün gebaut wurde, fallen heraus.
+
+    Nur wenn der Merge-Commit GENAU den Stand des Zweiges trägt (der Zweig
+    war auf dem neuesten Stand). Je App muss ein grüner Auftrag dieser App
+    an einem Commit vorliegen, nach dem sich ihr Ordner und das Gemeinsame
+    nicht mehr geändert haben. Im Zweifel wird gebaut.
+    """
+    if os.environ.get("EREIGNIS") != "push" or os.environ.get("ZWEIG") != os.environ.get("HAUPTZWEIG", "main"):
+        return getroffen
+    sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+    try:
+        import laeufer
+        eltern = laeufer.merge_ohne_neues(os.environ.get("SHA", "HEAD"))
+        if not eltern:
+            return getroffen
+        bleiben = []
+        for eintrag in getroffen:
+            ordner = eintrag["ordner"] + "/"
+            beruehrt = lambda d, o=ordner: d.startswith(o) or d in GEMEINSAM
+            if not laeufer.auf_zweig_gruen("ios-apps-build.yml", beruehrt, *eltern, eintrag["app"]):
+                bleiben.append(eintrag)
+        return bleiben
+    except Exception as fehler:  # noqa: BLE001 — im Zweifel bauen
+        print(f"Merge-Prüfung übersprungen: {fehler}", file=sys.stderr)
+        return getroffen
+
+
 def auswahl() -> tuple[list[dict[str, str]], str]:
     """Die zu bauenden Apps und ein Satz, warum."""
+    liste = [n.strip() for n in os.environ.get("LISTE", "").split(",") if n.strip()]
+    if liste:
+        # Von der Läuferwache: nur die Apps, die keinen Läufer bekamen.
+        treffer = [{"ordner": o, "app": a} for o, a in APPS if a in liste]
+        versuch = os.environ.get("VERSUCH", "?")
+        return treffer, f"Wiederholung (Versuch {versuch}) nach Läufer-Engpass: {', '.join(e['app'] for e in treffer)}."
+
     wunsch = os.environ.get("WUNSCH", "").strip()
     if wunsch and wunsch != "alle":
         treffer = [{"ordner": o, "app": a} for o, a in APPS if a == wunsch]
@@ -158,8 +209,12 @@ def auswahl() -> tuple[list[dict[str, str]], str]:
                 "sicherheitshalber alle.")
 
     if any(datei in GEMEINSAM for datei in dateien):
-        return ([{"ordner": o, "app": a} for o, a in APPS],
-                "Etwas Gemeinsames hat sich geändert — alle.")
+        alle = [{"ordner": o, "app": a} for o, a in APPS]
+        rest = schon_auf_zweig_gebaut(alle)
+        if len(rest) < len(alle):
+            return rest, (f"Etwas Gemeinsames hat sich geändert — alle, außer den "
+                          f"{len(alle) - len(rest)} schon auf dem Zweig grün gebauten.")
+        return alle, "Etwas Gemeinsames hat sich geändert — alle."
 
     getroffen = [
         {"ordner": ordner, "app": app}
@@ -168,8 +223,18 @@ def auswahl() -> tuple[list[dict[str, str]], str]:
     ]
     if not getroffen:
         return [], "Keine App-Ordner berührt — nichts zu bauen."
+    eigen = [e["app"] for e in getroffen if e["app"] in EIGENER_ABLAUF]
+    getroffen = [e for e in getroffen if e["app"] not in EIGENER_ABLAUF]
+    zusatz = f" (Eigener Ablauf baut: {', '.join(eigen)}.)" if eigen else ""
+    vorher = {e["app"] for e in getroffen}
+    getroffen = schon_auf_zweig_gebaut(getroffen)
+    schon = sorted(vorher - {e["app"] for e in getroffen})
+    if schon:
+        zusatz += f" (Auf dem Zweig schon grün gebaut: {', '.join(schon)}.)"
+    if not getroffen:
+        return [], "Nichts zu bauen." + zusatz
     namen = ", ".join(eintrag["app"] for eintrag in getroffen)
-    return getroffen, f"Geändert: {namen}."
+    return getroffen, f"Geändert: {namen}.{zusatz}"
 
 
 def main() -> None:

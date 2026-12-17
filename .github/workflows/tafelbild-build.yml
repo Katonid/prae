@@ -8,16 +8,63 @@ on:
     paths:
       - 'TafelbildiOS/**'
       - '.github/workflows/tafelbild-build.yml'
+      - '.github/scripts/tafelbild-ressourcen.py'
   workflow_dispatch:
+    inputs:
+      versuch:
+        description: 'Versuch 1–4 (setzt die Läuferwache; bestimmt den macOS-Läufer)'
+        type: string
+        default: '1'
 
 concurrency:
   group: tafelbild-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
+  # Linux, vor jedem macOS-Auftrag: Quelltext vorprüfen, Läufer für diesen
+  # Versuch wählen, und nach einem Merge erkennen, ob der Stand auf dem
+  # Zweig schon grün geprüft wurde (dann läuft hier nichts mehr). Siehe
+  # .github/scripts/laeufer.py und die CLAUDE.md im Wurzelverzeichnis.
+  vorpruefung:
+    name: Vorprüfung (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      laeufer: ${{ steps.waehlen.outputs.laeufer }}
+      bauen: ${{ steps.waehlen.outputs.bauen }}
+    steps:
+      - name: Quelltext holen
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Quelltext vorprüfen
+        run: python3 scripts/swift-quelltext-pruefen.py .
+
+      - name: Ressourcennamen auf Dopplung prüfen
+        run: python3 .github/scripts/tafelbild-ressourcen.py
+
+      - name: Läufer wählen
+        id: waehlen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ABLAUF: tafelbild-build.yml
+          VERSUCH: ${{ inputs.versuch }}
+          EREIGNIS: ${{ github.event_name }}
+          ZWEIG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+        run: |
+          python3 .github/scripts/laeufer.py waehlen | tee -a "$GITHUB_OUTPUT"
+
   build:
     name: Übersetzen (iOS-Simulator)
-    runs-on: macos-latest
+    needs: [vorpruefung]
+    if: needs.vorpruefung.outputs.bauen == 'ja'
+    # Versuch 1–2: macos-latest; 3: macos-26-intel; 4: macos-15.
+    runs-on: ${{ needs.vorpruefung.outputs.laeufer }}
     timeout-minutes: 30
 
     steps:
@@ -28,39 +75,8 @@ jobs:
           # zählt daraus die Commits.
           fetch-depth: 0
 
-      - name: Quelltext vorprüfen
-        run: python3 scripts/swift-quelltext-pruefen.py .
-
-      - name: Ressourcennamen auf Dopplung prüfen
-        run: |
-          # Xcode legt alle Ressourcen FLACH ins App-Bündel: Zwei Dateien
-          # gleichen Namens in verschiedenen Unterordnern überschreiben sich
-          # und lassen den Bau scheitern („duplicate output file"). Das
-          # passiert leicht, weil der synchronisierte Ordner jede Datei
-          # mitnimmt — einmal mit zwei README.md geschehen.
-          python3 - <<'PY'
-          import collections, os, sys
-
-          wurzel = "TafelbildiOS/Tafelbild"
-          namen = collections.defaultdict(list)
-          for ordner, _, dateien in os.walk(wurzel):
-              # Der Asset-Katalog wird eigens übersetzt, nicht flach kopiert.
-              if ".xcassets" in ordner:
-                  continue
-              for datei in dateien:
-                  if datei.endswith(".swift") or datei == ".DS_Store":
-                      continue
-                  namen[datei].append(os.path.join(ordner, datei))
-
-          doppelt = {n: p for n, p in namen.items() if len(p) > 1}
-          if doppelt:
-              for name, pfade in sorted(doppelt.items()):
-                  print(f"{name} liegt mehrfach:")
-                  for pfad in pfade:
-                      print(f"    {pfad}")
-              sys.exit("Gleiche Ressourcennamen — im Bündel würden sie sich überschreiben.")
-          print(f"{len(namen)} Ressourcen, alle Namen eindeutig.")
-          PY
+      - name: Xcode wählen
+        run: bash .github/scripts/xcode-waehlen.sh
 
       - name: Werkzeuge zeigen
         run: |
@@ -97,13 +113,19 @@ jobs:
 
   start:
     name: Starten (Simulator)
-    runs-on: macos-latest
+    needs: [vorpruefung, build]
+    if: needs.vorpruefung.outputs.bauen == 'ja'
+    # Versuch 1–2: macos-latest; 3: macos-26-intel; 4: macos-15.
+    runs-on: ${{ needs.vorpruefung.outputs.laeufer }}
     timeout-minutes: 30
     steps:
       - name: Quelltext holen
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
+
+      - name: Xcode wählen
+        run: bash .github/scripts/xcode-waehlen.sh
 
       - name: Simulator wählen
         id: sim
@@ -176,3 +198,32 @@ jobs:
           name: tafelbild-start
           path: start
           if-no-files-found: warn
+
+  # Ordnet rote macOS-Aufträge ein. Nur bei Läufer-Engpass oder
+  # Umgebungsfehler (nie bei Programmfehlern) stößt sie nach einer Pause
+  # einen neuen Versuch an, bei Bedarf auf einem anderen Läufer.
+  laeuferwache:
+    name: Läuferwache
+    needs: [build, start]
+    if: ${{ !cancelled() && (needs.build.result == 'failure' || needs.build.result == 'cancelled' || needs.start.result == 'failure' || needs.start.result == 'cancelled') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      actions: write
+      contents: read
+      checks: read
+    steps:
+      - name: Quelltext holen
+        uses: actions/checkout@v4
+        with:
+          sparse-checkout: .github
+
+      - name: Einordnen und gegebenenfalls neu anstoßen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ABLAUF: tafelbild-build.yml
+          VERSUCH: ${{ inputs.versuch }}
+          ZWEIG: ${{ github.ref_name }}
+          SHA: ${{ github.sha }}
+          EIGENE_AUFTRAEGE: Läuferwache,Vorprüfung (Linux)
+        run: python3 .github/scripts/laeufer.py wache
