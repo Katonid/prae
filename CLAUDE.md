@@ -148,6 +148,16 @@ betroffenen Apps). Höchstens drei Wiederholungen:
 | 3 | 6 min | `macos-26-intel` (Intel, eigener Pool) | 26.6 |
 | 4 | 10 min | `macos-15` (Apple Silicon, macOS 15) | 26.3, gewählt von `xcode-waehlen.sh` |
 
+Die Wache startet mit `always() && needs.X.result != 'success' &&
+needs.X.result != 'skipped'` — NICHT mit `!cancelled()` und nicht mit
+„`== 'failure' || == 'cancelled'`": Ein Auftrag ohne Läufer meldet keinen
+dieser Werte, die Wache wurde 12/2026 so zweimal übersprungen. Ob ein
+neuerer Lauf übernimmt, fragt sie nach Läufen DESSELBEN Ablaufs, nicht nach
+dem Zweigkopf (ein Commit, der die Pfade nicht berührt, stößt den Ablauf
+nicht an). Erprobt 12/2026: Engpass → Versuch 2 von selbst angestoßen;
+Versuch 3 auf `macos-26-intel` bekam sofort Läufer, während Apple Silicon
+über eine Stunde wartete — Tests, tvOS-Bau und -Start grün.
+
 Programmfehler und Zeitgrenzen werden nie wiederholt (eine Zeitgrenze
 kostet bis zu 45 macOS-Minuten je Versuch). Ist der Zweig inzwischen
 weiter, wiederholt sie nicht — der neuere Push baut. Sie wirkt auf jedem
@@ -181,6 +191,12 @@ damit ein Fehler dort gar keinen macOS-Läufer anfordert:
   und wurde dieser dort grün gebaut, baut `main` ihn nicht noch einmal
   (je App bzw. je Ablauf geprüft; im Zweifel wird gebaut). Nachgeprüft an
   den letzten acht Merges: jeder davon war ein reiner Doppelbau.
+  Voraussetzung: Der Zweig enthält den neuesten `main`. **Ist `main`
+  weitergerückt, nachdem auf dem Zweig schon gebaut wurde, `main` per
+  MERGE hereinholen, nicht per Rebase** — ein Rebase gibt allen Commits
+  neue Kennungen, die grünen Bauten hängen dann an keinem davon, und
+  `main` baut alles noch einmal. (Die Regel „Arbeit beginnt mit Rebase"
+  oben gilt für den BEGINN einer Arbeit, wenn noch nichts gebaut ist.)
 - Tafelbild, Galerie360, Insta360Datum und PhotoLocator übersetzt ihr
   eigener Ablauf; „iOS-Apps bauen" lässt sie bei gewöhnlichen Änderungen
   aus (`EIGENER_ABLAUF` in `welche-apps.py`). Beim Rundumbau und von Hand
