@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Keine eigene Verschlüsselung (Pflicht für jede App dieses Repos);
+	     zusätzlich als Build-Einstellung gesetzt. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+
+	<!-- Deutsch, damit iOS auch Systemeigenes (Scanner, Dateiwähler,
+	     Teilen-Blatt) deutsch zeigt — dieselbe Falle wie Tafelbild 1.0.59. -->
+	<key>CFBundleDevelopmentRegion</key>
+	<string>de</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>de</string>
+	</array>
+
+	<key>NSCameraUsageDescription</key>
+	<string>Damit du Arztrechnungen mit der Kamera scannen kannst. Die Bilder bleiben auf deinen Geräten und in deiner iCloud.</string>
+	<key>NSFaceIDUsageDescription</key>
+	<string>Damit nur du deine Arztrechnungen öffnen kannst.</string>
+
+	<!-- Der Ordner der App in iCloud Drive wird SICHTBAR („Belegmappe“).
+	     Darin liegen die Rechnungen gut benannt je Person und Jahr. -->
+	<key>NSUbiquitousContainers</key>
+	<dict>
+		<key>iCloud.de.familie.belegmappe</key>
+		<dict>
+			<key>NSUbiquitousContainerIsDocumentScopePublic</key>
+			<true/>
+			<key>NSUbiquitousContainerName</key>
+			<string>Belegmappe</string>
+			<key>NSUbiquitousContainerSupportedFolderLevels</key>
+			<string>Any</string>
+		</dict>
+	</dict>
+
+	<!-- Ohne iCloud: der Ordner unter „Auf meinem iPhone“ in Dateien. -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+</dict>
+</plist>

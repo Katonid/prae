@@ -52,6 +52,7 @@ APPS = [
     ("AbfahrtstafeliOS", "Abfahrtstafel"),
     ("AlarmiOS", "Alarm"),
     ("AnstossiOS", "Anstoss"),
+    ("BelegmappeiOS", "Belegmappe"),
     ("CadUsdEuriOS", "CadUsdEur"),
     ("ChronikiOS", "Chronik"),
     ("FernwehiOS", "Fernweh"),
