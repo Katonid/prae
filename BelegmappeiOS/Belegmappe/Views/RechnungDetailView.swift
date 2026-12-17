@@ -147,14 +147,16 @@ struct RechnungDetailView: View {
             MahnungEditor(rechnungID: r.id, mahnung: Mahnung(datum: .heute, stufe: min(3, (r.mahnstufe ?? 0) + 1)), neu: true)
         }
         .sheet(item: $mahnungBearbeiten) { m in MahnungEditor(rechnungID: r.id, mahnung: m, neu: false) }
-        .sheet(item: Binding(get: { mahnungAnsehen.map(Ansicht.init) }, set: { mahnungAnsehen = $0?.url })) { a in
+        // Dokumente bildschirmfüllend (1.0.11, Ansage des Nutzers: „nur ein
+        // kleines Fenster") — ein Blatt ist auf dem iPad ein Formular in der Mitte.
+        .fullScreenCover(item: Binding(get: { mahnungAnsehen.map(Ansicht.init) }, set: { mahnungAnsehen = $0?.url })) { a in
             DokumentView(url: a.url, titel: "Mahnung", teilen: nil)
         }
         .sheet(isPresented: $ueberweisen) { UeberweisungView(id: r.id) }
         .sheet(isPresented: $formatOffen) {
             if let scan { FormatView(rechnungID: r.id, scan: scan, vorschlag: formatVorschlag) }
         }
-        .sheet(isPresented: $dokumentOffen) {
+        .fullScreenCover(isPresented: $dokumentOffen) {
             if let scan { DokumentView(url: scan, titel: r.titel, teilen: teilen) }
         }
         .confirmationDialog("Rechnung löschen?", isPresented: $loeschfrage, titleVisibility: .visible) {
@@ -854,7 +856,7 @@ struct PDFAnsicht: UIViewRepresentable {
     }
 }
 
-/// Ein PDF zum Ansehen in einem Blatt — `sheet(item:)` braucht etwas Identifizierbares.
+/// Ein PDF zum Ansehen — `fullScreenCover(item:)` braucht etwas Identifizierbares.
 struct Ansicht: Identifiable {
     let url: URL
     var id: String { url.path }

@@ -35,6 +35,7 @@
   1.0.9 (10): Beidseitig drucken (`Bogenplan`), „Einreichen" mit Anzahl
   und Summe für den Antrag, Druckaufträge zurücknehmen.
   1.0.10 (11): Kranken- oder Pflegeversicherung je Beleg.
+  1.0.11 (12): Dokumentansicht (Rechnung und Mahnung) bildschirmfüllend.
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - Zweck (Ansage des Nutzers, 12/2026): Arztrechnungen als Privatpatient mit
@@ -337,6 +338,12 @@
   einen zweiten Umschalter: Anzahl, Summe, Liste und frühere Einreichungen
   je Versicherung (`Einreichung.offen/frueher(…, versicherung:)`), weil
   beide getrennt eingereicht werden. Tabelle: Spalte „Versicherung".
+- **Dokumentansicht bildschirmfüllend** (1.0.11, Ansage des Nutzers:
+  „es öffnet sich nur ein kleines Fenster"). `DokumentView` (Rechnung und
+  Mahnung) kommt als `fullScreenCover` statt `sheet` — auf dem iPad ist ein
+  Blatt ein Formular in der Mitte. Fertig, Teilen und Drucken bleiben in
+  der Leiste; Wegwischen gibt es im Vollbild nicht, also nie ohne
+  „Fertig"-Knopf zeigen.
 - **Mahnungen** (`Rechnung.mahnungen`, `Mahnung`): Stufe 0 =
   Zahlungserinnerung … 3 = letzte Mahnung. Die Frist der jüngsten Mahnung
   ersetzt das Zahlungsziel (`zahlenBis`) — für Dringlichkeit, Sortierung,
