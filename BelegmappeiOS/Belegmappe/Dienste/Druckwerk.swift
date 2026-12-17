@@ -35,7 +35,7 @@ enum Druckwerk {
     }
 
     /// Beidseitig drucken? Gerätesache (Einstellungen → Drucker), Vorgabe ja.
-    static var beidseitig: Bool {
+    nonisolated static var beidseitig: Bool {
         UserDefaults.standard.object(forKey: "beidseitig") as? Bool ?? true
     }
 
