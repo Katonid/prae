@@ -21,7 +21,7 @@
 	<key>NSFaceIDUsageDescription</key>
 	<string>Damit nur du deine Arztrechnungen öffnen kannst.</string>
 
-	<!-- Der Ordner der App in iCloud Drive wird SICHTBAR („Belegmappe“).
+	<!-- Der Ordner der App in iCloud Drive wird SICHTBAR („Arztrechnungen“ — so heißt die App auf dem Homescreen).
 	     Darin liegen die Rechnungen gut benannt je Person und Jahr. -->
 	<key>NSUbiquitousContainers</key>
 	<dict>
@@ -30,7 +30,7 @@
 			<key>NSUbiquitousContainerIsDocumentScopePublic</key>
 			<true/>
 			<key>NSUbiquitousContainerName</key>
-			<string>Belegmappe</string>
+			<string>Arztrechnungen</string>
 			<key>NSUbiquitousContainerSupportedFolderLevels</key>
 			<string>Any</string>
 		</dict>

@@ -15,7 +15,7 @@ enum Sperre {
         }
         do {
             return try await kontext.evaluatePolicy(.deviceOwnerAuthentication,
-                                                    localizedReason: "Belegmappe entsperren")
+                                                    localizedReason: "Arztrechnungen entsperren")
         } catch {
             return false
         }

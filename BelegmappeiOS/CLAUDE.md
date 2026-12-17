@@ -8,12 +8,15 @@
   SwiftUI, keine Fremdbibliotheken). Bundle-Id `de.familie.belegmappe`,
   iCloud-Behälter `iCloud.de.familie.belegmappe` — nach dem ersten Signieren
   nicht mehr ändern.
-- **Name:** Homescreen „Belegmappe". Im App Store gedacht als
-  „Belegmappe – Arztrechnungen" (Wunsch des Nutzers 12/2026: beides, damit
-  der Name möglichst frei ist; ob er frei ist, sagt erst App Store Connect).
+- **Name:** Homescreen **„Arztrechnungen"** (`INFOPLIST_KEY_CFBundleDisplayName`,
+  Ansage des Nutzers 12/2026 zu 1.0.1), ebenso der sichtbare iCloud-Ordner
+  (`NSUbiquitousContainerName`). Im App Store „Belegmappe – Arztrechnungen"
+  (vom Nutzer bestätigt). Projekt, Ziel, Bundle-Id und Behälter heißen
+  weiter „Belegmappe" — nicht umbenennen. Der Auftakt und die Begrüßung
+  zeigen „Belegmappe" als Marke.
 - **Versionierung:** Patch + Build je +1 bei jeder neuen Fassung
   (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
-  Erste Fassung: 1.0.0 (1).
+  Erste Fassung: 1.0.0 (1). 1.0.1 (2): Tabellenexport, Name „Arztrechnungen".
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - Zweck (Ansage des Nutzers, 12/2026): Arztrechnungen als Privatpatient mit
@@ -88,6 +91,24 @@
   Mediathek** (`VNDetectDocumentSegmentationRequest` +
   `CIPerspectiveCorrection`; der Dokumentscanner der Kamera entzerrt
   selbst). Erkannt wird am UNGEFILTERTEN Bild.
+- `Dienste/Tabellenexport.swift` — **Excel-Arbeitsmappe (.xlsx)**, reine
+  Foundation, selbst geschrieben (Zip „gespeichert" ohne Kompression +
+  SpreadsheetML). Warum .xlsx (Frage des Nutzers, 12/2026): Das
+  Numbers-Format ist nicht offengelegt und nicht schreibbar, CSV kennt
+  keine Formatierung; .xlsx öffnen Numbers, Excel, Google Tabellen und die
+  iOS-Vorschau. Blatt „Rechnungen" (20 Spalten, Bänder „Krankenkasse" und
+  „Beihilfe", farbige Stand-Zellen, Streifen, echte Datums- und Eurozellen,
+  Summen als Formel mit hinterlegtem Wert, Filter, fixierter Kopf,
+  Druck quer auf Seitenbreite) und Blatt „Übersicht" (Kennzahlen, je Jahr,
+  je Person, Erstattungssätze). Die Reihenfolge von `Zellstil` MUSS zu
+  `cellXfs` in `stilXML` passen. `ExportView` wählt aus (Alle/Offen/Archiv,
+  Person, Rechnungsjahr), zeigt eine Mini-Vorschau, öffnet die fertige
+  Datei gleich in QuickLook und legt sie auf Wunsch in
+  `Arztrechnungen/Tabellen/` ab. **Prüfen ohne iPhone:**
+  `sh BelegmappeiOS/Tests/tabelle-pruefen.sh` (Zip, XML, openpyxl;
+  rendert mit LibreOffice ein PDF zum Ansehen). Lehre: Bitschiebereien mit
+  `??` in EINEM Ausdruck bringen den Swift-Compiler an seine Zeitgrenze —
+  in Zwischenwerte mit Typangabe zerlegen.
 - `Dienste/PDFWerk.swift`, `GiroCode.swift` (EPC069-12, Fassung 002),
   `Sperre.swift` (`deviceOwnerAuthentication` — Gerätecode als Rückfall),
   `Erinnerungen.swift` (bei jeder Änderung alle neu planen; `vorlauf` Tage
@@ -133,11 +154,13 @@
   `iCloud.de.familie.belegmappe` anhaken bzw. mit „+" anlegen. **Ein grüner
   Bau in GitHub Actions beweist nicht, dass sich die App signieren lässt.**
 
-## Nicht gemessen (1.0.0)
+## Nicht gemessen (1.0.0/1.0.1)
 
 Gebaut ohne Gerät. Gemessen sind die Leserregeln (49 Prüfungen an
 nachgebauten Rechnungen). Nicht gesehen: wie die Erkennung an ECHTEN
 Rechnungen trifft, wie Apple Intelligence antwortet, ob der iCloud-Abgleich
 zwischen zwei Geräten rund läuft, wie der Auftakt auf einem Gerät wirkt und
-ob die Banking-Apps des Nutzers den GiroCode lesen. **Nicht als erledigt
+ob die Banking-Apps des Nutzers den GiroCode lesen. Die Tabelle ist mit
+openpyxl und LibreOffice geprüft, NICHT in Numbers oder Excel geöffnet.
+**Nicht als erledigt
 darstellen.**
