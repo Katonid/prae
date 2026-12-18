@@ -184,6 +184,30 @@ erwarte("Verordnet", v.verordnetVon, "Dr. med. Andreas Huber", "Rezept")
 erwarte("Betrag", v.betragCent, 3948, "Rezept")
 erwarte("kein Ziel", v.faelligAm, nil, "Rezept")
 erwarte("keine Mahnung", v.mahnung, false, "Rezept")
+erwarte("Arzneimittel aus Rp.", v.leistung, "Ibuprofen 600 mg, Pantoprazol 20 mg", "Rezept")
+
+// Stempel des Hausarztes mit „Akupunktur" (Ansage des Nutzers, 1.0.18):
+// Das ist sein Angebot, nicht das Gekaufte.
+let stempelRezept = """
+Privatrezept
+Rp.
+Amoxicillin 1000 mg 20 Stück N2
+Dr. med. Petra Sommer
+Allgemeinmedizin · Akupunktur · Naturheilverfahren
+Ahornweg 2 · 48143 Münster
+Münster, den 10.12.2026
+Apotheke am Dom
+PZN 04567890 14,20
+"""
+v = Rechnungsleser.lesen(stempelRezept, heute: heute)
+erwarte("kein Akupunktur", v.leistung, "Amoxicillin 1000 mg", "Rezept mit Stempel")
+erwarte("Verordnet", v.verordnetVon?.contains("Sommer"), true, "Rezept mit Stempel")
+let ohneRp = Rechnungsleser.lesen("Dr. med. Petra Sommer\nAllgemeinmedizin · Akupunktur\nBetrag 14,20 €", heute: heute, apotheke: true)
+erwarte("gewählt Apotheke → Apotheke", ohneRp.apotheke, true, "Rezept mit Stempel")
+erwarte("ohne Rp. → Arzneimittel", ohneRp.leistung, "Arzneimittel", "Rezept mit Stempel")
+let kiAkupunktur = Lesevorschlag()
+var kiA = kiAkupunktur; kiA.leistung = "Akupunktur"
+erwarte("KI überschreibt Apotheke nicht", KILeser.vereinen(regeln: v, ki: kiA).leistung, "Amoxicillin 1000 mg", "Rezept mit Stempel")
 
 // MARK: 6. Kassenbon einer Apotheke
 
@@ -200,6 +224,7 @@ Rückgeld 2,15
 """
 
 v = Rechnungsleser.lesen(bon, heute: heute)
+erwarte("Arzneimittel vom Bon", v.leistung, "Nasenspray 0,1%, Vitamin D3 1000 IE", "Bon")
 erwarte("Apotheke", v.apotheke, true, "Bon")
 erwarte("Apothekenname", v.aussteller, "Apotheke am Rathaus", "Bon")
 erwarte("Betrag", v.betragCent, 1785, "Bon")
@@ -828,6 +853,44 @@ do {
     erwarte("Kasse direkt: aber bei der Beihilfe", plan["Beihilfe – Karin Beispiel/Klinik.pdf"], o4.id, fall)
     erwarte("Anzahl", plan.count, 6, fall)
     erwarte("ohne Person", Einreichordner.unterordner(.kasse, .kranken, person: " "), "Krankenkasse – Ohne Person", fall)
+}
+
+// MARK: Namensvorschläge (1.0.18)
+
+do {
+    let fall = "Namensbuch"
+    let t0 = Date(timeIntervalSince1970: 1_700_000_000)
+    func beleg(_ arzt: String, _ tage: Double, apotheke: Bool = false, verordnet: String = "") -> Rechnung {
+        var r = Rechnung()
+        r.aussteller = arzt
+        r.erfasstAm = t0.addingTimeInterval(tage * 86_400)
+        if apotheke { r.art = .apotheke; r.verordnetVon = verordnet; r.leistung = "Arzneimittel" }
+        return r
+    }
+    let liste = [beleg("Dr. med. Petra Sommer", 1), beleg("Dr. med. Petra Sommer", 2), beleg("dr. med. petra sommer ", 0),
+                 beleg("Dr. Andreas Huber", 3), beleg("Dr. Hubre", 4),
+                 beleg("Löwen-Apotheke", 5, apotheke: true, verordnet: "Dr. med. Petra Sommer")]
+    let arzte = Namensbuch.eintraege(liste, feld: .arzt, vergessen: [])
+    erwarte("zusammengefasst + Rezept zählt mit", arzte.first?.anzahl, 4, fall)
+    erwarte("häufigster zuerst", arzte.first?.name, "Dr. med. Petra Sommer", fall)
+    erwarte("Apotheke nicht bei Ärzten", arzte.contains { $0.name.contains("Apotheke") }, false, fall)
+    erwarte("Apotheke bei Apotheken", Namensbuch.eintraege(liste, feld: .apotheke, vergessen: []).first?.name, "Löwen-Apotheke", fall)
+    erwarte("„som\u{201C} → Sommer", Namensbuch.vorschlaege("som", in: arzte).map(\.name), ["Dr. med. Petra Sommer"], fall)
+    erwarte("„hub\u{201C} → beide", Set(Namensbuch.vorschlaege("Hub", in: arzte).map(\.name)), ["Dr. Andreas Huber", "Dr. Hubre"], fall)
+    erwarte("„dr an\u{201C}", Namensbuch.vorschlaege("dr an", in: arzte).map(\.name), ["Dr. Andreas Huber"], fall)
+    erwarte("ein Buchstabe: nichts", Namensbuch.vorschlaege("s", in: arzte).isEmpty, true, fall)
+    erwarte("schon genau da: nichts", Namensbuch.vorschlaege("Dr. Andreas Huber", in: arzte).isEmpty, true, fall)
+    erwarte("Mitte eines Wortes zählt nicht", Namensbuch.vorschlaege("ommer", in: arzte).isEmpty, true, fall)
+    let falsch = arzte.first { $0.name == "Dr. Hubre" }!
+    let weg = Namensbuch.vergessen(falsch, feld: .arzt, in: [], am: t0.addingTimeInterval(10 * 86_400))
+    let danach = Namensbuch.eintraege(liste, feld: .arzt, vergessen: weg)
+    erwarte("vergessen", danach.contains { $0.name == "Dr. Hubre" }, false, fall)
+    erwarte("nur in diesem Feld", Namensbuch.eintraege(liste, feld: .empfaenger, vergessen: weg).isEmpty, true, fall)
+    let neuErfasst = liste + [beleg("Dr. Hubre", 11)]
+    erwarte("neu erfasst → wieder da", Namensbuch.eintraege(neuErfasst, feld: .arzt, vergessen: weg).contains { $0.name == "Dr. Hubre" }, true, fall)
+    let daten = try! JSONEncoder().encode(weg)
+    erwarte("Liste sichern und lesen", try! JSONDecoder().decode([Vergessen].self, from: daten), weg, fall)
+    erwarte("Umlaut gleich", Namensbuch.schluessel("Dr. Müller"), Namensbuch.schluessel("dr. muller"), fall)
 }
 
 // MARK: Grundtypen

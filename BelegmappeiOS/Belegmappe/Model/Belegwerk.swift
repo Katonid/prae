@@ -76,6 +76,8 @@ final class Belegwerk {
     var geladen = false
     var ablage: Ablage?
     var unlesbar = 0
+    /// Namen, die nicht mehr vorgeschlagen werden (`Namensbuch`).
+    var vergessen: [Vergessen] = []
     var ausstehend = 0
 
     /// Für wen gerade gearbeitet wird; `nil` heißt „alle".
@@ -141,11 +143,29 @@ final class Belegwerk {
         let sortiert = bestand.rechnungen.sorted { $0.erfasstAm > $1.erfasstAm }
         if sortiert != rechnungen { rechnungen = sortiert }
         unlesbar = bestand.unlesbar
+        if bestand.vergessen != vergessen { vergessen = bestand.vergessen }
         ausstehend = bestand.ausstehend
         if let id = aktivePersonID, !personen.contains(where: { $0.id == id }) { aktivePersonID = nil }
         Task.detached(priority: .utility) { ablage.personenOrdnerAnlegen(personen) }
         einreichOrdnerAktualisieren()
         await erinnerungenPlanen()
+    }
+
+    // MARK: - Namensvorschläge
+
+    /// Bekannte Einträge eines Feldes aus allen Rechnungen.
+    func namen(_ feld: Namensfeld) -> [Namensbuch.Eintrag] {
+        Namensbuch.eintraege(rechnungen, feld: feld, vergessen: vergessen)
+    }
+
+    /// Ein Eintrag wird nicht mehr vorgeschlagen — bis er in einem neu
+    /// erfassten Beleg wieder vorkommt.
+    func vergiss(_ e: Namensbuch.Eintrag, feld: Namensfeld) {
+        vergessen = Namensbuch.vergessen(e, feld: feld, in: vergessen)
+        let liste = vergessen
+        let ablage = self.ablage
+        Task.detached { try? ablage?.sichern(vergessen: liste) }
+        meldung = Meldung(text: "„\(e.name)\u{201C} wird nicht mehr vorgeschlagen", symbol: "text.badge.minus")
     }
 
     // MARK: - Ordner „Zum Einreichen"

@@ -272,7 +272,7 @@ struct SeitenEditorView: View {
     /// Trägt aus dem Text der neuen Seiten nur ein, was bisher fehlte, und
     /// sagt, was es war.
     private func ergaenzen(_ r: inout Rechnung, aus neuerText: String) -> [String] {
-        let v = Rechnungsleser.lesen(r.texterkennung + "\n" + neuerText)
+        let v = Rechnungsleser.lesen(r.texterkennung + "\n" + neuerText, apotheke: r.istApotheke)
         var ergaenzt: [String] = []
         var kopie = r
         func leer(_ pfad: WritableKeyPath<Rechnung, String>, _ wert: String?, _ name: String) {

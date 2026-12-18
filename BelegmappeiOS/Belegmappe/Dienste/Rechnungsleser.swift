@@ -52,7 +52,9 @@ struct Lesevorschlag: Equatable, Sendable {
 /// (`Tests/LeserTest.swift`).
 enum Rechnungsleser {
 
-    static func lesen(_ text: String, heute: Kalendertag = .heute) -> Lesevorschlag {
+    /// `apotheke`: Der Nutzer hat „Apothekenbeleg scannen" gewählt — dann
+    /// gilt der Beleg als Apothekenbeleg, auch wenn die Merkmale fehlen.
+    static func lesen(_ text: String, heute: Kalendertag = .heute, apotheke: Bool = false) -> Lesevorschlag {
         let zeilen = text
             .components(separatedBy: .newlines)
             .map { $0.trimmingCharacters(in: .whitespaces) }
@@ -95,13 +97,16 @@ enum Rechnungsleser {
         v.direktabrechnung = istDirektabrechnung(zeilen)
         v.pflege = istPflege(zeilen)
 
-        if istApothekenbeleg(zeilen) {
+        if apotheke || istApothekenbeleg(zeilen) {
             // Der Arzt steht auf dem Rezept, die Apotheke hat abgerechnet.
             v.apotheke = true
             if let arzt = v.aussteller, !enthaelt(arzt, "apotheke") { v.verordnetVon = arzt }
             v.aussteller = apothekenname(zeilen)
             v.abrechnungsstelle = nil
-            v.leistung = "Arzneimittel"
+            // NICHT die Leistungsliste: Auf dem Rezept steht der Stempel des
+            // Arztes („Akupunktur · Naturheilverfahren"), das sind seine
+            // Angebote, nicht das Gekaufte (Ansage des Nutzers, 1.0.18).
+            v.leistung = arzneimittel(zeilen) ?? "Arzneimittel"
             v.faelligAm = nil
             v.faelligAngenommen = false
             v.zahlungsfristTage = nil
@@ -121,6 +126,45 @@ enum Rechnungsleser {
         }
         // „Löwen-Apotheke", „Apotheke am Markt" — aber nicht „apothekenpflichtig"
         return zeilen.prefix(max(8, zeilen.count / 2)).contains { enthaelt($0, #"apotheke\b"#) }
+    }
+
+    /// Was gekauft wurde: auf dem Rezept die Zeilen hinter „Rp.", auf dem
+    /// Bon die Zeilen mit Preis (ohne Summe, Bar, Rückgeld …). Höchstens
+    /// drei Namen, ohne Packungsgröße. `nil`, wenn nichts Sicheres dasteht.
+    static func arzneimittel(_ zeilen: [String]) -> String? {
+        let ende = #"^\s*(dr\.|prof\.|praxis|facharzt|fachärztin|ärztin|arzt\b)|apotheke\b|\bpzn\b|abgabedatum|,\s*den\s+\d|gesamt|summe|unterschrift|stempel"#
+        let nichtWare = #"summe|gesamt|betrag|zu zahlen|total|zwischen|bar\b|gegeben|rückgeld|rueckgeld|wechselgeld|mwst|ust\.?|steuer|ec-?karte|karte|girocard|zuzahlung|tel\.|fax|bon\b|kasse\b|^\s*\d"#
+        var namen: [String] = []
+        func aufnehmen(_ roh: String) {
+            var n = roh
+            // Menge, Packungsgröße, Preis am Ende weg
+            n = n.replacingOccurrences(of: #"\s+\d+\s*(stück|stk\.?|st\.?|x)\b.*$"#, with: "", options: [.regularExpression, .caseInsensitive])
+            n = n.replacingOccurrences(of: #"\s+\bN[123]\b.*$"#, with: "", options: .regularExpression)
+            n = n.replacingOccurrences(of: #"\s+\d{1,4},\d{2}\s*(€|eur)?\s*[a-z]?\s*$"#, with: "", options: [.regularExpression, .caseInsensitive])
+            n = n.trimmingCharacters(in: CharacterSet(charactersIn: " ,;:-–·\t"))
+            guard n.count >= 3, n.rangeOfCharacter(from: .letters) != nil,
+                  !namen.contains(n) else { return }
+            namen.append(String(n.prefix(40)))
+        }
+        // Rezept: hinter „Rp." bis zum Arzt, zur Apotheke oder zur Taxe
+        if let start = zeilen.firstIndex(where: { enthaelt($0, #"^\s*rp\.?(\s|$)"#) }) {
+            let erste = zeilen[start].replacingOccurrences(of: #"^\s*rp\.?\s*"#, with: "", options: [.regularExpression, .caseInsensitive])
+            if !erste.isEmpty { aufnehmen(erste) }
+            for z in zeilen[(start + 1)...] {
+                if enthaelt(z, ende) || namen.count >= 3 { break }
+                aufnehmen(z)
+            }
+        }
+        // Bon: Zeilen mit Preis am Ende
+        if namen.isEmpty {
+            for z in zeilen where namen.count < 3 {
+                guard !enthaelt(z, nichtWare), enthaelt(z, #"\d{1,4},\d{2}\s*(€|eur)?\s*[a-z]?\s*$"#) else { continue }
+                aufnehmen(z)
+            }
+        }
+        guard !namen.isEmpty else { return nil }
+        let text = namen.joined(separator: ", ")
+        return text.count > 70 ? String(text.prefix(70)) : text
     }
 
     static func apothekenname(_ zeilen: [String]) -> String? {

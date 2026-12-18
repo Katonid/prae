@@ -43,6 +43,8 @@
   1.0.15 (16): Ausfertigungen je Person (eigene Vorgabe, sonst Standard).
   1.0.16 (17): Ordner „Zum Einreichen" für die Beihilfe- und Kassen-App.
   1.0.17 (18): Schwarz-weiß oder farbig drucken (Vorgabe schwarz-weiß).
+  1.0.18 (19): Arzneimittel statt Arztstempel beim Apothekenbeleg,
+  Namensvorschläge aus früheren Eingaben (mit „Vergessen").
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - Zweck (Ansage des Nutzers, 12/2026): Arztrechnungen als Privatpatient mit
@@ -97,10 +99,10 @@
   Leistung (Fachgebiet + erkannte Leistungsarten), Behandlungszeitraum,
   Patient (ordnet die Person automatisch zu).
 - **Tests ohne iPhone:** `sh BelegmappeiOS/Tests/pruefen.sh` übersetzt
-  Grundtypen, Leser, Rechnung, Abgleich, Zeilenbau, Bogenplan, Einreichung, Steuerjahr und Bescheidleser mit `Tests/LeserTest.swift` als
+  Grundtypen, Leser, Rechnung, Abgleich, Namensbuch, Zeilenbau, Bogenplan, Einreichung, Steuerjahr, Bescheidleser und KILeser (ohne Modell) mit `Tests/LeserTest.swift` als
   Hauptprogramm (nachgebaute Belege: Internist, PVS, Zahnarzt, Labor mit
   OCR-Fehler in der IBAN, Privatrezept, Kassenbon, Mahnung; dazu
-  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung, Seitenarten, Bankverbindung in der Fußzeile, Bogenplan, Druckaufträge, Einreichsumme, Pflegeversicherung, Phasen, Bescheide, Steuerjahr, Ausfertigungen je Person und Einreichordner; 290 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
+  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung, Seitenarten, Bankverbindung in der Fußzeile, Bogenplan, Druckaufträge, Einreichsumme, Pflegeversicherung, Phasen, Bescheide, Steuerjahr, Ausfertigungen je Person, Einreichordner, Arzneimittel und Namensbuch; 312 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
   Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die
   Tests laufen; wer eine echte Rechnung findet, an der eine Regel
   scheitert, baut sie (anonymisiert) als Fall nach.**
@@ -476,6 +478,40 @@
   gleichen ab — idempotent, also harmlos. NICHT gesehen: ob der
   Dateiwähler der Beihilfe-/DBK-App mehrere Dateien auf einmal nimmt und
   ob `shareddocuments://` den Unterordner wirklich öffnet.
+- **Apothekenbeleg: Arzneimittel statt Arztstempel** (1.0.18, Ansage des
+  Nutzers: „bei Apothekenrezepten taucht immer Akupunktur auf — das steht
+  im Stempel meines Hausarztes"). Ursache: `KILeser.vereinen` nahm die
+  Leistung des Sprachmodells IMMER, auch beim Apothekenbeleg — das Modell
+  liest jeden Beleg wie eine Arztrechnung und fand „Akupunktur" im Stempel.
+  Jetzt bleibt beim Apothekenbeleg die Leistung der Regeln. Dazu:
+  `Rechnungsleser.arzneimittel` liest die Zeilen hinter „Rp." (bis zum
+  Arzt, zur Apotheke, PZN, „, den 10.12.") bzw. auf dem Bon die Zeilen mit
+  Preis (ohne Summe, Betrag, Bar, Rückgeld, MwSt …), ohne Menge und
+  N1/N2/N3, höchstens drei — sonst „Arzneimittel". `lesen(_, apotheke:)`:
+  Hat der Nutzer „Apothekenbeleg scannen" gewählt, gilt der Beleg auch ohne
+  erkannte Merkmale als Apothekenbeleg (vorher lief er dann durch die
+  Arzt-Regeln samt Leistungsliste). `KILeser.swift` ist jetzt im
+  Prüfskript (übersetzt unter Linux ohne `FoundationModels`).
+- **Namensvorschläge** (1.0.18, Ansage des Nutzers: „nach den ersten
+  Buchstaben einen Vorschlag aus den zuvor eingegebenen Daten; eine
+  Fehleingabe soll sich löschen lassen"). `Model/Namensbuch.swift` (reine
+  Foundation, mit Tests). Das Gedächtnis sind die RECHNUNGEN selbst (wie
+  beim Empfängerbuch) — gleicht sich mit ab, keine Pflege. `Namensfeld`:
+  Arzt (auch „verordnet von"), Apotheke, Abrechnungsstelle, Empfänger,
+  Leistung, Arzneimittel. Gleich = `schluessel` (klein, ohne Akzente, ß→ss,
+  Leerraum); Name = jüngste Schreibweise; häufigste zuerst. Vorschlag ab
+  zwei Zeichen, jedes getippte Wort muss ANFANG eines Wortes sein („hub",
+  „dr an"), nicht, was schon genau dasteht. Im Formular (`feld(…,
+  namen:)`, Erfassen UND Bearbeiten) nur unter dem Feld mit Fokus, als
+  violette Kapseln; Tippen übernimmt, Gedrückthalten → „Nicht mehr
+  vorschlagen". **Vergessen** speichert nur den Schlüssel mit Datum
+  (`Vergessen`, `Daten/namensbuch.json`, wird mit iCloud abgeglichen und
+  vom `Wolkenwaechter` gesehen, weil `.json`); der Eintrag kommt zurück,
+  wenn er in einem SPÄTER ERFASSTEN Beleg steht (`erfasstAm` > Datum) —
+  nicht, wenn eine alte Rechnung mit dem Tippfehler nur neu gesichert
+  wird. Die Rechnungen selbst ändern sich nicht. Einstellungen →
+  Erfassen → „Gemerkte Namen" (`NamensbuchView`): je Feld, Suche, Anzahl
+  der Belege, Wischen → „Vergessen".
 - **Mahnungen** (`Rechnung.mahnungen`, `Mahnung`): Stufe 0 =
   Zahlungserinnerung … 3 = letzte Mahnung. Die Frist der jüngsten Mahnung
   ersetzt das Zahlungsziel (`zahlenBis`) — für Dringlichkeit, Sortierung,
