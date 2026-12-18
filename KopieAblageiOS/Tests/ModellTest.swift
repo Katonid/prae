@@ -315,5 +315,59 @@ do {
     pruefe(daten.flatMap { try? JSONDecoder().decode(Viereck.self, from: $0) } == schief, "Ecken lassen sich speichern")
 }
 
+// MARK: Vermessung (Größe mit der Kamera)
+
+do {
+    // A5 hochkant auf dem Tisch (y = Höhe des Tisches), Ecken im Umlauf.
+    func blatt(_ b: Double, _ h: Double, kipp: Double = 0) -> [Raumpunkt] {
+        let bm = b / 1000, hm = h / 1000
+        return [Raumpunkt(x: 0, y: 0.7, z: 0), Raumpunkt(x: bm, y: 0.7, z: kipp),
+                Raumpunkt(x: bm, y: 0.7, z: hm + kipp), Raumpunkt(x: 0, y: 0.7, z: hm)]
+    }
+    let k = Vermessung.kanten(blatt(148, 210))
+    pruefe(k.map { nahe($0.a, 148, 0.01) && nahe($0.b, 210, 0.01) } == true, "Kanten eines A5-Blattes")
+    pruefe(Vermessung.kanten(blatt(148, 210, kipp: 0.004)) != nil, "Leicht schräg gelegt ist noch ein Rechteck")
+
+    var schief = blatt(148, 210)
+    schief[2] = Raumpunkt(x: 0.2, y: 0.7, z: 0.26)   // eine Ecke auf der Hand
+    pruefe(Vermessung.kanten(schief) == nil, "Verzogenes Viereck zählt nicht")
+    var raute = blatt(148, 210)
+    raute[1].z += 0.08; raute[2].z += 0.08           // Parallelogramm: Kanten gleich, Winkel schief
+    pruefe(Vermessung.kanten(raute) == nil, "Parallelogramm zählt nicht")
+    pruefe(Vermessung.kanten(blatt(10, 15)) == nil, "Winzig zählt nicht")
+    pruefe(Vermessung.kanten(blatt(800, 900)) == nil, "Riesig zählt nicht")
+    pruefe(Vermessung.kanten(Array(blatt(148, 210).prefix(3))) == nil, "Drei Ecken zählen nicht")
+
+    let hoch = Vermessung.ausgerichtet(lang: 210, kurz: 148, bildHochkant: true)
+    pruefe(hoch.breite == 148 && hoch.hoehe == 210, "Hochkantes Bild: kurze Kante ist die Breite")
+    let quer = Vermessung.ausgerichtet(lang: 210, kurz: 148, bildHochkant: false)
+    pruefe(quer.breite == 210 && quer.hoehe == 148, "Queres Bild: lange Kante ist die Breite")
+
+    var r = Messreihe()
+    for w in [149.0, 147, 148] { r.hinzufuegen(a: w, b: 211) }
+    pruefe(r.ergebnis == nil && r.vorlaeufig != nil, "Zu wenige Messungen: noch kein Ergebnis")
+    for w in [148.5, 147.5] { r.hinzufuegen(a: 210, b: w) }
+    pruefe(r.ergebnis.map { nahe($0.lang, 210.5, 0.6) && nahe($0.kurz, 148, 0.6) } == true, "Fünf ruhige Messungen → Median, Seiten egal")
+    var unruhig = Messreihe()
+    for w in [140.0, 160, 148, 150, 135] { unruhig.hinzufuegen(a: w, b: 210) }
+    pruefe(unruhig.ergebnis == nil, "Unruhige Messung → kein Ergebnis")
+    for _ in 0..<5 { unruhig.hinzufuegen(a: 149, b: 210) }
+    pruefe(unruhig.ergebnis != nil, "Danach ruhig → Ergebnis")
+    for _ in 0..<30 { unruhig.hinzufuegen(a: 149, b: 210) }
+    pruefe(unruhig.anzahl == Messreihe.hoechstens, "Reihe bleibt begrenzt")
+    unruhig.leeren()
+    pruefe(unruhig.anzahl == 0 && unruhig.ergebnis == nil, "Leeren")
+
+    let a5 = Formatschaetzung.gemessen(breite: 151, hoehe: 206)
+    pruefe(a5.format == .a5 && a5.breite == 148 && a5.hoehe == 210, "Gemessen 151 × 206 → genau A5")
+    let a4quer = Formatschaetzung.gemessen(breite: 293, hoehe: 213)
+    pruefe(a4quer.format == .a4 && a4quer.breite == 297 && a4quer.hoehe == 210, "Quer gemessen → A4 quer")
+    let bon = Formatschaetzung.gemessen(breite: 78, hoehe: 243)
+    pruefe(bon.format == .bon80 && bon.breite == 80 && bon.hoehe == 243, "Bon: Breite rastet, Länge bleibt")
+    let frei = Formatschaetzung.gemessen(breite: 175, hoehe: 250)
+    pruefe(frei.format == .eigen && frei.breite == 175, "Kein Format → gemessene eigene Größe")
+    pruefe(Formatschaetzung.gemessen(breite: 125, hoehe: 180).format == .foto13x18, "Gemessen darf auch ein Fotoformat sein")
+}
+
 print("\(geprueft) Prüfungen, \(fehler) Fehler")
 exit(fehler == 0 ? 0 : 1)

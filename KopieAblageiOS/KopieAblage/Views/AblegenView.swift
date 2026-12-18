@@ -176,7 +176,17 @@ struct AblegenView: View {
         }
         schritt = seiten.count
         let titel = dateiname
-        let daten = await Task.detached(priority: .userInitiated) { PDFBau.durchsuchbar(seiten, titel: titel) }.value
+        let kennung = (ersetzt != nil ? sitzung.ersetztKennung : nil) ?? UUID().uuidString
+        let daten = await Task.detached(priority: .userInitiated) {
+            PDFBau.durchsuchbar(seiten, titel: titel, kennung: kennung)
+        }.value
+        // Die ganzen, ungefilterten Fotos dazu — für späteres vollständiges
+        // Nachbearbeiten. Scheitert das, ist das PDF trotzdem abgelegt.
+        let originale = sitzung.seiten.map { s in
+            (foto: s.quelle, angaben: Originalangaben(ecken: s.ecken, einstellung: s.einstellung,
+                                                      breiteMM: s.originalBreite, hoeheMM: s.originalHoehe))
+        }
+        let basis = ablage.originaleOrdner
         do {
             if let alt = ersetzt {
                 ergebnis = try ablage.ersetzen(alt, mit: daten, name: titel)
@@ -184,6 +194,7 @@ struct AblegenView: View {
                 ergebnis = try ablage.sichern(daten, name: titel)
             }
             sitzung.abgelegt = ergebnis
+            try? await Originale.sichern(originale, kennung: kennung, basis: basis)
         } catch {
             fehler = "Konnte nicht gespeichert werden: \(error.localizedDescription)"
         }

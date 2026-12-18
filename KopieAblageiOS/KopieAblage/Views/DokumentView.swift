@@ -36,7 +36,8 @@ struct DokumentView: View {
                 if holen {
                     VStack(spacing: 14) {
                         Markenzeichen(groesse: 90, schweben: true)
-                        Label("Wird aus iCloud geladen …", systemImage: "icloud.and.arrow.down")
+                        Label(pdf == nil ? "Wird aus iCloud geladen …" : "Originalfotos werden geholt …",
+                              systemImage: "icloud.and.arrow.down")
                             .font(.headline)
                             .symbolEffect(.pulse)
                     }
@@ -123,27 +124,43 @@ struct DokumentView: View {
         _ = await Druckwerk.drucken(boegen, name: dokument.name, bogen: bogen, farbig: farbig)
     }
 
-    /// Das abgelegte PDF zurück in die Druckvorschau: jede Seite als Bild
-    /// in ihrer echten Größe, Stil „Original" (es ist schon verbessert).
-    /// Dort lassen sich Ecken, Bild und Lage ändern; beim Ablegen wird das
-    /// alte Dokument ersetzt (abwählbar).
+    /// Das abgelegte Dokument zurück in die Druckvorschau. Gibt es seine
+    /// Originalfotos (eigene Kamera, Fotos — seit 1.0.3), kommen die
+    /// ganzen, ungefilterten Fotos mit Ecken, Einstellung und Größe:
+    /// Alles lässt sich neu setzen. Sonst die PDF-Seiten als Bild in ihrer
+    /// echten Größe, Stil „Original" (sie sind schon verbessert).
+    /// Beim Ablegen wird das alte Dokument ersetzt (abwählbar).
     private func nachbearbeiten() {
-        guard let daten = pdf?.dataRepresentation() ?? (try? Data(contentsOf: dokument.url)) else { return }
-        let roh = Bildeinstellung(stil: .original, schaerfe: 0)
-        let seiten = Eingangsleser.pdfSeiten(daten).map { e -> Eingangsbild in
-            var e = e
-            e.einstellung = roh
-            return e
+        guard let pdf else { return }
+        let kennung = Originale.kennung(in: pdf)
+        let daten = pdf.dataRepresentation()
+        Task {
+            withAnimation { holen = kennung != nil }
+            var seiten: [Eingangsbild] = []
+            if let kennung {
+                seiten = await Originale.laden(kennung: kennung, basis: ablage.originaleOrdner) ?? []
+            }
+            withAnimation { holen = false }
+            if seiten.isEmpty, let daten {
+                let roh = Bildeinstellung(stil: .original, schaerfe: 0)
+                seiten = Eingangsleser.pdfSeiten(daten).map { e -> Eingangsbild in
+                    var e = e
+                    e.einstellung = roh
+                    e.herkunft = .abgelegt
+                    return e
+                }
+            }
+            guard !seiten.isEmpty else {
+                zeigen("Seiten ließen sich nicht lesen")
+                return
+            }
+            let s = Sitzung()
+            s.ersetzt = dokument
+            s.ersetztKennung = kennung
+            letzteNacharbeit = s
+            nacharbeit = s
+            await s.hinzufuegen(eingang: seiten)
         }
-        guard !seiten.isEmpty else {
-            zeigen("Seiten ließen sich nicht lesen")
-            return
-        }
-        let s = Sitzung()
-        s.ersetzt = dokument
-        letzteNacharbeit = s
-        nacharbeit = s
-        Task { await s.hinzufuegen(eingang: seiten) }
     }
 
     /// Nach dem Nachbearbeiten: das neue PDF zeigen (evtl. neuer Name).

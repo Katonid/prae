@@ -92,13 +92,12 @@ struct BearbeitenView: View {
                     .environment(ablage)
             }
             .fullScreenCover(isPresented: $scannerOffen) {
-                Dokumentscanner { bilder in
+                ScanAnsicht { seiten in
                     scannerOffen = false
-                    Task { await sitzung.hinzufuegen(bilder) }
+                    Task { await sitzung.hinzufuegen(eingang: seiten) }
                 } abbruch: {
                     scannerOffen = false
                 }
-                .ignoresSafeArea()
             }
             .onChange(of: fotoAuswahl) { _, auswahl in
                 guard !auswahl.isEmpty else { return }
@@ -195,7 +194,7 @@ struct BearbeitenView: View {
 
                 Menu {
                     Button("Weitere Seite scannen", systemImage: "doc.viewfinder") { scannerOffen = true }
-                        .disabled(!Dokumentscanner.verfuegbar)
+                        .disabled(!ScanAnsicht.verfuegbar)
                     PhotosPicker(selection: $fotoAuswahl, maxSelectionCount: 20, matching: .images) {
                         Label("Aus Fotos", systemImage: "photo.on.rectangle")
                     }

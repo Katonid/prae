@@ -2,7 +2,7 @@
 
 Belege scannen, in Originalgröße drucken, auf Wunsch als durchsuchbares PDF ablegen.
 
-1. **Scannen** – Apples Dokumentscanner findet die Ecken, löst aus und zieht die Seite gerade (oder: Foto aus der Mediathek).
+1. **Scannen** – die eigene Kamera findet die Ecken, **misst die Größe** des Blattes (ARKit, mit LiDAR besonders schnell), löst von selbst aus und zieht die Seite gerade. Das ganze Foto bleibt erhalten, damit sich die Ecken später vollständig neu setzen lassen. (Apples Dokumentscanner ist in den Einstellungen weiter wählbar; oder: Foto aus der Mediathek.)
 2. **Druckvorschau** – die App schätzt die Originalgröße (Seitenverhältnis + Schrifthöhe) und legt die Seite in dieser Größe aufs Blatt. Verschieben, mit zwei Fingern skalieren, Format oder Breite in mm einstellen; Bildstil, Helligkeit, Kontrast, Schärfe je Seite.
 3. **Drucken** – im Maßstab 1 : 1, farbig oder schwarz-weiß.
 4. **Ablegen?** – Texterkennung auf dem Gerät, PDF mit unsichtbarer Textebene: markierbar, kopierbar, durchsuchbar. Liegt in **iCloud Drive › Kopie & Ablage** und erscheint auf allen Geräten (ohne iCloud: „Auf meinem iPhone › Kopie & Ablage“).

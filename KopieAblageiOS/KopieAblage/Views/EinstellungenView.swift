@@ -10,6 +10,7 @@ struct EinstellungenView: View {
     @AppStorage("nachDruckFragen") private var nachDruckFragen = true
     @AppStorage("datumVoran") private var datumVoran = true
     @State private var bild = Einstellungen.bild
+    @AppStorage("scanner") private var scanner: Scannerwahl = .messkamera
 
     var body: some View {
         NavigationStack {
@@ -29,6 +30,22 @@ struct EinstellungenView: View {
                     Text("Neue Scans")
                 } footer: {
                     Text("\(bild.stil.erklaerung) In der Vorschau lässt sich jede Seite einzeln verstellen; „Als Standard“ merkt sich die Einstellung hier.")
+                }
+
+                if Messkamera.verfuegbar && Dokumentscanner.verfuegbar {
+                    Section {
+                        Picker("Scanner", selection: $scanner) {
+                            ForEach(Scannerwahl.allCases) { Text($0.titel).tag($0) }
+                        }
+                        .pickerStyle(.inline)
+                        .labelsHidden()
+                    } header: {
+                        Text("Scannen")
+                    } footer: {
+                        Text(scanner == .messkamera
+                             ? "Misst jedes Blatt beim Scannen (\(Messkamera.mitLidar ? "mit LiDAR" : "ohne LiDAR – iPhone dabei leicht bewegen")) und behält das ganze Foto: Die Ecken lassen sich später vollständig neu setzen, auch bei abgelegten Dokumenten."
+                             : "Apples Scanner misst nicht – die Größe wird aus der Schrift geschätzt. Er gibt nur das schon beschnittene Bild heraus; abgeschnittener Rand lässt sich später nicht zurückholen.")
+                    }
                 }
 
                 Section("Drucken") {

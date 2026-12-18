@@ -219,3 +219,39 @@ enum Formatschaetzung {
         return s.count % 2 == 1 ? s[m] : (s[m - 1] + s[m]) / 2
     }
 }
+
+// MARK: - Gemessene Größe
+
+extension Formatschaetzung {
+    /// So weit darf eine Messung von einem Format abweichen, um darauf
+    /// einzurasten: 3 % oder 5 mm, je nachdem, was größer ist.
+    static let messToleranzAnteil = 0.03
+    static let messToleranzMM = 5.0
+
+    /// Eine mit der Kamera GEMESSENE Größe (mm). Liegt sie nahe an einem
+    /// Format, gilt dessen genaue Größe (eine Messung auf ein paar mm wird
+    /// so zu exakt A5); ein Bon behält seine gemessene Länge, nur die
+    /// Breite rastet auf 80 oder 58 mm. Sonst bleibt es die gemessene
+    /// eigene Größe.
+    static func gemessen(breite: Double, hoehe: Double) -> Schaetzung {
+        func nahe(_ gemessen: Double, _ soll: Double) -> Bool {
+            abs(gemessen - soll) <= max(messToleranzMM, soll * messToleranzAnteil)
+        }
+        let quer = breite > hoehe
+        let kurz = min(breite, hoehe), lang = max(breite, hoehe)
+        let text = "Gemessen: \(Int(breite.rounded())) × \(Int(hoehe.rounded())) mm"
+        for f in Papierformat.allCases {
+            if let m = f.masse, nahe(kurz, m.kurz), nahe(lang, m.lang) {
+                return Schaetzung(format: f, breite: quer ? m.lang : m.kurz, hoehe: quer ? m.kurz : m.lang,
+                                  grund: "\(text) → \(f.titel).", sicher: true)
+            }
+        }
+        for f in [Papierformat.bon80, .bon58] {
+            if let b = f.bonBreite, nahe(breite, b), hoehe > breite * 1.8 {
+                return Schaetzung(format: f, breite: b, hoehe: hoehe,
+                                  grund: "\(text) → \(f.titel).", sicher: true)
+            }
+        }
+        return Schaetzung(format: .eigen, breite: breite, hoehe: hoehe, grund: "\(text).", sicher: true)
+    }
+}
