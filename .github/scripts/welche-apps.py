@@ -64,6 +64,7 @@ APPS = [
     ("KamerablickiOS", "Kamerablick"),
     ("KartenwalletiOS", "Kartenwallet"),
     ("KlangkulisseiOS", "Klangkulisse"),
+    ("KopieAblageiOS", "KopieAblage"),
     ("PhotoLocatoriOS", "PhotoLocator"),
     ("PhotoSpotRadariOS", "PhotoSpotRadar"),
     ("PosterdruckiOS", "Posterdruck"),

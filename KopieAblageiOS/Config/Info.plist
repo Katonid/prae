@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Keine eigene Verschlüsselung (Pflicht für jede App dieses Repos);
+	     zusätzlich als Build-Einstellung gesetzt. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+
+	<!-- Deutsch, damit iOS auch Systemeigenes (Scanner, Druckdialog,
+	     Dateiwähler) deutsch zeigt — dieselbe Falle wie Tafelbild 1.0.59. -->
+	<key>CFBundleDevelopmentRegion</key>
+	<string>de</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>de</string>
+	</array>
+
+	<key>NSCameraUsageDescription</key>
+	<string>Damit du Belege mit der Kamera scannen kannst. Die Bilder bleiben auf deinem Gerät.</string>
+
+	<!-- Die Ablage (Documents) ist in der Dateien-App sichtbar:
+	     „Auf meinem iPhone › Kopie & Ablage“. -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+</dict>
+</plist>

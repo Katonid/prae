@@ -1,0 +1,198 @@
+import Foundation
+
+// Prüfungen ohne iPhone: `sh KopieAblageiOS/Tests/pruefen.sh`
+
+var geprueft = 0
+var fehler = 0
+
+func pruefe(_ bedingung: Bool, _ was: String, zeile: Int = #line) {
+    geprueft += 1
+    if !bedingung {
+        fehler += 1
+        print("FEHLER (Zeile \(zeile)): \(was)")
+    }
+}
+
+func nahe(_ a: Double, _ b: Double, _ t: Double = 0.6) -> Bool { abs(a - b) <= t }
+
+/// Zeilenhöhen für ein Blatt mit `hoeheMM`, Schrift `mm` hoch, etwas gestreut.
+func zeilen(blattHoeheMM: Double, schriftMM: Double = 4.0, anzahl: Int = 12) -> [Double] {
+    (0..<anzahl).map { i in schriftMM * (0.9 + 0.2 * Double(i % 5) / 4) / blattHoeheMM }
+}
+
+// MARK: Formatschätzung
+
+do {
+    let a4 = Formatschaetzung.schaetzen(breite: 2480, hoehe: 3508, zeilenhoehen: zeilen(blattHoeheMM: 297))
+    pruefe(a4.format == .a4, "A4 mit Fließtext → A4 (ist \(a4.format))")
+    pruefe(a4.sicher, "A4 mit Fließtext ist sicher")
+    pruefe(nahe(a4.breite, 210) && nahe(a4.hoehe, 297, 1), "A4 bekommt 210 × 297 mm (ist \(a4.breite) × \(a4.hoehe))")
+
+    let a5 = Formatschaetzung.schaetzen(breite: 1748, hoehe: 2480, zeilenhoehen: zeilen(blattHoeheMM: 210))
+    pruefe(a5.format == .a5, "Halbe Seite mit normaler Schrift → A5 (ist \(a5.format))")
+    pruefe(nahe(a5.breite, 148), "A5 ist 148 mm breit (ist \(a5.breite))")
+
+    let a6 = Formatschaetzung.schaetzen(breite: 1240, hoehe: 1748, zeilenhoehen: zeilen(blattHoeheMM: 148))
+    pruefe(a6.format == .a6, "Postkarte hochkant → A6 (ist \(a6.format))")
+
+    // Dasselbe Seitenverhältnis wie A4, aber die Schrift ist A5-groß:
+    // die Schrift entscheidet.
+    let a5klein = Formatschaetzung.schaetzen(breite: 2480, hoehe: 3508, zeilenhoehen: zeilen(blattHoeheMM: 210))
+    pruefe(a5klein.format == .a5, "Auflösung ist egal, die Schrift zählt (ist \(a5klein.format))")
+
+    let rezept = Formatschaetzung.schaetzen(breite: 1748, hoehe: 1240, zeilenhoehen: zeilen(blattHoeheMM: 105))
+    pruefe(rezept.format == .a6, "Rezept quer → A6 (ist \(rezept.format))")
+    pruefe(nahe(rezept.breite, 148) && nahe(rezept.hoehe, 105), "Rezept quer: 148 × 105 mm (ist \(rezept.breite) × \(rezept.hoehe))")
+
+    let a4quer = Formatschaetzung.schaetzen(breite: 3508, hoehe: 2480, zeilenhoehen: zeilen(blattHoeheMM: 210))
+    pruefe(a4quer.format == .a4, "A4 quer mit normaler Schrift → A4 (ist \(a4quer.format))")
+    pruefe(nahe(a4quer.breite, 297, 1), "A4 quer ist 297 mm breit (ist \(a4quer.breite))")
+
+    let ohneText = Formatschaetzung.schaetzen(breite: 2480, hoehe: 3508, zeilenhoehen: [0.01, 0.012])
+    pruefe(ohneText.format == .a4 && !ohneText.sicher, "Zu wenig Text, hochkant → A4, unsicher")
+
+    let ohneTextQuer = Formatschaetzung.schaetzen(breite: 1748, hoehe: 1240, zeilenhoehen: [])
+    pruefe(ohneTextQuer.format == .a6, "Ohne Text, quer → A6 (ist \(ohneTextQuer.format))")
+
+    let letter = Formatschaetzung.schaetzen(breite: 2550, hoehe: 3300, zeilenhoehen: [])
+    pruefe(letter.format == .letter, "Seitenverhältnis 1,29 → Letter (ist \(letter.format))")
+
+    let bon = Formatschaetzung.schaetzen(breite: 600, hoehe: 2400, zeilenhoehen: zeilen(blattHoeheMM: 320, schriftMM: 3))
+    pruefe(bon.format == .bon80, "Langer Bon → 80 mm (ist \(bon.format))")
+    pruefe(nahe(bon.breite, 80) && nahe(bon.hoehe, 320), "Bon: 80 × 320 mm (ist \(bon.breite) × \(bon.hoehe))")
+
+    let schmal = Formatschaetzung.schaetzen(breite: 600, hoehe: 2400, zeilenhoehen: zeilen(blattHoeheMM: 232, schriftMM: 3))
+    pruefe(schmal.format == .bon58, "Schmaler Bon → 58 mm (ist \(schmal.format))")
+
+    let bonOhne = Formatschaetzung.schaetzen(breite: 500, hoehe: 1500, zeilenhoehen: [])
+    pruefe(bonOhne.format == .bon80, "Bon ohne Text → 80 mm")
+
+    let quadrat = Formatschaetzung.schaetzen(breite: 1000, hoehe: 1000, zeilenhoehen: zeilen(blattHoeheMM: 100))
+    pruefe(quadrat.format == .eigen && nahe(quadrat.breite, 100, 3), "Quadrat mit Text → eigene Größe aus der Schrift (ist \(quadrat.format), \(quadrat.breite))")
+
+    let riesig = Formatschaetzung.schaetzen(breite: 1000, hoehe: 1000, zeilenhoehen: zeilen(blattHoeheMM: 600))
+    pruefe(riesig.breite <= 210.01, "Eigene Größe nie breiter als A4 (ist \(riesig.breite))")
+
+    let quadratOhne = Formatschaetzung.schaetzen(breite: 1000, hoehe: 1000, zeilenhoehen: [])
+    pruefe(quadratOhne.format == .eigen && nahe(quadratOhne.breite, 210), "Quadrat ohne Text → A4-breit")
+
+    let zwischen = Formatschaetzung.schaetzen(breite: 2480, hoehe: 3508, zeilenhoehen: zeilen(blattHoeheMM: 297 * 0.84))
+    pruefe(!zwischen.sicher, "Genau zwischen A4 und A5: als unsicher markiert")
+    let knapp = Formatschaetzung.schaetzen(breite: 2480, hoehe: 3508, zeilenhoehen: zeilen(blattHoeheMM: 297 * 0.92))
+    pruefe(knapp.format == .a4 && knapp.sicher, "Schrift 8 % größer als üblich: noch sicher A4")
+
+    // Scan leicht schief entzerrt (3 % zu lang) — passt noch zu A4
+    let schief = Formatschaetzung.schaetzen(breite: 2480, hoehe: 3508 * 1.03, zeilenhoehen: zeilen(blattHoeheMM: 297))
+    pruefe(schief.format == .a4, "3 % Abweichung im Seitenverhältnis bleibt A4 (ist \(schief.format))")
+
+    pruefe(Formatschaetzung.median([3, 1, 2]) == 2 && Formatschaetzung.median([4, 1, 3, 2]) == 2.5, "Median")
+
+    let g = Papierformat.a5.groesse(seitenverhaeltnis: 210.0 / 148.0)!
+    pruefe(nahe(g.breite, 148) && nahe(g.hoehe, 210), "A5 hochkant 148 × 210")
+    let gq = Papierformat.a4.groesse(seitenverhaeltnis: 0.5)!
+    pruefe(nahe(gq.breite, 297) && nahe(gq.hoehe, 148.5), "Breiter Streifen in A4 quer: volle Länge (ist \(gq))")
+    pruefe(Papierformat.eigen.groesse(seitenverhaeltnis: 1) == nil, "Eigene Größe setzt nichts")
+}
+
+// MARK: Seitenlage
+
+do {
+    let (l, klein) = Seitenlage.anfang(breite: 148, hoehe: 210, auf: .a4)
+    pruefe(!klein && nahe(l.x, 31) && nahe(l.y, 43.5), "A5 mittig auf A4 (ist \(l))")
+
+    let (a4, a4klein) = Seitenlage.anfang(breite: 210, hoehe: 297, auf: .a4)
+    pruefe(!a4klein && nahe(a4.x, 0) && nahe(a4.y, 0), "A4 auf A4 deckt das Blatt (ist \(a4))")
+    pruefe(Seitenlage.angeschnitten(a4, auf: .a4), "A4 voll: Druckrand wird angeschnitten")
+    pruefe(!Seitenlage.angeschnitten(l, auf: .a4), "A5 auf A4: nichts angeschnitten")
+
+    let (auf5, verkleinert) = Seitenlage.anfang(breite: 210, hoehe: 297, auf: .a5)
+    pruefe(verkleinert && auf5.breite <= 148.01 && auf5.hoehe <= 210.01, "A4 auf A5 wird verkleinert (ist \(auf5))")
+
+    let rand = Seitenlage.eingepasst(breite: 210, hoehe: 297, auf: .a4, rand: Seitenlage.druckrand)
+    pruefe(!Seitenlage.angeschnitten(rand, auf: .a4), "Eingepasst in den Druckbereich ist nichts angeschnitten")
+    pruefe(Seitenlage.prozent(rand, originalBreite: 210) == 96, "Eingepasst ≈ 96 % (die Breite begrenzt) (ist \(Seitenlage.prozent(rand, originalBreite: 210)))")
+
+    let groesser = Seitenlage.skaliert(l, faktor: 1.2, auf: .a4)
+    pruefe(nahe(groesser.mitteX, l.mitteX) && nahe(groesser.mitteY, l.mitteY), "Skalieren hält die Mitte")
+    pruefe(nahe(groesser.breite, 177.6) && nahe(groesser.hoehe / groesser.breite, 210.0 / 148), "Skalieren hält das Seitenverhältnis")
+
+    let winzig = Seitenlage.skaliert(l, faktor: 0.01, auf: .a4)
+    pruefe(nahe(winzig.breite, Seitenlage.mindestbreite), "Nie kleiner als die Mindestbreite")
+
+    let b = Seitenlage.mitBreite(l, breite: 100, auf: .a4)
+    pruefe(nahe(b.breite, 100), "Breite direkt setzen")
+
+    let weg = Seitenlage.verschoben(l, dx: 1000, dy: -1000, auf: .a4)
+    pruefe(weg.x <= 210 - Seitenlage.haltebereich + 0.01 && weg.y + weg.hoehe >= Seitenlage.haltebereich - 0.01,
+           "Beim Verschieben bleibt ein Stück auf dem Papier (ist \(weg))")
+
+    var fast = l
+    fast.x += 1.5
+    fast.y = 2.8
+    let gerastet = Seitenlage.eingerastet(fast, auf: .a4)
+    pruefe(nahe(gerastet.x, 31, 0.01), "Mitte rastet ein (ist \(gerastet.x))")
+    pruefe(nahe(gerastet.y, Seitenlage.druckrand, 0.01), "Druckrand rastet ein (ist \(gerastet.y))")
+    var frei = l
+    frei.x = 50
+    pruefe(Seitenlage.eingerastet(frei, auf: .a4).x == 50, "Weit weg rastet nichts ein")
+}
+
+// MARK: Bildeinstellung
+
+do {
+    pruefe(!Bildeinstellung.standard.feinVerstellt, "Standard ist nicht verstellt")
+    var e = Bildeinstellung.standard
+    e.kontrast = 1.3
+    pruefe(e.feinVerstellt, "Kontrast verstellt")
+    pruefe(Bildeinstellung(stil: .original, schaerfe: 0).unveraendert, "Original ohne Schärfe bleibt unverändert")
+    let alt = #"{"stil":"grau"}"#.data(using: .utf8)!
+    let gelesen = try? JSONDecoder().decode(Bildeinstellung.self, from: alt)
+    pruefe(gelesen?.stil == .grau && gelesen?.kontrast == 1, "Unvollständig gemerkter Standard bleibt lesbar")
+    let kaputt = #"{"stil":"neon","kontrast":1.5}"#.data(using: .utf8)!
+    let k = try? JSONDecoder().decode(Bildeinstellung.self, from: kaputt)
+    pruefe(k?.stil == .automatisch && k?.kontrast == 1.5, "Unbekannter Stil → Automatisch")
+    let rund = try? JSONDecoder().decode(Bildeinstellung.self, from: JSONEncoder().encode(e))
+    pruefe(rund == e, "Hin und zurück")
+}
+
+// MARK: Textwerkzeuge
+
+do {
+    let t = "Summe  12,50 €\tbar"
+    let w = Textwerkzeuge.woerter(in: t).map { String(t[$0]) }
+    pruefe(w == ["Summe", "12,50", "€", "bar"], "Wörter trennen (ist \(w))")
+    pruefe(Textwerkzeuge.woerter(in: "   ").isEmpty, "Nur Leerraum: keine Wörter")
+
+    func z(_ text: String, oben: Double, hoehe: Double = 0.015) -> Textzeile {
+        Textzeile(text: text, x: 0.1, y: 1 - oben - hoehe, breite: 0.5, hoehe: hoehe, woerter: [])
+    }
+    let seite = [
+        z("Musterstraße 4, 12345 Beispielstadt", oben: 0.05),
+        z("STADTWERKE MUSTERSTADT", oben: 0.08, hoehe: 0.03),
+        z("Tel. 0123 456789", oben: 0.11),
+        z("Rechnung", oben: 0.2, hoehe: 0.02),
+        z("18.12.2026", oben: 0.22),
+        z("Gesamtbetrag Großes Wort unten", oben: 0.8, hoehe: 0.05),
+    ]
+    pruefe(Textwerkzeuge.namensvorschlag(seite) == "Stadtwerke Musterstadt",
+           "Name aus der größten Zeile oben (ist \(Textwerkzeuge.namensvorschlag(seite) ?? "nil"))")
+    pruefe(Textwerkzeuge.namensvorschlag([z("18.12.2026 12:30", oben: 0.1)]) == nil, "Nur Ziffern → kein Name")
+    pruefe(Textwerkzeuge.namensvorschlag([z("USt-IdNr. DE123456789 Firma", oben: 0.1), z("Quittung", oben: 0.2)]) == "Quittung",
+           "USt-Zeile wird übergangen")
+    pruefe(Textwerkzeuge.namensvorschlag([]) == nil, "Ohne Text kein Name")
+
+    pruefe(Textwerkzeuge.bereinigt("a/b:c  d") == "a b c d", "Verbotene Zeichen raus (ist \(Textwerkzeuge.bereinigt("a/b:c  d")))")
+    pruefe(Textwerkzeuge.bereinigt("..versteckt") == "versteckt", "Kein Punkt am Anfang")
+    var kal = Calendar(identifier: .gregorian)
+    kal.timeZone = TimeZone(identifier: "Europe/Berlin")!
+    let datum = kal.date(from: DateComponents(year: 2026, month: 12, day: 3, hour: 0, minute: 30))!
+    pruefe(Textwerkzeuge.dateiname(name: "Quittung", datum: datum, kalender: kal) == "2026-12-03 Quittung", "Dateiname mit Datum")
+    pruefe(Textwerkzeuge.dateiname(name: "  ", datum: datum, kalender: kal) == "2026-12-03 Scan", "Leerer Name → Scan")
+    pruefe(Textwerkzeuge.dateiname(name: "Quittung", datum: nil) == "Quittung", "Ohne Datum")
+    pruefe(Textwerkzeuge.frei("Beleg", vorhanden: ["beleg", "beleg (2)"]) == "Beleg (3)", "Freier Name")
+    pruefe(Textwerkzeuge.frei("Neu", vorhanden: ["beleg"]) == "Neu", "Name ist frei")
+    pruefe(Textwerkzeuge.gekuerzt("eins zwei drei vier", auf: 12) == "eins zwei", "Kürzen am Wortende")
+}
+
+print("\(geprueft) Prüfungen, \(fehler) Fehler")
+exit(fehler == 0 ? 0 : 1)

@@ -1,0 +1,179 @@
+import SwiftUI
+import UniformTypeIdentifiers
+
+/// Zweiter Schritt: die Seiten als durchsuchbares PDF ablegen.
+struct AblegenView: View {
+    let sitzung: Sitzung
+    var fertig: () -> Void
+
+    @Environment(Ablage.self) private var ablage
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("datumVoran") private var datumVoran = true
+
+    @State private var name = ""
+    @State private var schritt: Int?
+    @State private var ergebnis: URL?
+    @State private var fehler: String?
+    @State private var exportieren = false
+
+    private var dateiname: String {
+        Textwerkzeuge.dateiname(name: name, datum: datumVoran ? sitzung.angelegt : nil)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                if let ergebnis {
+                    erledigt(ergebnis)
+                } else {
+                    Section {
+                        TextField("Name", text: $name, prompt: Text("z. B. Quittung Baumarkt"))
+                            .textInputAutocapitalization(.sentences)
+                            .submitLabel(.done)
+                        Toggle("Datum voranstellen", isOn: $datumVoran)
+                    } header: {
+                        Text("Name")
+                    } footer: {
+                        Text("Datei: \(dateiname).pdf")
+                    }
+
+                    Section {
+                        ForEach(Array(sitzung.seiten.enumerated()), id: \.element.id) { i, s in
+                            HStack(spacing: 12) {
+                                Image(uiImage: s.anzeige)
+                                    .resizable()
+                                    .scaledToFit()
+                                    .frame(width: 34, height: 44)
+                                VStack(alignment: .leading) {
+                                    Text("Seite \(i + 1)")
+                                    Text("\(s.format == .eigen ? "Eigene Größe" : s.format.titel) · \(Int(s.originalBreite.rounded())) × \(Int(s.originalHoehe.rounded())) mm")
+                                        .font(.caption)
+                                        .foregroundStyle(.secondary)
+                                }
+                                Spacer()
+                                if let schritt {
+                                    if schritt > i {
+                                        Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                                    } else if schritt == i {
+                                        ProgressView()
+                                    }
+                                }
+                            }
+                        }
+                    } header: {
+                        Text("Seiten")
+                    } footer: {
+                        Text("Der Text wird auf dem Gerät erkannt und unsichtbar über das Bild gelegt: Im PDF lässt er sich markieren, kopieren und durchsuchen – auch in der Dateien-App. Jede Seite behält ihre Originalgröße.")
+                    }
+
+                    if let fehler {
+                        Section {
+                            Label(fehler, systemImage: "exclamationmark.triangle").foregroundStyle(.red)
+                        }
+                    }
+                }
+            }
+            .navigationTitle(ergebnis == nil ? "Ablegen" : "Abgelegt")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                if ergebnis == nil {
+                    ToolbarItem(placement: .cancellationAction) {
+                        Button("Abbrechen") { dismiss() }
+                            .disabled(schritt != nil)
+                    }
+                    ToolbarItem(placement: .confirmationAction) {
+                        Button("Ablegen") { Task { await ablegen() } }
+                            .disabled(schritt != nil)
+                    }
+                }
+            }
+            .interactiveDismissDisabled(schritt != nil)
+            .fileExporter(isPresented: $exportieren,
+                          document: ergebnis.flatMap { try? PDFDatei(url: $0) },
+                          contentType: .pdf,
+                          defaultFilename: dateiname) { _ in }
+        }
+        .onAppear {
+            if name.isEmpty { name = sitzung.namensvorschlag }
+        }
+    }
+
+    @ViewBuilder
+    private func erledigt(_ url: URL) -> some View {
+        Section {
+            VStack(spacing: 10) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 48))
+                    .foregroundStyle(.green)
+                Text(url.deletingPathExtension().lastPathComponent)
+                    .font(.headline)
+                    .multilineTextAlignment(.center)
+                Text("Liegt in der Ablage und in der Dateien-App unter „Auf meinem iPhone › Kopie & Ablage“.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 8)
+        }
+        Section {
+            ShareLink(item: url) {
+                Label("Teilen oder senden", systemImage: "square.and.arrow.up")
+            }
+            Button {
+                exportieren = true
+            } label: {
+                Label("Zusätzlich in Dateien sichern …", systemImage: "folder")
+            }
+        } footer: {
+            Text("Etwa in iCloud Drive oder auf einem Netzlaufwerk.")
+        }
+        Section {
+            Button {
+                // Schließt auch die Vorschau darunter — zurück zur Startseite.
+                fertig()
+            } label: {
+                Text("Fertig").frame(maxWidth: .infinity).fontWeight(.semibold)
+            }
+        }
+    }
+
+    private func ablegen() async {
+        fehler = nil
+        var seiten: [Ablageseite] = []
+        for (i, s) in sitzung.seiten.enumerated() {
+            schritt = i
+            let bild = await s.fertigesBild()
+            // Gelesen wird am UNGEFILTERTEN Bild — ein harter
+            // Schwarzweiß-Filter kann dünne Schrift verschlucken. Die Lage
+            // der Wörter ist dieselbe.
+            let zeilen = await Texterkennung.erkennen(s.original, genau: true)
+            seiten.append(Ablageseite(bild: bild, breiteMM: s.originalBreite, hoeheMM: s.originalHoehe, zeilen: zeilen))
+        }
+        schritt = seiten.count
+        let titel = dateiname
+        let daten = await Task.detached(priority: .userInitiated) { PDFBau.durchsuchbar(seiten, titel: titel) }.value
+        do {
+            ergebnis = try ablage.sichern(daten, name: titel)
+        } catch {
+            fehler = "Konnte nicht gespeichert werden: \(error.localizedDescription)"
+        }
+        schritt = nil
+    }
+}
+
+/// Ein PDF für „In Dateien sichern".
+struct PDFDatei: FileDocument {
+    static var readableContentTypes: [UTType] { [.pdf] }
+    var daten: Data
+
+    init(url: URL) throws { daten = try Data(contentsOf: url) }
+
+    init(configuration: ReadConfiguration) throws {
+        daten = configuration.file.regularFileContents ?? Data()
+    }
+
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: daten)
+    }
+}
