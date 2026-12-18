@@ -51,10 +51,15 @@ struct DruckView: View {
                         Label("Farbig drucken", systemImage: "paintpalette")
                     }
                     .tint(Stil.petrol)
+                    Toggle(isOn: $e.kleineSammeln) {
+                        Label("Rezepte und Bons zusammen auf ein Blatt", systemImage: "rectangle.split.2x1")
+                    }
+                    .tint(Stil.petrol)
                 } footer: {
                     Text(standardFuss(eigene)
                          + (e.beidseitig ? " Beidseitig: eine zweiseitige Rechnung kommt auf ein Blatt, jeder Beleg beginnt auf einem neuen Blatt." : "")
-                         + (e.farbig ? "" : " Schwarz-weiß: Der Drucker nimmt nur Schwarz."))
+                         + (e.farbig ? "" : " Schwarz-weiß: Der Drucker nimmt nur Schwarz.")
+                         + (e.kleineSammeln ? " Rezepte und Bons teilen sich ein Blatt." : " Jedes Rezept kommt auf ein eigenes Blatt."))
                 }
                 if liste.isEmpty {
                     ContentUnavailableView {
@@ -211,7 +216,9 @@ struct DruckView: View {
     }
 
     private func listenFuss(_ genug: Int) -> String {
-        let basis = "Arztrechnungen je Seite auf ein Blatt; Rezepte und Kassenbons in Originalgröße nebeneinander, mit Schnittlinie."
+        let basis = werk.einstellungen.kleineSammeln
+            ? "Arztrechnungen je Seite auf ein Blatt; Rezepte und Kassenbons in Originalgröße nebeneinander, mit Schnittlinie."
+            : "Jeder Beleg auf eigenen Blättern; Rezepte und Kassenbons in Originalgröße, mit Schnittlinie."
         guard genug > 0 else { return basis }
         return (genug == 1 ? "Ein weiterer offener Beleg hat" : "\(genug) weitere offene Belege haben") + " schon genug Papier. " + basis
     }

@@ -552,6 +552,14 @@ plan = Bogenplan.planen([(seiten: [rezeptA6, seiteA4], exemplare: 1)], beidseiti
 erwarte("Rezept + Verordnung als Beleg", plan, [.seite(beleg: 0, seite: 0, klein: true), .seite(beleg: 0, seite: 1, klein: false)], "Bogenplan")
 plan = Bogenplan.planen([(seiten: [seiteA4], exemplare: 0)], beidseitig: true)
 erwarte("nichts zu drucken", plan.isEmpty, true, "Bogenplan")
+// Jedes Rezept auf ein eigenes Blatt (1.0.19)
+plan = Bogenplan.planen([(seiten: [rezeptA6], exemplare: 2), (seiten: [rezeptA6], exemplare: 1)], beidseitig: false, sammeln: false)
+erwarte("einzeln: drei Blätter", plan, [.seite(beleg: 0, seite: 0, klein: true), .seite(beleg: 0, seite: 0, klein: true),
+                                       .seite(beleg: 1, seite: 0, klein: true)], "Bogenplan")
+plan = Bogenplan.planen([(seiten: [rezeptA6], exemplare: 1), (seiten: [rezeptA6], exemplare: 1)], beidseitig: true, sammeln: false)
+erwarte("einzeln beidseitig: Rückseite leer", plan, [.seite(beleg: 0, seite: 0, klein: true), .leer,
+                                                    .seite(beleg: 1, seite: 0, klein: true)], "Bogenplan")
+erwarte("einzeln: kein Sammelblatt", plan.contains { if case .sammel = $0 { return true } else { return false } }, false, "Bogenplan")
 
 // MARK: Druckauftrag zurücknehmen (1.0.9)
 
