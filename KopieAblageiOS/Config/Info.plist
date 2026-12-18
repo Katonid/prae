@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Keine eigene Verschlüsselung (Pflicht für jede App dieses Repos);
+	     zusätzlich als Build-Einstellung gesetzt. -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+
+	<!-- Deutsch, damit iOS auch Systemeigenes (Scanner, Druckdialog,
+	     Dateiwähler) deutsch zeigt — dieselbe Falle wie Tafelbild 1.0.59. -->
+	<key>CFBundleDevelopmentRegion</key>
+	<string>de</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>de</string>
+	</array>
+
+	<key>NSCameraUsageDescription</key>
+	<string>Damit du Belege mit der Kamera scannen kannst. Die Bilder bleiben auf deinem Gerät.</string>
+
+	<!-- Die Ablage (Documents) ist in der Dateien-App sichtbar:
+	     „Auf meinem iPhone › Kopie & Ablage“. -->
+	<key>UIFileSharingEnabled</key>
+	<true/>
+	<key>LSSupportsOpeningDocumentsInPlace</key>
+	<true/>
+
+	<!-- An die App senden: Mit diesen Dokumenttypen erscheint
+	     „Kopie & Ablage“ im Teilen-Blatt und unter „Öffnen in“ anderer
+	     Apps (Dateien, Mail, Safari …) für Bilder, PDFs und Texte.
+	     „Alternate“: angeboten, aber nicht Standard für alle PDFs.
+	     Angenommen in StartView.onOpenURL (Eingangsleser). -->
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Bild</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.image</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>PDF-Dokument</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>com.adobe.pdf</string>
+			</array>
+		</dict>
+		<dict>
+			<key>CFBundleTypeName</key>
+			<string>Text</string>
+			<key>CFBundleTypeRole</key>
+			<string>Viewer</string>
+			<key>LSHandlerRank</key>
+			<string>Alternate</string>
+			<key>LSItemContentTypes</key>
+			<array>
+				<string>public.plain-text</string>
+			</array>
+		</dict>
+	</array>
+</dict>
+</plist>

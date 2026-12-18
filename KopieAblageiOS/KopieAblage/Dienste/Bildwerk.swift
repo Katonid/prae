@@ -1,0 +1,142 @@
+import CoreImage
+import CoreImage.CIFilterBuiltins
+import UIKit
+import Vision
+
+/// Bildbearbeitung für Scans: Lage, Entzerrung, Verbesserung, Größe.
+/// (Grundlage aus der Belegmappe, erweitert um Automatik und Regler.)
+enum Bildwerk {
+    private static let kontext = CIContext(options: [.useSoftwareRenderer: false])
+
+    /// Ein Bild mit Orientierung „oben". Vision und CoreImage lesen die
+    /// Pixel, wie sie im Speicher liegen; ein hochkant gehaltenes Foto
+    /// läge sonst quer.
+    static func aufrecht(_ bild: UIImage) -> UIImage {
+        guard bild.imageOrientation != .up || bild.scale != 1 else { return bild }
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        let groesse = CGSize(width: bild.size.width * bild.scale, height: bild.size.height * bild.scale)
+        return UIGraphicsImageRenderer(size: groesse, format: format).image { _ in
+            bild.draw(in: CGRect(origin: .zero, size: groesse))
+        }
+    }
+
+    /// Auf höchstens `kante` Bildpunkte an der langen Seite. 3000 px auf A4
+    /// sind gut 250 dpi — genug für Texterkennung und einen scharfen
+    /// Ausdruck.
+    static func verkleinert(_ bild: UIImage, kante: CGFloat = 3000) -> UIImage {
+        let b = aufrecht(bild)
+        let lang = max(b.size.width, b.size.height)
+        guard lang > kante else { return b }
+        let faktor = kante / lang
+        let ziel = CGSize(width: (b.size.width * faktor).rounded(), height: (b.size.height * faktor).rounded())
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: ziel, format: format).image { _ in
+            b.draw(in: CGRect(origin: .zero, size: ziel))
+        }
+    }
+
+    /// Wendet Stil und Regler an. Läuft auf jedem Faden.
+    static func anwenden(_ e: Bildeinstellung, auf bild: UIImage) -> UIImage {
+        let auf = aufrecht(bild)
+        guard !e.unveraendert, let cg = auf.cgImage else { return auf }
+        let quelle = CIImage(cgImage: cg)
+        var ci = quelle
+
+        func farbregler(saettigung: Float, kontrast: Float, helligkeit: Float) {
+            let f = CIFilter.colorControls()
+            f.inputImage = ci
+            f.saturation = saettigung
+            f.contrast = kontrast
+            f.brightness = helligkeit
+            ci = f.outputImage ?? ci
+        }
+        func dokument(_ staerke: Float) {
+            // Apples Dokumentverbesserung: hellt das Papier auf, glättet
+            // Schatten und Farbstiche, lässt Schrift und Stempel stehen.
+            let f = CIFilter.documentEnhancer()
+            f.inputImage = ci
+            f.amount = staerke
+            ci = f.outputImage ?? ci
+        }
+
+        switch e.stil {
+        case .automatisch:
+            dokument(1)
+        case .farbe:
+            farbregler(saettigung: 1.12, kontrast: 1.12, helligkeit: 0.03)
+        case .grau:
+            dokument(1)
+            farbregler(saettigung: 0, kontrast: 1.15, helligkeit: 0.02)
+        case .schwarzweiss:
+            // Papier wird weiß, Schrift schwarz — wie ein Fotokopierer.
+            dokument(1.4)
+            farbregler(saettigung: 0, kontrast: 1.9, helligkeit: 0.1)
+        case .original:
+            break
+        }
+
+        if abs(e.helligkeit) > 0.005 || abs(e.kontrast - 1) > 0.005 {
+            farbregler(saettigung: 1, kontrast: Float(e.kontrast), helligkeit: Float(e.helligkeit))
+        }
+        if e.schaerfe > 0.01 {
+            let f = CIFilter.sharpenLuminance()
+            f.inputImage = ci
+            f.sharpness = Float(e.schaerfe)
+            ci = f.outputImage ?? ci
+        }
+        // Auf den Ausschnitt des Originals: Manche Filter wachsen am Rand.
+        guard let fertig = kontext.createCGImage(ci, from: quelle.extent) else { return auf }
+        return UIImage(cgImage: fertig)
+    }
+
+    /// Dreht ein Bild um 90° im Uhrzeigersinn.
+    static func gedreht(_ bild: UIImage) -> UIImage {
+        let b = aufrecht(bild)
+        let groesse = CGSize(width: b.size.height, height: b.size.width)
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: groesse, format: format).image { k in
+            k.cgContext.translateBy(x: groesse.width / 2, y: groesse.height / 2)
+            k.cgContext.rotate(by: .pi / 2)
+            b.draw(in: CGRect(x: -b.size.width / 2, y: -b.size.height / 2, width: b.size.width, height: b.size.height))
+        }
+    }
+
+    /// Für FOTOS aus der Mediathek: Blatt finden und gerade ziehen. Der
+    /// Dokumentscanner der Kamera macht das selbst. Findet Vision kein
+    /// Blatt, bleibt das Bild, wie es ist.
+    static func entzerrt(_ bild: UIImage) async -> UIImage {
+        await blatt(in: bild) ?? aufrecht(bild)
+    }
+
+    /// Das gerade gezogene Blatt — oder `nil`, wenn auf dem Bild kein
+    /// Blatt zu finden ist (ein gewöhnliches Foto). Dann soll es ein Foto
+    /// bleiben und nicht auf ein vermeintliches Blatt beschnitten werden.
+    static func blatt(in bild: UIImage) async -> UIImage? {
+        let auf = aufrecht(bild)
+        guard let cg = auf.cgImage else { return nil }
+        return await Task.detached(priority: .userInitiated) { () -> UIImage? in
+            let anfrage = VNDetectDocumentSegmentationRequest()
+            let ausfuehrer = VNImageRequestHandler(cgImage: cg, options: [:])
+            guard (try? ausfuehrer.perform([anfrage])) != nil,
+                  let blatt = anfrage.results?.first,
+                  blatt.confidence > 0.6 else { return nil }
+            let b = CGFloat(cg.width), h = CGFloat(cg.height)
+            func punkt(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x * b, y: p.y * h) }
+            // Ein Blatt, das fast das ganze Bild füllt, ist schon gerade genug.
+            let flaeche = blatt.boundingBox.width * blatt.boundingBox.height
+            guard flaeche > 0.15, flaeche < 0.97 else { return nil }
+            let f = CIFilter.perspectiveCorrection()
+            f.inputImage = CIImage(cgImage: cg)
+            f.topLeft = punkt(blatt.topLeft)
+            f.topRight = punkt(blatt.topRight)
+            f.bottomLeft = punkt(blatt.bottomLeft)
+            f.bottomRight = punkt(blatt.bottomRight)
+            guard let aus = f.outputImage,
+                  let fertig = kontext.createCGImage(aus, from: aus.extent) else { return nil }
+            return UIImage(cgImage: fertig)
+        }.value
+    }
+}

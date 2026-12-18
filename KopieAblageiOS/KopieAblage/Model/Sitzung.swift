@@ -1,0 +1,259 @@
+import Observation
+import UIKit
+
+/// Was in eine Sitzung hineinkommt: ein Scan, ein Foto oder eine
+/// PDF-Seite.
+struct Eingangsbild {
+    var bild: UIImage
+    /// Bei Fotos mit erkanntem Blatt: das ganze, ungeschnittene Foto —
+    /// zum Zurückschalten, falls das Blatt falsch erkannt wurde.
+    var ganzesFoto: UIImage?
+    /// Ein Foto ohne erkanntes Blatt (Urlaubsbild, Bildschirmfoto …).
+    var foto = false
+    /// Bekannte Größe in mm (PDF-Seite) — dann wird nichts geschätzt.
+    var groesseMM: CGSize?
+}
+
+/// Eine gescannte Seite, solange sie bearbeitet wird.
+@MainActor
+@Observable
+final class Scanseite: Identifiable {
+    let id = UUID()
+    /// Aufrecht, höchstens 3000 px — daraus werden Druck und PDF gerechnet.
+    private(set) var original: UIImage
+    /// Kleiner (1400 px), für die Vorschau beim Verstellen der Regler.
+    private(set) var klein: UIImage
+    /// `klein` mit der aktuellen Einstellung — das zeigt die Vorschau.
+    var anzeige: UIImage
+    var einstellung: Bildeinstellung
+
+    /// Echte Größe in mm (geschätzt oder eingestellt) — so groß wird die
+    /// Seite im abgelegten PDF.
+    var originalBreite: Double = 210
+    var originalHoehe: Double = 297
+    var format: Papierformat = .a4
+    var schaetzung: Schaetzung?
+    /// Wo die Seite auf dem Druckbogen liegt.
+    var lage = Lage(x: 0, y: 0, breite: 210, hoehe: 297)
+    /// Schnell gelesener Text (für Größe und Namensvorschlag).
+    var schnelltext: [Textzeile] = []
+    /// Größe geschätzt und Lage gesetzt?
+    var bereit = false
+    /// Ein Foto ohne Blatt — Größe wie ein Abzug statt wie ein Dokument.
+    private(set) var istFoto = false
+    /// Die andere Fassung: das ganze Foto bzw. das gerade gezogene Blatt.
+    private(set) var andereFassung: UIImage?
+    /// Zeigt die Seite das gerade gezogene Blatt (statt des ganzen Fotos)?
+    private(set) var istGeradeGezogen = true
+    private var festeGroesse: CGSize?
+
+    init(bild: UIImage, einstellung: Bildeinstellung) {
+        let o = Bildwerk.verkleinert(bild, kante: 3000)
+        let k = Bildwerk.verkleinert(o, kante: 1400)
+        original = o
+        klein = k
+        anzeige = k
+        self.einstellung = einstellung
+    }
+
+    convenience init(eingang: Eingangsbild, einstellung: Bildeinstellung) {
+        var e = einstellung
+        // Ein echtes Foto bekommt keinen Dokumentfilter — der machte aus
+        // dem Himmel weißes Papier.
+        if eingang.foto { e = Bildeinstellung(stil: .original, schaerfe: 0) }
+        self.init(bild: eingang.bild, einstellung: e)
+        istFoto = eingang.foto
+        festeGroesse = eingang.groesseMM
+        andereFassung = eingang.ganzesFoto.map { Bildwerk.verkleinert($0, kante: 3000) }
+    }
+
+    /// Zwischen gerade gezogenem Blatt und ganzem Foto wechseln.
+    func fassungWechseln(bogen: Bogen) async {
+        guard let andere = andereFassung else { return }
+        andereFassung = original
+        original = andere
+        klein = Bildwerk.verkleinert(andere, kante: 1400)
+        anzeige = klein
+        istGeradeGezogen.toggle()
+        bereit = false
+        await anzeigeErneuern()
+        await vorbereiten(bogen: bogen)
+    }
+
+    /// Höhe : Breite des Bildes.
+    var seitenverhaeltnis: Double {
+        Double(original.size.height) / max(Double(original.size.width), 1)
+    }
+
+    var massstab: Int { Seitenlage.prozent(lage, originalBreite: originalBreite) }
+
+    /// Schätzt die Größe und legt die Seite in Originalgröße auf den Bogen.
+    func vorbereiten(bogen: Bogen) async {
+        if let g = festeGroesse {
+            // PDF-Seite: Die Größe steht in der Datei.
+            let f = Papierformat.passend(breite: Double(g.width), hoehe: Double(g.height)) ?? .eigen
+            schaetzung = Schaetzung(format: f, breite: Double(g.width), hoehe: Double(g.height),
+                                    grund: "Größe aus der PDF-Datei.", sicher: true)
+            format = f
+            originalBreite = Double(g.width)
+            originalHoehe = Double(g.height)
+            lage = Seitenlage.anfang(breite: originalBreite, hoehe: originalHoehe, auf: bogen).lage
+            bereit = true
+            return
+        }
+        let zeilen = await Texterkennung.erkennen(klein, genau: false)
+        schnelltext = zeilen
+        var s = Formatschaetzung.schaetzen(breite: Double(klein.size.width), hoehe: Double(klein.size.height),
+                                          zeilenhoehen: zeilen.map(\.hoehe))
+        if istFoto || (!istGeradeGezogen && zeilen.count < Formatschaetzung.mindestZeilen) {
+            // Ein Foto hat keine „Originalgröße" — es wird so groß wie ein
+            // Abzug 10 × 15 (hochkant oder quer, nicht verzerrt).
+            let g = Papierformat.foto10x15.groesse(seitenverhaeltnis: seitenverhaeltnis)!
+            s = Schaetzung(format: .foto10x15, breite: g.breite, hoehe: g.hoehe,
+                           grund: "Foto – wie ein Abzug 10 × 15 gesetzt. Größe frei wählbar.", sicher: true)
+        }
+        schaetzung = s
+        format = s.format
+        originalBreite = s.breite
+        originalHoehe = s.hoehe
+        lage = Seitenlage.anfang(breite: s.breite, hoehe: s.hoehe, auf: bogen).lage
+        bereit = true
+    }
+
+    /// Ein anderes Format von Hand: Größe neu, Lage wieder in Originalgröße.
+    func formatSetzen(_ f: Papierformat, bogen: Bogen) {
+        format = f
+        if let g = f.groesse(seitenverhaeltnis: seitenverhaeltnis) {
+            originalBreite = g.breite
+            originalHoehe = g.hoehe
+        }
+        originalgroesse(bogen: bogen)
+    }
+
+    /// Breite der echten Größe von Hand (mm) — die Höhe folgt dem Bild.
+    func originalBreiteSetzen(_ mm: Double, bogen: Bogen) {
+        format = .eigen
+        originalBreite = min(max(mm, 20), 600)
+        originalHoehe = originalBreite * seitenverhaeltnis
+        originalgroesse(bogen: bogen)
+    }
+
+    func originalgroesse(bogen: Bogen) {
+        lage = Seitenlage.anfang(breite: originalBreite, hoehe: originalHoehe, auf: bogen).lage
+    }
+
+    /// Dreht Bild und Größe um 90° im Uhrzeigersinn.
+    func drehen(bogen: Bogen) {
+        original = Bildwerk.gedreht(original)
+        klein = Bildwerk.gedreht(klein)
+        anzeige = Bildwerk.gedreht(anzeige)
+        let b = originalBreite
+        originalBreite = originalHoehe
+        originalHoehe = b
+        schnelltext = []
+        originalgroesse(bogen: bogen)
+    }
+
+    /// Rechnet die Vorschau mit der aktuellen Einstellung neu.
+    func anzeigeErneuern() async {
+        let e = einstellung
+        let k = klein
+        let fertig = await Task.detached(priority: .userInitiated) { Bildwerk.anwenden(e, auf: k) }.value
+        // Inzwischen weiter verstellt? Dann kommt gleich die nächste Runde.
+        if e == einstellung { anzeige = fertig }
+    }
+
+    /// Das Bild in voller Größe mit der Einstellung — für Druck und PDF.
+    func fertigesBild() async -> UIImage {
+        let e = einstellung
+        let o = original
+        return await Task.detached(priority: .userInitiated) { Bildwerk.anwenden(e, auf: o) }.value
+    }
+}
+
+/// Alles, was zwischen Scannen und Drucken/Ablegen gebraucht wird.
+@MainActor
+@Observable
+final class Sitzung: Identifiable {
+    let id = UUID()
+    let angelegt = Date()
+    var seiten: [Scanseite] = []
+    var auswahl: UUID?
+    var bogen: Bogen = Einstellungen.bogen
+
+    var aktuelle: Scanseite? {
+        seiten.first { $0.id == auswahl } ?? seiten.first
+    }
+
+    var aktuellerIndex: Int? {
+        guard let a = aktuelle else { return nil }
+        return seiten.firstIndex { $0.id == a.id }
+    }
+
+    var alleBereit: Bool { seiten.allSatisfy(\.bereit) }
+
+    /// Neue Seiten anfügen und vorbereiten (Größe schätzen, Vorschau).
+    func hinzufuegen(_ bilder: [UIImage]) async {
+        await hinzufuegen(eingang: bilder.map { Eingangsbild(bild: $0) })
+    }
+
+    func hinzufuegen(eingang: [Eingangsbild]) async {
+        guard !eingang.isEmpty else { return }
+        let standard = Einstellungen.bild
+        let neu = eingang.map { Scanseite(eingang: $0, einstellung: standard) }
+        seiten += neu
+        if auswahl == nil || seiten.count == neu.count { auswahl = neu.first?.id }
+        for s in neu {
+            await s.anzeigeErneuern()
+            await s.vorbereiten(bogen: bogen)
+        }
+    }
+
+    func entfernen(_ s: Scanseite) {
+        let i = seiten.firstIndex { $0.id == s.id }
+        seiten.removeAll { $0.id == s.id }
+        if auswahl == s.id, let i {
+            auswahl = seiten.isEmpty ? nil : seiten[min(i, seiten.count - 1)].id
+        }
+    }
+
+    func verschieben(_ s: Scanseite, um schritt: Int) {
+        guard let i = seiten.firstIndex(where: { $0.id == s.id }) else { return }
+        let ziel = i + schritt
+        guard seiten.indices.contains(ziel) else { return }
+        seiten.swapAt(i, ziel)
+    }
+
+    /// Anderer Bogen: Jede Seite kommt wieder in Originalgröße darauf.
+    func bogenSetzen(_ b: Bogen) {
+        bogen = b
+        for s in seiten where s.bereit { s.originalgroesse(bogen: b) }
+    }
+
+    /// Namensvorschlag aus der ersten Seite mit brauchbarem Text.
+    var namensvorschlag: String {
+        for s in seiten {
+            if let n = Textwerkzeuge.namensvorschlag(s.schnelltext) { return n }
+        }
+        return "Scan"
+    }
+}
+
+/// Was sich die App auf DIESEM Gerät merkt.
+enum Einstellungen {
+    private static let d = UserDefaults.standard
+
+    static var bild: Bildeinstellung {
+        get {
+            guard let daten = d.data(forKey: "standardBild"),
+                  let e = try? JSONDecoder().decode(Bildeinstellung.self, from: daten) else { return .standard }
+            return e
+        }
+        set { d.set(try? JSONEncoder().encode(newValue), forKey: "standardBild") }
+    }
+
+    static var bogen: Bogen {
+        get { d.string(forKey: "bogen").flatMap(Bogen.init(rawValue:)) ?? .a4 }
+        set { d.set(newValue.rawValue, forKey: "bogen") }
+    }
+}
