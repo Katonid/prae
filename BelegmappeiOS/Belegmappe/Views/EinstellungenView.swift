@@ -116,6 +116,11 @@ struct EinstellungenView: View {
                             Label("Ordner in „Dateien\u{201C} öffnen", systemImage: "folder")
                         }
                     }
+                    Toggle(isOn: Binding(get: { werk.einstellungen.einreichOrdner },
+                                         set: { werk.einstellungen.einreichOrdner = $0; werk.einreichOrdnerAktualisieren() })) {
+                        Label("Ordner „Zum Einreichen\u{201C}", systemImage: "tray.full")
+                    }
+                    .tint(Stil.petrol)
                     Button {
                         baut = true
                         Task {
@@ -141,7 +146,7 @@ struct EinstellungenView: View {
                     Text("Ablage")
                 } footer: {
                     Text(werk.ablage?.inWolke == true
-                         ? "Rechnungen gleichen sich über iCloud zwischen deinen Geräten ab. Jede Rechnung liegt zusätzlich gut benannt als PDF in iCloud Drive → Arztrechnungen → Person → Jahr. Diese Kopien darfst du verschieben oder löschen; das Original bleibt in der App."
+                         ? "Rechnungen gleichen sich über iCloud zwischen deinen Geräten ab. Jede Rechnung liegt zusätzlich gut benannt als PDF in iCloud Drive → Arztrechnungen → Person → Jahr. Diese Kopien darfst du verschieben oder löschen; das Original bleibt in der App. Unter „Zum Einreichen\u{201C} liegt alles, was noch einzureichen ist, je Empfänger und Person ein Ordner – zum Hochladen in der Beihilfe- oder Kassen-App."
                          : "iCloud ist nicht erreichbar – bist du angemeldet und ist iCloud Drive eingeschaltet? Bis dahin liegt alles auf diesem Gerät (Dateien → Auf meinem iPhone → Arztrechnungen) und zieht in die Wolke um, sobald sie da ist.")
                 }
 

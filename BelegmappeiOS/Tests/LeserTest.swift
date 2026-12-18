@@ -804,6 +804,32 @@ do {
     erwarte("0 wird 1", (try! JSONDecoder().decode(Person.self, from: Data(kaputt.utf8))).ausfertigungen, 1, "Ausfertigungen je Person")
 }
 
+// MARK: Ordner „Zum Einreichen" (1.0.16)
+
+do {
+    let karin = Person(name: "Karin Beispiel", beihilfeProzent: 50)
+    let lena = Person(name: "Lena Beispiel", beihilfeProzent: 80)
+    let leute = [karin, lena]
+    let such: (UUID?) -> Person? = { id in leute.first { $0.id == id } }
+    var o1 = Rechnung(personID: karin.id); o1.aussteller = "Dr. Huber"
+    var o2 = Rechnung(personID: karin.id); o2.aussteller = "Dr. Huber"
+    o2.beihilfeEingereichtAm = Date()
+    var o3 = Rechnung(personID: lena.id); o3.aussteller = "Pflegedienst"; o3.versicherung = .pflege
+    var o4 = Rechnung(personID: karin.id); o4.aussteller = "Klinik"; o4.aufteilung = .nurBeihilfe
+    let plan = Einreichordner.plan([o1, o2, o3, o4], person: such, dateiname: { $0.aussteller })
+    let fall = "Einreichordner"
+    erwarte("Beihilfe Karin: o1", plan["Beihilfe – Karin Beispiel/Dr. Huber.pdf"], o1.id, fall)
+    erwarte("Kasse Karin: o1 und o2", plan["Krankenkasse – Karin Beispiel/Dr. Huber.pdf"] != nil
+            && plan["Krankenkasse – Karin Beispiel/Dr. Huber (2).pdf"] != nil, true, fall)
+    erwarte("eingereicht fehlt bei Beihilfe", plan.filter { $0.value == o2.id && $0.key.hasPrefix("Beihilfe") }.isEmpty, true, fall)
+    erwarte("Pflege eigener Ordner", plan["Beihilfe Pflege – Lena Beispiel/Pflegedienst.pdf"], o3.id, fall)
+    erwarte("Pflegekasse", plan["Pflegekasse – Lena Beispiel/Pflegedienst.pdf"], o3.id, fall)
+    erwarte("Kasse direkt: nicht im Kassenordner", plan["Krankenkasse – Karin Beispiel/Klinik.pdf"], nil, fall)
+    erwarte("Kasse direkt: aber bei der Beihilfe", plan["Beihilfe – Karin Beispiel/Klinik.pdf"], o4.id, fall)
+    erwarte("Anzahl", plan.count, 6, fall)
+    erwarte("ohne Person", Einreichordner.unterordner(.kasse, .kranken, person: " "), "Krankenkasse – Ohne Person", fall)
+}
+
 // MARK: Grundtypen
 
 erwarte("Geld 1", Geld.cent(aus: "1.234,56 €"), 123456, "Geld")
