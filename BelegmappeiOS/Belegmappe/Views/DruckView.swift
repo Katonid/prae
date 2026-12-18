@@ -47,9 +47,14 @@ struct DruckView: View {
                         Label("Beidseitig drucken", systemImage: "doc.on.doc")
                     }
                     .tint(Stil.petrol)
+                    Toggle(isOn: $e.farbig) {
+                        Label("Farbig drucken", systemImage: "paintpalette")
+                    }
+                    .tint(Stil.petrol)
                 } footer: {
                     Text(standardFuss(eigene)
-                         + (e.beidseitig ? " Beidseitig: eine zweiseitige Rechnung kommt auf ein Blatt, jeder Beleg beginnt auf einem neuen Blatt." : ""))
+                         + (e.beidseitig ? " Beidseitig: eine zweiseitige Rechnung kommt auf ein Blatt, jeder Beleg beginnt auf einem neuen Blatt." : "")
+                         + (e.farbig ? "" : " Schwarz-weiß: Der Drucker nimmt nur Schwarz."))
                 }
                 if liste.isEmpty {
                     ContentUnavailableView {

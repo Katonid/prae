@@ -33,6 +33,10 @@ final class Einstellungen {
     /// Blatt, jeder Beleg beginnt auf einem neuen Blatt. `Druckwerk` liest
     /// denselben Schlüssel.
     var beidseitig: Bool { didSet { d.set(beidseitig, forKey: "beidseitig") } }
+    /// Farbig drucken (1.0.17, Ansage des Nutzers: „kein Geld für Farbe
+    /// ausgeben, wenn es nicht sein muss"). Vorgabe: schwarz-weiß.
+    /// `Druckwerk.farbig` liest denselben Schlüssel.
+    var farbig: Bool { didSet { d.set(farbig, forKey: "farbig") } }
     /// Ordner „Zum Einreichen" im iCloud-Ordner pflegen (1.0.16, Vorgabe an).
     var einreichOrdner: Bool { didSet { d.set(einreichOrdner, forKey: "einreichOrdner") } }
     /// Die letzten Druckaufträge — zum Zurücknehmen, wenn nichts oder nicht
@@ -43,7 +47,7 @@ final class Einstellungen {
 
     init() {
         d.register(defaults: ["erinnerungenAn": true, "vorlaufTage": 3, "stunde": 9, "sperreAn": true, "ausfertigungen": 2,
-                              "beidseitig": true, "einreichOrdner": true])
+                              "beidseitig": true, "einreichOrdner": true, "farbig": false])
         erinnerungenAn = d.bool(forKey: "erinnerungenAn")
         vorlaufTage = d.integer(forKey: "vorlaufTage")
         stunde = d.integer(forKey: "stunde")
@@ -56,6 +60,7 @@ final class Einstellungen {
         druckerName = d.string(forKey: "druckerName")
         ausfertigungen = max(1, min(9, d.integer(forKey: "ausfertigungen")))
         beidseitig = d.bool(forKey: "beidseitig")
+        farbig = d.bool(forKey: "farbig")
         einreichOrdner = d.bool(forKey: "einreichOrdner")
         let gemerkt = d.data(forKey: "druckauftraege").flatMap { try? JSONDecoder().decode([Druckauftrag].self, from: $0) } ?? []
         druckauftraege = Druckauftrag.aufraeumen(gemerkt)
