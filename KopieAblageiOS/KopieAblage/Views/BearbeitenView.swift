@@ -127,7 +127,7 @@ struct BearbeitenView: View {
             } label: {
                 Label("Drucken", systemImage: "printer")
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.glassProminent)
             .disabled(sitzung.seiten.isEmpty || !sitzung.alleBereit || druckt)
         }
     }

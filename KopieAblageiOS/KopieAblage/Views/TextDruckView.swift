@@ -95,7 +95,7 @@ struct TextDruckView: View {
                     } label: {
                         Label("Drucken", systemImage: "printer")
                     }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(.glassProminent)
                     .disabled(leer || druckt)
                 }
                 ToolbarItemGroup(placement: .keyboard) {

@@ -19,7 +19,22 @@
 	<key>NSCameraUsageDescription</key>
 	<string>Damit du Belege mit der Kamera scannen kannst. Die Bilder bleiben auf deinem Gerät.</string>
 
-	<!-- Die Ablage (Documents) ist in der Dateien-App sichtbar:
+	<!-- Der Ordner der App in iCloud Drive wird SICHTBAR: „iCloud Drive ›
+	     Kopie & Ablage“ — darin liegen die abgelegten PDFs selbst. -->
+	<key>NSUbiquitousContainers</key>
+	<dict>
+		<key>iCloud.de.familie.kopieablage</key>
+		<dict>
+			<key>NSUbiquitousContainerIsDocumentScopePublic</key>
+			<true/>
+			<key>NSUbiquitousContainerName</key>
+			<string>Kopie &amp; Ablage</string>
+			<key>NSUbiquitousContainerSupportedFolderLevels</key>
+			<string>Any</string>
+		</dict>
+	</dict>
+
+	<!-- Ohne iCloud: die Ablage (Documents) in der Dateien-App unter
 	     „Auf meinem iPhone › Kopie & Ablage“. -->
 	<key>UIFileSharingEnabled</key>
 	<true/>

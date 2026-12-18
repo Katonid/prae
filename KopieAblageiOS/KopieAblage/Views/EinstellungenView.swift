@@ -40,21 +40,25 @@ struct EinstellungenView: View {
                 }
 
                 Section {
-                    Toggle("Datum vor den Dateinamen", isOn: $datumVoran)
+                    speicherort
                     LabeledContent("Dokumente", value: "\(ablage.dokumente.count)")
-                    Button("Ordner in der Dateien-App öffnen") {
+                    if ablage.ausstehend > 0 {
+                        LabeledContent("Noch in iCloud", value: "\(ablage.ausstehend)")
+                    }
+                    Toggle("Datum vor den Dateinamen", isOn: $datumVoran)
+                    Button("Ordner in der Dateien-App öffnen", systemImage: "folder") {
                         if let url = URL(string: "shareddocuments://" + ablage.ordner.path) { openURL(url) }
                     }
                 } header: {
                     Text("Ablage")
                 } footer: {
-                    Text("Die PDFs liegen in der Dateien-App unter „Auf meinem iPhone › Kopie & Ablage“ (auf dem iPad „Auf meinem iPad“). Was du dort hineinlegst, erscheint auch hier.")
+                    Text(ablageHinweis)
                 }
 
                 Section {
                     LabeledContent("Fassung", value: fassung)
                 } footer: {
-                    Text("Scannen, Texterkennung und Ablage laufen auf dem Gerät. Nichts geht ins Netz.")
+                    Text("Scannen und Texterkennung laufen auf dem Gerät. Ins Netz geht nur der iCloud-Abgleich mit deinem eigenen Apple-Account.")
                 }
             }
             .navigationTitle("Einstellungen")
@@ -65,6 +69,50 @@ struct EinstellungenView: View {
                 }
             }
             .onChange(of: bild) { _, neu in Einstellungen.bild = neu }
+        }
+    }
+
+    @ViewBuilder
+    private var speicherort: some View {
+        switch ablage.ort {
+        case .suche:
+            LabeledContent {
+                ProgressView()
+            } label: {
+                Label("Verbinde mit iCloud …", systemImage: "icloud")
+            }
+        case .wolke:
+            LabeledContent {
+                Text("iCloud Drive")
+            } label: {
+                Label {
+                    Text("Abgeglichen")
+                } icon: {
+                    Image(systemName: "checkmark.icloud.fill").foregroundStyle(Farbe.blau)
+                }
+            }
+        case let .geraet(grund):
+            VStack(alignment: .leading, spacing: 4) {
+                Label {
+                    Text("Nur auf diesem Gerät")
+                } icon: {
+                    Image(systemName: "exclamationmark.icloud").foregroundStyle(.orange)
+                }
+                Text(grund)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+
+    private var ablageHinweis: String {
+        switch ablage.ort {
+        case .wolke:
+            return "Die PDFs liegen in iCloud Drive im Ordner „Kopie & Ablage“ und erscheinen auf all deinen Geräten – auch in der Dateien-App und am Mac im Finder. Die Einstellungen dieser Seite und dein Textentwurf werden ebenfalls abgeglichen."
+        case .suche:
+            return "Die App sucht gerade nach iCloud Drive."
+        case .geraet:
+            return "Die PDFs liegen in der Dateien-App unter „Auf meinem iPhone › Kopie & Ablage“ (auf dem iPad „Auf meinem iPad“). Ist iCloud Drive beim nächsten Start verfügbar, zieht die App sie dorthin um."
         }
     }
 

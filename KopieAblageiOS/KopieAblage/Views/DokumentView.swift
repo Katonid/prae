@@ -19,6 +19,8 @@ struct DokumentView: View {
     @State private var loeschenFragen = false
     @State private var exportieren = false
     @State private var hinweis: String?
+    @State private var holen = false
+    @State private var nichtDa = false
 
     init(dokument: Ablagedokument) {
         _dokument = State(initialValue: dokument)
@@ -27,6 +29,23 @@ struct DokumentView: View {
     var body: some View {
         PDFAnsicht(dokument: pdf, suche: suche, treffer: $trefferzahl)
             .ignoresSafeArea(edges: .bottom)
+            .overlay {
+                if holen {
+                    VStack(spacing: 14) {
+                        Markenzeichen(groesse: 90, schweben: true)
+                        Label("Wird aus iCloud geladen …", systemImage: "icloud.and.arrow.down")
+                            .font(.headline)
+                            .symbolEffect(.pulse)
+                    }
+                    .padding(30)
+                    .glassEffect(.regular, in: RoundedRectangle(cornerRadius: 28, style: .continuous))
+                    .transition(.scale(scale: 0.9).combined(with: .opacity))
+                } else if nichtDa {
+                    ContentUnavailableView("Noch nicht da",
+                                           systemImage: "icloud.slash",
+                                           description: Text("Das Dokument ließ sich nicht aus iCloud laden. Prüfe die Verbindung und öffne es noch einmal."))
+                }
+            }
             .navigationTitle(dokument.name)
             .navigationBarTitleDisplayMode(.inline)
             .searchable(text: $suche, placement: .navigationBarDrawer(displayMode: .always), prompt: "Im Text suchen")
@@ -77,6 +96,13 @@ struct DokumentView: View {
                           contentType: .pdf,
                           defaultFilename: dokument.name) { _ in }
             .task(id: dokument.url) {
+                if !dokument.geladen {
+                    withAnimation { holen = true }
+                    let da = await ablage.bereitstellen(dokument)
+                    withAnimation { holen = false }
+                    guard da else { nichtDa = true; return }
+                }
+                nichtDa = false
                 let url = dokument.url
                 pdf = await Task.detached(priority: .userInitiated) { PDFDocument(url: url) }.value
             }
