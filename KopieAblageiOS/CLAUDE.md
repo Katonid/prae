@@ -14,7 +14,8 @@
 - **Versionierung:** Patch + Build je +1 bei jeder neuen Fassung
   (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
   Erste Fassung: 1.0.0 (1); iCloud und neue Gestaltung: 1.0.1 (2);
-  Ecken nachträglich anpassen: 1.0.2 (3).
+  Ecken nachträglich anpassen: 1.0.2 (3); Messkamera + Originalfotos:
+  1.0.3 (4).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - **iCloud seit 1.0.1** (Ansage des Nutzers, 12/2026: „iCloud-Abgleich ist
@@ -108,6 +109,66 @@ lassen — einen Scan im Nachhinein noch bearbeiten."
   `Ablage.ersetzen` schreibt koordiniert in DIESELBE Datei (in iCloud
   bleibt es dasselbe Dokument), neuer Name danach per `umbenennen`. Die
   Texterkennung läuft neu. Ohne Haken entsteht ein neues Dokument.
+
+## Messkamera und Originalfotos (1.0.3)
+
+Ansage des Nutzers, 12/2026: „Ich möchte, dass die Größe standardmäßig
+bestimmt wird und ich es nicht extra anstoßen muss … Ich muss [Apples
+Scanner] nicht verwenden. Mir ist nur wichtig, dass ich eine Funktion
+habe, die zuverlässig die Ecken gerade zieht." Vorher wollte er Scans
+„im Nachhinein komplett bearbeiten" können, Originalfotos aber NICHT in
+der Mediathek („nur in der App").
+
+- **Warum eine eigene Kamera:** `VNDocumentCameraViewController` gibt
+  das Rohfoto nie heraus und lässt sich nicht erweitern — weder messen
+  noch den abgeschnittenen Rand zurückholen. Der vom Nutzer
+  vorgeschlagene Zweischritt (erst messen, dann Apples Scanner) wurde
+  verworfen: jedes Blatt zweimal aufnehmen, Zuordnung bei mehreren Seiten.
+- `Dienste/Messkamera.swift` (@Observable, eine `ARView` von RealityKit
+  ohne Inhalte, `automaticallyConfigureSession: false`): Takt rund 9 Hz
+  über `session.currentFrame` (KEIN Delegate — vermeidet Ärger mit der
+  Isolation). Je Takt `VNDetectDocumentSegmentationRequest` am
+  Kamerapuffer (Orientierung `.up` = Sensor), Ecken → Raycast
+  (`frame.raycastQuery(from:allowing: .estimatedPlane)`, normierte
+  Bildkoordinaten, oben links) → `Vermessung.kanten` → `Messreihe`.
+  Ausgelöst wird automatisch, wenn die Ecken 0,7 s auf 1,5 % ruhig liegen
+  UND die Messung ruhig ist — oder nach 3,5 s ohne Messung (dann wird die
+  Größe wie bisher geschätzt). Dasselbe Blatt wird nicht zweimal
+  aufgenommen (Viereck wie bei der letzten Aufnahme → gesperrt, bis das
+  Blatt weg oder deutlich anders ist).
+- Aufnahme über `captureHighResolutionFrame` (Videoformat
+  `recommendedVideoFormatForHighResolutionFrameCapturing`), Fallback das
+  Videobild. Puffer → `CIImage.oriented(...)` (Hochformat = `.right`) →
+  ≤ 3000 px. Ecken am großen Bild neu gesucht; weichen sie über 10 % vom
+  Live-Bild ab (anderes Rechteck im Hintergrund), gilt das Live-Bild
+  (`Messkamera.aufrecht` dreht die Sensor-Ecken mit `Viereck.gedreht`).
+  Breite/Höhe: die längere gemessene Kante dahin, wo das gerade gezogene
+  Bild länger ist (`Vermessung.ausgerichtet`).
+- `Model/Vermessung.swift` (reine Foundation, mit Tests): Kanten in mm;
+  zählt nur, wenn gegenüberliegende Kanten, Diagonalen und Pythagoras auf
+  8 % stimmen (sonst lag eine Ecke auf der Hand/am Tischrand), 20–600 mm.
+  `Messreihe`: Median der letzten 15, Ergebnis erst ab 5 Werten mit
+  höchstens 4 % Spannweite. `Formatschaetzung.gemessen`: rastet auf ein
+  Format, wenn kurze UND lange Seite auf 3 % bzw. 5 mm passen (hier auch
+  Fotoformate — gemessen sind sie von A4 klar zu unterscheiden); Bon:
+  nur die Breite rastet.
+- `Scanseite`: `mmJePx` (statt der Größe der ganzen Quelle) — gilt für
+  gemessene UND PDF-Seiten; neue Ecken → Größe anteilig. `Groessenherkunft`
+  (pdf, gemessen, abgelegt) bestimmt den Grund in der Vorschau. Auch mit
+  fester Größe wird der Text schnell gelesen (Namensvorschlag).
+- `ScanAnsicht` wählt: `@AppStorage("scanner")` = `messkamera` (Vorgabe)
+  oder `apple`; ohne ARKit immer Apple. Bewusst NICHT abgeglichen (iPad
+  ohne LiDAR, iPhone mit).
+- **Originalfotos** (`Dienste/Originale.swift`): beim Ablegen
+  `Daten/Originale/<Kennung>/seite-NN.jpg` + `angaben.json` (Ecken,
+  Bildeinstellung, Größe) — im iCloud-Behälter außerhalb von `Documents`,
+  also unsichtbar und NICHT in der Mediathek. Die Kennung steht als
+  PDF-Stichwort `kopieablage:<Kennung>` (übersteht Umbenennen). Ersetzen
+  behält die Kennung; Löschen des PDFs löscht die Originale.
+  „Seiten nachbearbeiten" nimmt die Originale (holt sie aus iCloud,
+  höchstens 30 s), sonst wie in 1.0.2 die PDF-Seiten. Ohne iCloud liegen
+  sie unter Application Support; sie ziehen NICHT nach, wenn iCloud
+  später dazukommt (dann wird aus dem PDF nachbearbeitet).
 
 ## Zweck (Ansage des Nutzers, 12/2026)
 
@@ -236,8 +297,8 @@ ablegen?" (abschaltbar) → `AblegenView` (Name, OCR, PDF) → Ablage.
 ## Tests ohne iPhone
 
 `sh KopieAblageiOS/Tests/pruefen.sh` übersetzt Format, Seitenlage,
-Bildeinstellung, Textwerkzeuge, Textsatz und Viereck mit `Tests/ModellTest.swift` als
-Hauptprogramm (113 Prüfungen, mit Textsatz und Ecken). Läuft mit jedem Swift-Compiler, auch unter
+Bildeinstellung, Textwerkzeuge, Textsatz, Viereck und Vermessung mit `Tests/ModellTest.swift` als
+Hauptprogramm (133 Prüfungen, mit Textsatz, Ecken und Vermessung). Läuft mit jedem Swift-Compiler, auch unter
 Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die Tests
 laufen.**
 
@@ -265,3 +326,16 @@ Nicht gesehen: wie sich die Griffe und die Lupe am iPhone anfühlen, ob
 `VNDetectRectanglesRequest` als zweiter Versuch hilft, ob die PDF-Seiten
 beim Nachbearbeiten scharf genug sind (rund 250 dpi gerendert) und ob
 iCloud das ersetzte Dokument sauber auf andere Geräte bringt.
+
+## Nicht gemessen (1.0.3)
+
+Ohne Gerät gebaut — die Messkamera ist der unsicherste Teil der App.
+Nicht gesehen: ob der Raycast mit `.estimatedPlane` auf dem Tisch trifft
+(ohne LiDAR erst nach Bewegen), wie genau das Maß wirklich ist (die
+Toleranzen 3 % / 5 mm / 8 % sind Annahmen), ob der Umriss genau über dem
+Blatt liegt (`displayTransform`, Ansicht inkl. Sicherheitsränder), ob
+`captureHighResolutionFrame` auf jedem Gerät liefert, ob die Ausrichtung
+im Querformat stimmt und ob das automatische Auslösen zu früh/zu spät
+kommt. Wenn es am Gerät hakt: zuerst hier nachstellen, `ruhezeit`,
+`ruheweg`, `geduldOhneMessung` und die Toleranzen in `Vermessung`/
+`Messreihe`.
