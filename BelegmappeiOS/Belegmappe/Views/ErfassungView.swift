@@ -483,7 +483,7 @@ struct ErfassungView: View {
         // Verordnung darf das Datum nicht stellen, ein Rezept die
         // Arztrechnung nicht zum Apothekenbeleg machen.
         let lesetext = Blatt.lesetext(texte: seitentexte, blaetter: blaetter)
-        let regeln = Rechnungsleser.lesen(lesetext)
+        let regeln = Rechnungsleser.lesen(lesetext, apotheke: quelle.art == .apotheke)
         let ki = await KILeser.lesen(lesetext)
         kiBenutzt = ki != nil
         uebernehmen(KILeser.vereinen(regeln: regeln, ki: ki))
@@ -703,6 +703,8 @@ struct RechnungsFormular: View {
     var erkannt: Set<String> = []
     var gemerkt: Set<String> = []
     @State private var abgelehnt: Set<String> = []
+    /// Welches Feld gerade bearbeitet wird — nur dort erscheinen Vorschläge.
+    @FocusState private var fokus: String?
 
     var body: some View {
         let apotheke = rechnung.istApotheke
@@ -736,16 +738,17 @@ struct RechnungsFormular: View {
                 }
             }
             gruppe(apotheke ? "Apotheke und Rezept" : "Wer und was") {
-                feld(apotheke ? "Apotheke" : "Arzt oder Praxis", $rechnung.aussteller, "aussteller")
+                feld(apotheke ? "Apotheke" : "Arzt oder Praxis", $rechnung.aussteller, "aussteller",
+                     namen: apotheke ? .apotheke : .arzt)
                 Divider()
                 if apotheke {
-                    feld("Verordnet von (Arzt)", $rechnung.verordnetVon, "verordnetVon")
+                    feld("Verordnet von (Arzt)", $rechnung.verordnetVon, "verordnetVon", namen: .arzt)
                     Divider()
-                    feld("Arzneimittel", $rechnung.leistung, "leistung")
+                    feld("Arzneimittel", $rechnung.leistung, "leistung", namen: .arzneimittel)
                 } else {
-                    feld("Abrechnungsstelle (z. B. PVS)", $rechnung.abrechnungsstelle, "abrechnungsstelle")
+                    feld("Abrechnungsstelle (z. B. PVS)", $rechnung.abrechnungsstelle, "abrechnungsstelle", namen: .abrechnungsstelle)
                     Divider()
-                    feld("Leistung", $rechnung.leistung, "leistung")
+                    feld("Leistung", $rechnung.leistung, "leistung", namen: .leistung)
                     Divider()
                     feld("Behandlung (Datum/Zeitraum)", $rechnung.behandlung, "behandlung")
                 }
@@ -776,7 +779,7 @@ struct RechnungsFormular: View {
             }
             if !apotheke {
                 gruppe("Überweisung") {
-                    feld("Empfänger", $rechnung.empfaenger, "empfaenger")
+                    feld("Empfänger", $rechnung.empfaenger, "empfaenger", namen: .empfaenger)
                     Divider()
                     HStack {
                         feld("IBAN", $rechnung.iban, "iban", schrift: .body.monospaced())
@@ -878,7 +881,8 @@ struct RechnungsFormular: View {
         }
     }
 
-    private func feld(_ titel: String, _ wert: Binding<String>, _ schluessel: String, schrift: Font = .body) -> some View {
+    private func feld(_ titel: String, _ wert: Binding<String>, _ schluessel: String, schrift: Font = .body,
+                      namen: Namensfeld? = nil) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 4) {
                 Text(titel).font(.caption).foregroundStyle(.secondary)
@@ -898,6 +902,51 @@ struct RechnungsFormular: View {
             TextField(titel, text: wert, axis: .vertical)
                 .font(schrift)
                 .lineLimit(1...3)
+                .focused($fokus, equals: schluessel)
+            if let namen, fokus == schluessel {
+                vorschlagsleiste(namen, wert: wert)
+            }
+        }
+    }
+
+    /// Früher Eingegebenes, passend zu den ersten Buchstaben. Tippen
+    /// übernimmt; Gedrückthalten → „Nicht mehr vorschlagen".
+    @ViewBuilder
+    private func vorschlagsleiste(_ feld: Namensfeld, wert: Binding<String>) -> some View {
+        let treffer = Namensbuch.vorschlaege(wert.wrappedValue, in: werk.namen(feld))
+        if !treffer.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.caption.weight(.bold))
+                        .foregroundStyle(Stil.violett)
+                        .accessibilityLabel("Früher eingegeben")
+                    ForEach(treffer) { e in
+                        Button {
+                            wert.wrappedValue = e.name
+                            fokus = nil
+                        } label: {
+                            Text(e.name)
+                                .font(.subheadline)
+                                .lineLimit(1)
+                                .padding(.horizontal, 10).padding(.vertical, 6)
+                                .background(Stil.violett.opacity(0.12), in: Capsule())
+                                .foregroundStyle(.primary)
+                        }
+                        .buttonStyle(.plain)
+                        .contextMenu {
+                            Button(role: .destructive) {
+                                werk.vergiss(e, feld: feld)
+                            } label: {
+                                Label("Nicht mehr vorschlagen", systemImage: "text.badge.minus")
+                            }
+                        }
+                        .accessibilityHint("Übernimmt den Namen. Gedrückt halten, um ihn nicht mehr vorzuschlagen.")
+                    }
+                }
+                .padding(.vertical, 4)
+            }
+            .transition(.opacity)
         }
     }
 

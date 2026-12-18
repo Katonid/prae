@@ -32,6 +32,8 @@ final class Ablage: @unchecked Sendable {
     var rechnungenOrdner: URL { datenOrdner.appendingPathComponent("Rechnungen", isDirectory: true) }
     var scanOrdner: URL { datenOrdner.appendingPathComponent("Scans", isDirectory: true) }
     var personenDatei: URL { datenOrdner.appendingPathComponent("personen.json") }
+    /// Was nicht mehr vorgeschlagen werden soll (`Namensbuch`, 1.0.18).
+    var namensbuchDatei: URL { datenOrdner.appendingPathComponent("namensbuch.json") }
 
     private init(inWolke: Bool, daten: URL, belege: URL) {
         self.inWolke = inWolke
@@ -103,6 +105,7 @@ final class Ablage: @unchecked Sendable {
         var rechnungen: [Rechnung] = []
         var unlesbar = 0
         var ausstehend = 0
+        var vergessen: [Vergessen] = []
     }
 
     func laden() -> Bestand {
@@ -110,6 +113,9 @@ final class Ablage: @unchecked Sendable {
         let fm = FileManager.default
         if let daten = lesen(personenDatei), let p = try? JSONDecoder().decode([Person].self, from: daten) {
             b.personen = p
+        }
+        if let daten = lesen(namensbuchDatei), let v = try? JSONDecoder().decode([Vergessen].self, from: daten) {
+            b.vergessen = v
         }
         let dateien = (try? fm.contentsOfDirectory(at: rechnungenOrdner, includingPropertiesForKeys: nil)) ?? []
         for datei in dateien {
@@ -197,6 +203,10 @@ final class Ablage: @unchecked Sendable {
 
     func sichern(_ r: Rechnung) throws {
         try schreiben(try Ablage.kodierer.encode(r), nach: rechnungenOrdner.appendingPathComponent("\(r.id.uuidString).json"))
+    }
+
+    func sichern(vergessen: [Vergessen]) throws {
+        try schreiben(try Ablage.kodierer.encode(vergessen), nach: namensbuchDatei)
     }
 
     func sichern(_ personen: [Person]) throws {

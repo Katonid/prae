@@ -119,7 +119,10 @@ enum KILeser {
             }
         }
         if !v.apotheke, v.abrechnungsstelle == nil { v.abrechnungsstelle = ki.abrechnungsstelle }
-        if let l = ki.leistung { v.leistung = l }
+        // Beim Apothekenbeleg nie: Das Modell liest ihn wie eine
+        // Arztrechnung und nahm „Akupunktur" aus dem Stempel des Arztes
+        // (Ansage des Nutzers, 1.0.18).
+        if !r.apotheke, let l = ki.leistung { v.leistung = l }
         if v.patient == nil { v.patient = ki.patient }
         if v.rechnungsdatum == nil, let d = ki.rechnungsdatum {
             v.rechnungsdatum = d

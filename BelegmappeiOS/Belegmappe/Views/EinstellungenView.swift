@@ -105,6 +105,18 @@ struct EinstellungenView: View {
                 }
 
                 Section {
+                    NavigationLink {
+                        NamensbuchView()
+                    } label: {
+                        Label("Gemerkte Namen", systemImage: "text.book.closed")
+                    }
+                } header: {
+                    Text("Erfassen")
+                } footer: {
+                    Text("Ärzte, Apotheken, Empfänger und Leistungen aus früheren Belegen werden beim Tippen vorgeschlagen. Falsche Einträge lassen sich hier löschen.")
+                }
+
+                Section {
                     HStack {
                         Label(werk.ablage?.inWolke == true ? "iCloud Drive" : "Nur auf diesem Gerät",
                               systemImage: werk.ablage?.inWolke == true ? "icloud.fill" : "iphone")
