@@ -21,6 +21,7 @@ struct DokumentView: View {
     @State private var hinweis: String?
     @State private var holen = false
     @State private var nacharbeit: Sitzung?
+    @State private var mitUebersicht = false
     @State private var letzteNacharbeit: Sitzung?
     @State private var stand = 0
     @State private var nichtDa = false
@@ -69,6 +70,10 @@ struct DokumentView: View {
                         .disabled(pdf == nil)
                     Button("Drucken", systemImage: "printer") { Task { await drucken() } }
                     Menu("Mehr", systemImage: "ellipsis.circle") {
+                        Button("Seiten ordnen, löschen, hinzufügen", systemImage: "square.grid.2x2") {
+                            nachbearbeiten(uebersicht: true)
+                        }
+                        .disabled(pdf == nil)
                         Button("Seiten nachbearbeiten", systemImage: "crop") { nachbearbeiten() }
                             .disabled(pdf == nil)
                         Button("Umbenennen", systemImage: "pencil") {
@@ -103,7 +108,7 @@ struct DokumentView: View {
                           contentType: .pdf,
                           defaultFilename: dokument.name) { _ in }
             .fullScreenCover(item: $nacharbeit, onDismiss: zurueck) { s in
-                BearbeitenView(sitzung: s) { nacharbeit = nil }
+                BearbeitenView(sitzung: s, seitenZuerst: mitUebersicht) { nacharbeit = nil }
                     .environment(ablage)
             }
             .task(id: "\(dokument.url.path)|\(stand)") {
@@ -131,8 +136,9 @@ struct DokumentView: View {
     /// Alles lässt sich neu setzen. Sonst die PDF-Seiten als Bild in ihrer
     /// echten Größe, Stil „Original" (sie sind schon verbessert).
     /// Beim Ablegen wird das alte Dokument ersetzt (abwählbar).
-    private func nachbearbeiten() {
+    private func nachbearbeiten(uebersicht: Bool = false) {
         guard let pdf else { return }
+        mitUebersicht = uebersicht
         let kennung = Originale.kennung(in: pdf)
         let daten = pdf.dataRepresentation()
         Task {

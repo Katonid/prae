@@ -308,6 +308,16 @@ final class Sitzung: Identifiable {
         }
     }
 
+    /// Seite an die Stelle `ziel` (beim Ziehen in der Übersicht: an den
+    /// Platz der Seite, über der sie gerade schwebt).
+    func bewegen(_ s: Scanseite, an ziel: Int) {
+        guard let i = seiten.firstIndex(where: { $0.id == s.id }) else { return }
+        let z = min(max(ziel, 0), seiten.count - 1)
+        guard z != i else { return }
+        let seite = seiten.remove(at: i)
+        seiten.insert(seite, at: z)
+    }
+
     func verschieben(_ s: Scanseite, um schritt: Int) {
         guard let i = seiten.firstIndex(where: { $0.id == s.id }) else { return }
         let ziel = i + schritt
