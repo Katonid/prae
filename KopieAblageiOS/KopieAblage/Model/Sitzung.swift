@@ -4,14 +4,21 @@ import UIKit
 /// Was in eine Sitzung hineinkommt: ein Scan, ein Foto oder eine
 /// PDF-Seite.
 struct Eingangsbild {
+    /// Das Bild, wie es in die Vorschau kommt (bei Fotos mit Blatt schon
+    /// gerade gezogen).
     var bild: UIImage
-    /// Bei Fotos mit erkanntem Blatt: das ganze, ungeschnittene Foto —
-    /// zum Zurückschalten, falls das Blatt falsch erkannt wurde.
-    var ganzesFoto: UIImage?
+    /// Bei Fotos mit erkanntem Blatt: das ganze, ungeschnittene Foto und
+    /// die erkannten Ecken darauf — zum Nachstellen oder Zurückschalten.
+    var quelle: UIImage?
+    var ecken: Viereck?
     /// Ein Foto ohne erkanntes Blatt (Urlaubsbild, Bildschirmfoto …).
     var foto = false
     /// Bekannte Größe in mm (PDF-Seite) — dann wird nichts geschätzt.
     var groesseMM: CGSize?
+    /// Eigene Bildeinstellung statt des Standards (z. B. „Original" für
+    /// ein schon verbessertes, abgelegtes Dokument — sonst würde doppelt
+    /// gefiltert).
+    var einstellung: Bildeinstellung?
 }
 
 /// Eine gescannte Seite, solange sie bearbeitet wird.
@@ -41,16 +48,28 @@ final class Scanseite: Identifiable {
     var bereit = false
     /// Ein Foto ohne Blatt — Größe wie ein Abzug statt wie ein Dokument.
     private(set) var istFoto = false
-    /// Die andere Fassung: das ganze Foto bzw. das gerade gezogene Blatt.
-    private(set) var andereFassung: UIImage?
+    /// Das ungeschnittene Ausgangsbild (≤ 3000 px): der Scan, wie Apples
+    /// Scanner ihn lieferte, das ganze Foto oder die PDF-Seite. Daraus
+    /// wird beim Nachstellen der Ecken neu gerade gezogen — nie aus dem
+    /// schon beschnittenen Bild, sonst ginge mit jedem Versuch Rand verloren.
+    private(set) var quelle: UIImage
+    /// Die Ecken des Blattes auf `quelle`. `.ganz` = nichts beschnitten.
+    private(set) var ecken: Viereck = .ganz
+    /// Von der Erkennung gefundene Ecken (für „Blatt gerade ziehen").
+    private(set) var erkannteEcken: Viereck?
+    /// Ein Foto, auf dem ein Blatt erkannt wurde (Umschalter im Reiter „Bild").
+    private(set) var vonFoto = false
     /// Zeigt die Seite das gerade gezogene Blatt (statt des ganzen Fotos)?
-    private(set) var istGeradeGezogen = true
+    var istGeradeGezogen: Bool { !ecken.istGanz }
+    /// Bekannte Größe der GANZEN Quelle in mm (PDF-Seite).
+    private var quelleMM: CGSize?
     private var festeGroesse: CGSize?
 
     init(bild: UIImage, einstellung: Bildeinstellung) {
         let o = Bildwerk.verkleinert(bild, kante: 3000)
         let k = Bildwerk.verkleinert(o, kante: 1400)
         original = o
+        quelle = o
         klein = k
         anzeige = k
         self.einstellung = einstellung
@@ -61,21 +80,45 @@ final class Scanseite: Identifiable {
         // Ein echtes Foto bekommt keinen Dokumentfilter — der machte aus
         // dem Himmel weißes Papier.
         if eingang.foto { e = Bildeinstellung(stil: .original, schaerfe: 0) }
+        if let eigene = eingang.einstellung { e = eigene }
         self.init(bild: eingang.bild, einstellung: e)
         istFoto = eingang.foto
         festeGroesse = eingang.groesseMM
-        andereFassung = eingang.ganzesFoto.map { Bildwerk.verkleinert($0, kante: 3000) }
+        quelleMM = eingang.groesseMM
+        if let q = eingang.quelle, let e = eingang.ecken {
+            quelle = Bildwerk.verkleinert(q, kante: 3000)
+            ecken = e
+            erkannteEcken = e
+            vonFoto = true
+        }
     }
 
     /// Zwischen gerade gezogenem Blatt und ganzem Foto wechseln.
     func fassungWechseln(bogen: Bogen) async {
-        guard let andere = andereFassung else { return }
-        andereFassung = original
-        original = andere
-        klein = Bildwerk.verkleinert(andere, kante: 1400)
-        anzeige = klein
-        istGeradeGezogen.toggle()
+        guard let erkannt = erkannteEcken else { return }
+        await eckenSetzen(istGeradeGezogen ? .ganz : erkannt, bogen: bogen)
+    }
+
+    /// Ecken von Hand gesetzt: aus der Quelle neu gerade ziehen, Bild und
+    /// Größe neu. Eine bekannte Größe (PDF-Seite) wird anteilig
+    /// übernommen — ein beschnittener Rand macht die Seite kleiner, statt
+    /// dass sie neu geschätzt wird.
+    func eckenSetzen(_ neu: Viereck, bogen: Bogen) async {
+        if !neu.istGanz, erkannteEcken == nil { erkannteEcken = neu }
+        ecken = neu
         bereit = false
+        let bild = await Bildwerk.geradeGezogen(quelle, ecken: neu)
+        guard ecken == neu else { return }   // inzwischen wieder verstellt
+        original = Bildwerk.verkleinert(bild, kante: 3000)
+        klein = Bildwerk.verkleinert(original, kante: 1400)
+        anzeige = klein
+        schnelltext = []
+        if let mm = quelleMM {
+            let pxB = Double(quelle.size.width), pxH = Double(quelle.size.height)
+            let z = neu.zielgroesse(breite: pxB, hoehe: pxH)
+            let mmJePx = Double(mm.width) / max(pxB, 1)
+            festeGroesse = neu.istGanz ? mm : CGSize(width: z.breite * mmJePx, height: z.hoehe * mmJePx)
+        }
         await anzeigeErneuern()
         await vorbereiten(bogen: bogen)
     }
@@ -105,7 +148,7 @@ final class Scanseite: Identifiable {
         schnelltext = zeilen
         var s = Formatschaetzung.schaetzen(breite: Double(klein.size.width), hoehe: Double(klein.size.height),
                                           zeilenhoehen: zeilen.map(\.hoehe))
-        if istFoto || (!istGeradeGezogen && zeilen.count < Formatschaetzung.mindestZeilen) {
+        if istFoto || (vonFoto && !istGeradeGezogen && zeilen.count < Formatschaetzung.mindestZeilen) {
             // Ein Foto hat keine „Originalgröße" — es wird so groß wie ein
             // Abzug 10 × 15 (hochkant oder quer, nicht verzerrt).
             let g = Papierformat.foto10x15.groesse(seitenverhaeltnis: seitenverhaeltnis)!
@@ -144,7 +187,13 @@ final class Scanseite: Identifiable {
 
     /// Dreht Bild und Größe um 90° im Uhrzeigersinn.
     func drehen(bogen: Bogen) {
+        let warGleich = quelle === original
         original = Bildwerk.gedreht(original)
+        quelle = warGleich ? original : Bildwerk.gedreht(quelle)
+        ecken = ecken.gedreht
+        erkannteEcken = erkannteEcken?.gedreht
+        quelleMM = quelleMM.map { CGSize(width: $0.height, height: $0.width) }
+        festeGroesse = festeGroesse.map { CGSize(width: $0.height, height: $0.width) }
         klein = Bildwerk.gedreht(klein)
         anzeige = Bildwerk.gedreht(anzeige)
         let b = originalBreite
@@ -177,6 +226,12 @@ final class Scanseite: Identifiable {
 final class Sitzung: Identifiable {
     let id = UUID()
     let angelegt = Date()
+    /// Wird ein abgelegtes Dokument nachbearbeitet, steht es hier — beim
+    /// Ablegen kann es ersetzt werden.
+    var ersetzt: Ablagedokument?
+    /// Wohin zuletzt abgelegt wurde (damit die Dokumentansicht das neue
+    /// PDF zeigt).
+    var abgelegt: URL?
     var seiten: [Scanseite] = []
     var auswahl: UUID?
     var bogen: Bogen = Einstellungen.bogen

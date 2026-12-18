@@ -273,6 +273,21 @@ final class Ablage {
 
     /// Benennt um; liefert die neue Adresse.
     @discardableResult
+    /// Ein nachbearbeitetes Dokument an die Stelle des alten — gleiche
+    /// Datei (in iCloud bleibt es dasselbe Dokument), bei neuem Namen
+    /// danach umbenannt. Der alte Text gilt nicht mehr.
+    func ersetzen(_ d: Ablagedokument, mit daten: Data, name: String) throws -> URL {
+        var fehler: NSError?
+        var innen: Error?
+        NSFileCoordinator().coordinate(writingItemAt: d.url, options: .forReplacing, error: &fehler) { ort in
+            do { try daten.write(to: ort, options: .atomic) } catch { innen = error }
+        }
+        if let e = fehler ?? innen { throw e }
+        texte[d.url] = nil
+        neuLaden()
+        return try umbenennen(d, in: name)
+    }
+
     func umbenennen(_ d: Ablagedokument, in name: String) throws -> URL {
         let sauber = Textwerkzeuge.bereinigt(name)
         guard !sauber.isEmpty, sauber.lowercased() != d.name.lowercased() else { return d.url }

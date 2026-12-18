@@ -58,8 +58,9 @@ enum Fotoleser {
 
     static func eingang(_ bild: UIImage) async -> Eingangsbild {
         let aufrecht = Bildwerk.aufrecht(bild)
-        if let blatt = await Bildwerk.blatt(in: aufrecht) {
-            return Eingangsbild(bild: blatt, ganzesFoto: aufrecht)
+        if let ecken = await Bildwerk.ecken(in: aufrecht), ecken.flaeche > 0.15, ecken.flaeche < 0.97 {
+            let blatt = await Bildwerk.geradeGezogen(aufrecht, ecken: ecken)
+            return Eingangsbild(bild: blatt, quelle: aufrecht, ecken: ecken)
         }
         return Eingangsbild(bild: aufrecht, foto: true)
     }
