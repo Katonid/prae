@@ -17,6 +17,10 @@ import CoreGraphics
 ///   nebeneinander auf Sammelblätter, mit Schnittlinie. Beidseitig bleibt
 ///   deren Rückseite leer — sonst zerschnitte man beim Ausschneiden den
 ///   Beleg auf der Rückseite.
+/// - `sammeln: false` (1.0.19, Ansage des Nutzers: „ich möchte für jedes
+///   Rezept einen eigenen Ausdruck"): Jeder kleine Beleg — auch jedes
+///   weitere Exemplar — bekommt ein eigenes Blatt, in Originalgröße oben
+///   links mit Schnittlinie.
 enum Bogenplan {
     static let a4 = CGSize(width: 595, height: 842)
     static let rand: CGFloat = 28
@@ -40,11 +44,12 @@ enum Bogenplan {
     static func klein(_ g: CGSize) -> Bool { g.width <= 440 && g.height <= 440 }
 
     /// - Parameter belege: je Beleg die Seitengrößen (Punkt) und wie oft.
-    static func planen(_ belege: [(seiten: [CGSize], exemplare: Int)], beidseitig: Bool) -> [Blatt] {
+    static func planen(_ belege: [(seiten: [CGSize], exemplare: Int)], beidseitig: Bool,
+                       sammeln: Bool = true) -> [Blatt] {
         var blaetter: [Blatt] = []
         var kleine: [(beleg: Int, groesse: CGSize)] = []
         for (b, beleg) in belege.enumerated() where beleg.exemplare > 0 && !beleg.seiten.isEmpty {
-            let einzelnKlein = beleg.seiten.count == 1 && klein(beleg.seiten[0])
+            let einzelnKlein = sammeln && beleg.seiten.count == 1 && klein(beleg.seiten[0])
             for _ in 0..<beleg.exemplare {
                 if einzelnKlein {
                     kleine.append((b, beleg.seiten[0]))

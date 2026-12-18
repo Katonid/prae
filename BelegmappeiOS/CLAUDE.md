@@ -45,6 +45,8 @@
   1.0.17 (18): Schwarz-weiß oder farbig drucken (Vorgabe schwarz-weiß).
   1.0.18 (19): Arzneimittel statt Arztstempel beim Apothekenbeleg,
   Namensvorschläge aus früheren Eingaben (mit „Vergessen").
+  1.0.19 (20): Jedes Rezept auf ein eigenes Blatt (Sammelblätter abschaltbar,
+  Vorgabe aus).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - Zweck (Ansage des Nutzers, 12/2026): Arztrechnungen als Privatpatient mit
@@ -102,7 +104,7 @@
   Grundtypen, Leser, Rechnung, Abgleich, Namensbuch, Zeilenbau, Bogenplan, Einreichung, Steuerjahr, Bescheidleser und KILeser (ohne Modell) mit `Tests/LeserTest.swift` als
   Hauptprogramm (nachgebaute Belege: Internist, PVS, Zahnarzt, Labor mit
   OCR-Fehler in der IBAN, Privatrezept, Kassenbon, Mahnung; dazu
-  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung, Seitenarten, Bankverbindung in der Fußzeile, Bogenplan, Druckaufträge, Einreichsumme, Pflegeversicherung, Phasen, Bescheide, Steuerjahr, Ausfertigungen je Person, Einreichordner, Arzneimittel und Namensbuch; 312 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
+  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung, Seitenarten, Bankverbindung in der Fußzeile, Bogenplan, Druckaufträge, Einreichsumme, Pflegeversicherung, Phasen, Bescheide, Steuerjahr, Ausfertigungen je Person, Einreichordner, Arzneimittel und Namensbuch; 315 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
   Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die
   Tests laufen; wer eine echte Rechnung findet, an der eine Regel
   scheitert, baut sie (anonymisiert) als Fall nach.**
@@ -316,6 +318,16 @@
   `Druckwerk.drucken`. Das PDF selbst bleibt farbig — die Farbe nimmt erst
   der Drucker weg. NICHT gemessen: ob der Drucker des Nutzers „monochrom"
   beachtet, auch über `print(to:)` ohne Dialog.
+- **Jedes Rezept auf ein eigenes Blatt** (1.0.19, Ansage des Nutzers:
+  „Rezepte werden zum Teil zu zweit auf ein A4-Blatt gedruckt — ich möchte
+  für jedes Rezept einen eigenen Ausdruck"). `Bogenplan.planen(…,
+  sammeln:)`: ohne Sammeln wird jeder kleine einseitige Beleg — auch jedes
+  weitere Exemplar — zu `.seite(klein: true)` (Originalgröße oben links,
+  Schnittlinie; beidseitig mit leerer Rückseite). Schalter „Rezepte und
+  Bons zusammen auf ein Blatt" (`Einstellungen.kleineSammeln`, Schlüssel
+  „kleineSammeln", **Vorgabe AUS** — die Sammelblätter von 1.0.5 bis
+  1.0.18 waren die Vorgabe) im Sammeldruck und unter Einstellungen →
+  Drucker; `Druckwerk.sammeln` liest denselben Schlüssel (für `einzeln`).
 - **Druckaufträge zurücknehmen** (1.0.9, Ansage des Nutzers: „wäre der
   Druck fehlgeschlagen, müsste ich mühsam zusammensuchen, was noch gedruckt
   werden muss"). iOS meldet nur „abgeschickt", nie „Papier herausgekommen".

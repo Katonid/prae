@@ -82,6 +82,10 @@ struct EinstellungenView: View {
                         Label("Farbig drucken", systemImage: "paintpalette")
                     }
                     .tint(Stil.petrol)
+                    Toggle(isOn: $e.kleineSammeln) {
+                        Label("Rezepte und Bons zusammen auf ein Blatt", systemImage: "rectangle.split.2x1")
+                    }
+                    .tint(Stil.petrol)
                     if e.druckerName != nil {
                         Button("Drucker vergessen", role: .destructive) {
                             e.druckerURL = nil
@@ -91,7 +95,7 @@ struct EinstellungenView: View {
                 } header: {
                     Text("Drucker")
                 } footer: {
-                    Text("Mit gemerktem Drucker gehen Ausdrucke ohne Rückfrage hinaus – beim Erfassen und über das Druckersymbol der Übersicht. Ohne erscheint jedes Mal der Druckdialog. Beidseitig: Eine zweiseitige Rechnung kommt auf ein Blatt, jeder Beleg beginnt auf einem neuen Blatt. Ausgeschaltet bei „Farbig\u{201C} druckt der Drucker nur mit Schwarz – das schont die Farbpatronen. Gilt nur für dieses Gerät.")
+                    Text("Mit gemerktem Drucker gehen Ausdrucke ohne Rückfrage hinaus – beim Erfassen und über das Druckersymbol der Übersicht. Ohne erscheint jedes Mal der Druckdialog. Beidseitig: Eine zweiseitige Rechnung kommt auf ein Blatt, jeder Beleg beginnt auf einem neuen Blatt. Ausgeschaltet bei „Farbig\u{201C} druckt der Drucker nur mit Schwarz – das schont die Farbpatronen. Ohne „zusammen auf ein Blatt\u{201C} bekommt jedes Rezept und jeder Bon ein eigenes Blatt, in Originalgröße mit Schnittlinie. Gilt nur für dieses Gerät.")
                 }
 
                 Section {

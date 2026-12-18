@@ -37,6 +37,10 @@ final class Einstellungen {
     /// ausgeben, wenn es nicht sein muss"). Vorgabe: schwarz-weiß.
     /// `Druckwerk.farbig` liest denselben Schlüssel.
     var farbig: Bool { didSet { d.set(farbig, forKey: "farbig") } }
+    /// Kleine Belege zusammen auf ein Blatt (1.0.19, Vorgabe aus: jedes
+    /// Rezept auf ein eigenes Blatt). `Druckwerk.sammeln` liest denselben
+    /// Schlüssel.
+    var kleineSammeln: Bool { didSet { d.set(kleineSammeln, forKey: "kleineSammeln") } }
     /// Ordner „Zum Einreichen" im iCloud-Ordner pflegen (1.0.16, Vorgabe an).
     var einreichOrdner: Bool { didSet { d.set(einreichOrdner, forKey: "einreichOrdner") } }
     /// Die letzten Druckaufträge — zum Zurücknehmen, wenn nichts oder nicht
@@ -47,7 +51,7 @@ final class Einstellungen {
 
     init() {
         d.register(defaults: ["erinnerungenAn": true, "vorlaufTage": 3, "stunde": 9, "sperreAn": true, "ausfertigungen": 2,
-                              "beidseitig": true, "einreichOrdner": true, "farbig": false])
+                              "beidseitig": true, "einreichOrdner": true, "farbig": false, "kleineSammeln": false])
         erinnerungenAn = d.bool(forKey: "erinnerungenAn")
         vorlaufTage = d.integer(forKey: "vorlaufTage")
         stunde = d.integer(forKey: "stunde")
@@ -61,6 +65,7 @@ final class Einstellungen {
         ausfertigungen = max(1, min(9, d.integer(forKey: "ausfertigungen")))
         beidseitig = d.bool(forKey: "beidseitig")
         farbig = d.bool(forKey: "farbig")
+        kleineSammeln = d.bool(forKey: "kleineSammeln")
         einreichOrdner = d.bool(forKey: "einreichOrdner")
         let gemerkt = d.data(forKey: "druckauftraege").flatMap { try? JSONDecoder().decode([Druckauftrag].self, from: $0) } ?? []
         druckauftraege = Druckauftrag.aufraeumen(gemerkt)
@@ -429,7 +434,7 @@ final class Belegwerk {
         var belege: [(pdf: Data, exemplare: Int)] = []
         for e in auftrag { belege.append((pdf: e.pdf, exemplare: e.exemplare)) }
         guard !auftrag.isEmpty,
-              let daten = Druckwerk.bogen(belege, beidseitig: einstellungen.beidseitig) else { return nil }
+              let daten = Druckwerk.bogen(belege, beidseitig: einstellungen.beidseitig, sammeln: einstellungen.kleineSammeln) else { return nil }
         let ok = await Druckwerk.drucken(daten, name: name, drucker: einstellungen.druckerURL.flatMap(URL.init(string:)))
         guard ok else { return nil }
         var posten: [Druckauftrag.Posten] = []

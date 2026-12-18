@@ -45,16 +45,23 @@ enum Druckwerk {
         UserDefaults.standard.object(forKey: "farbig") as? Bool ?? false
     }
 
+    /// Kleine Belege (Rezepte, Bons) zusammen auf ein Blatt? Gerätesache,
+    /// Vorgabe nein: jeder Beleg auf ein eigenes Blatt (1.0.19).
+    nonisolated static var sammeln: Bool {
+        UserDefaults.standard.object(forKey: "kleineSammeln") as? Bool ?? false
+    }
+
     /// Setzt die Belege, jeden `exemplare`-mal, auf A4-Blätter — nach
     /// `Bogenplan` (beidseitig: jeder Beleg beginnt auf einem neuen Blatt).
-    static func bogen(_ belege: [(pdf: Data, exemplare: Int)], beidseitig: Bool = Druckwerk.beidseitig) -> Data? {
+    static func bogen(_ belege: [(pdf: Data, exemplare: Int)], beidseitig: Bool = Druckwerk.beidseitig,
+                      sammeln: Bool = Druckwerk.sammeln) -> Data? {
         let quellen = belege.map { stuecke($0.pdf) }
         var eingabe: [(seiten: [CGSize], exemplare: Int)] = []
         for (i, beleg) in belege.enumerated() {
             let groessen: [CGSize] = quellen[i].map { $0.groesse }
             eingabe.append((seiten: groessen, exemplare: beleg.exemplare))
         }
-        let plan = Bogenplan.planen(eingabe, beidseitig: beidseitig)
+        let plan = Bogenplan.planen(eingabe, beidseitig: beidseitig, sammeln: sammeln)
         guard !plan.isEmpty else { return nil }
         let blatt = CGRect(origin: .zero, size: a4)
         return UIGraphicsPDFRenderer(bounds: blatt).pdfData { k in
