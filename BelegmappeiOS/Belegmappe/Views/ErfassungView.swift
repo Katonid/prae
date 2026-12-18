@@ -312,7 +312,9 @@ struct ErfassungView: View {
 
     private var druckwahl: some View {
         @Bindable var e = werk.einstellungen
-        let fehlend = max(0, e.ausfertigungen - papier)
+        let benoetigt = werk.benoetigt(fuer: personID)
+        let eigene = werk.person(personID)?.ausfertigungen != nil
+        let fehlend = max(0, benoetigt - papier)
         return VStack(alignment: .leading, spacing: 12) {
             PapierWahl(anzahl: papier) { papier = $0 }
             Divider()
@@ -320,16 +322,21 @@ struct ErfassungView: View {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(fehlend == 0 ? "Nichts zu drucken" : "Fehlende gleich drucken")
                         .font(.subheadline)
-                    Text(fehlendText(fehlend, von: e.ausfertigungen))
+                    Text(fehlendText(fehlend, von: benoetigt))
                         .font(.caption).foregroundStyle(.secondary)
                 }
             }
             .tint(Stil.petrol)
             .disabled(fehlend == 0)
             if drucken && fehlend > 0 {
-                Stepper(value: $e.ausfertigungen, in: 1...9) {
-                    Text("Benötigt: \(e.ausfertigungen) \(e.ausfertigungen == 1 ? "Ausfertigung" : "Ausfertigungen")")
+                if eigene, let p = werk.person(personID) {
+                    Text("Benötigt: \(benoetigt) – Vorgabe für \(p.vorname), einstellbar bei der Person.")
                         .font(.subheadline).monospacedDigit()
+                } else {
+                    Stepper(value: $e.ausfertigungen, in: 1...9) {
+                        Text("Benötigt: \(e.ausfertigungen) \(e.ausfertigungen == 1 ? "Ausfertigung" : "Ausfertigungen")")
+                            .font(.subheadline).monospacedDigit()
+                    }
                 }
                 Text(werk.einstellungen.druckerName.map { "Drucker: \($0)" } ?? "mit Druckdialog")
                     .font(.caption).foregroundStyle(.secondary)
@@ -597,7 +604,7 @@ struct ErfassungView: View {
         werk.sichern(r, scan: pdf)
         werk.meldung = .init(text: r.istApotheke ? "Apothekenbeleg abgelegt" : "Rechnung abgelegt",
                              symbol: "tray.and.arrow.down.fill")
-        let fehlend = r.fehlend(bei: werk.einstellungen.ausfertigungen)
+        let fehlend = werk.fehlend(r)
         if drucken, fehlend > 0 {
             let werk = self.werk
             let gesichert = r

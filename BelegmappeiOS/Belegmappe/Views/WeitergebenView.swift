@@ -92,7 +92,7 @@ struct WeitergebenView: View {
 
             Section {
                 PapierWahl(anzahl: r.papierExemplare) { werk.papierSetzen($0, fuer: r.id) }
-                let fehlt = r.fehlend(bei: werk.einstellungen.ausfertigungen)
+                let fehlt = werk.fehlend(r)
                 let n = max(1, fehlt)
                 Button {
                     Task { await drucken(r, exemplare: n) }
@@ -108,7 +108,7 @@ struct WeitergebenView: View {
             } header: {
                 Text("Auf Papier")
             } footer: {
-                Text("Benötigt: \(werk.einstellungen.ausfertigungen) Ausfertigungen – vorhanden \(r.vorhanden) (\(r.vorhandenText)). Die Zahl der benötigten stellst du beim Sammeldruck über das Druckersymbol ein.")
+                Text(benoetigtFuss(r))
             }
 
             Section {
@@ -159,6 +159,14 @@ struct WeitergebenView: View {
             werk.schrittDatum(pfad, an: r.id, datum: datum)
         }
         .padding(.vertical, 4)
+    }
+
+    private func benoetigtFuss(_ r: Rechnung) -> String {
+        let n = werk.benoetigt(r)
+        let quelle = werk.person(r.personID)?.ausfertigungen != nil
+            ? "Die Zahl ist bei der Person eingestellt."
+            : "Die Zahl stellst du beim Sammeldruck über das Druckersymbol ein, oder je Person in den Einstellungen."
+        return "Benötigt: \(n) \(n == 1 ? "Ausfertigung" : "Ausfertigungen") – vorhanden \(r.vorhanden) (\(r.vorhandenText)). " + quelle
     }
 
     private func drucken(_ r: Rechnung, exemplare: Int) async {

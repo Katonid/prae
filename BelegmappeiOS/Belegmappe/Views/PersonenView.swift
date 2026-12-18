@@ -278,6 +278,23 @@ struct PersonEditor: View {
                     Text("Die Namen stehen an jeder Rechnung bei „eingereicht\u{201C}.")
                 }
 
+                Section {
+                    Picker(selection: Binding(
+                        get: { person.ausfertigungen ?? 0 },
+                        set: { person.ausfertigungen = $0 == 0 ? nil : $0 })) {
+                        Text("Standard (\(werk.einstellungen.ausfertigungen))").tag(0)
+                        ForEach(1...9, id: \.self) { n in
+                            Text(n == 1 ? "1 Ausfertigung" : "\(n) Ausfertigungen").tag(n)
+                        }
+                    } label: {
+                        Label("Auf Papier benötigt", systemImage: "doc.on.doc.fill").foregroundStyle(Stil.petrol)
+                    }
+                } header: {
+                    Text("Ausfertigungen je Beleg")
+                } footer: {
+                    Text("So viele Exemplare braucht ein Beleg dieser Person insgesamt, etwa eins für die Beihilfe und eins für die Krankenkasse. Der Sammeldruck druckt nur, was über das vorhandene Papier hinaus fehlt. „Standard\u{201C} nimmt die Zahl, die oben im Sammeldruck eingestellt ist.")
+                }
+
                 if !istNeu {
                     Section {
                         Button("Person löschen", role: .destructive) { loeschfrage = true }

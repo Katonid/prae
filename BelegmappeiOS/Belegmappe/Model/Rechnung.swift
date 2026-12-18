@@ -20,10 +20,15 @@ struct Person: Identifiable, Hashable, Codable, Sendable {
     /// Exemplar geht an die Kasse, eine Kopie an die Beihilfe; 2 = zwei
     /// Ausdrucke von jeder Rechnung.
     var kopien: Int
+    /// Wie viele Ausfertigungen je Beleg diese Person braucht (1.0.15,
+    /// Ansage des Nutzers: „eine Vorgabe je Person"). `nil` = der Standard
+    /// des Geräts (`Einstellungen.ausfertigungen`, Sammeldruck).
+    var ausfertigungen: Int?
     var geaendert: Date
 
     init(id: UUID = UUID(), name: String, beihilfeProzent: Int = 50, farbe: Int = 0,
-         kasse: String = "", beihilfestelle: String = "", kopien: Int = 0) {
+         kasse: String = "", beihilfestelle: String = "", kopien: Int = 0,
+         ausfertigungen: Int? = nil) {
         self.id = id
         self.name = name
         self.beihilfeProzent = beihilfeProzent
@@ -31,6 +36,7 @@ struct Person: Identifiable, Hashable, Codable, Sendable {
         self.kasse = kasse
         self.beihilfestelle = beihilfestelle
         self.kopien = kopien
+        self.ausfertigungen = ausfertigungen.map { max(1, min(9, $0)) }
         self.geaendert = Date()
     }
 
@@ -54,7 +60,7 @@ struct Person: Identifiable, Hashable, Codable, Sendable {
     }
 
     enum CodingKeys: String, CodingKey {
-        case id, name, beihilfeProzent, farbe, kasse, beihilfestelle, kopien, geaendert
+        case id, name, beihilfeProzent, farbe, kasse, beihilfestelle, kopien, ausfertigungen, geaendert
     }
 
     init(from decoder: Decoder) throws {
@@ -66,7 +72,18 @@ struct Person: Identifiable, Hashable, Codable, Sendable {
         kasse = c.wert(.kasse, "")
         beihilfestelle = c.wert(.beihilfestelle, "")
         kopien = max(0, min(2, c.wert(.kopien, 0)))
+        let eigene: Int? = c.wahlweise(.ausfertigungen)
+        ausfertigungen = eigene.map { max(1, min(9, $0)) }
         geaendert = c.wert(.geaendert, Date.distantPast)
+    }
+
+    /// Benötigte Ausfertigungen je Beleg: eigene Vorgabe, sonst `standard`.
+    func benoetigt(standard: Int) -> Int { ausfertigungen ?? standard }
+
+    /// „2 Ausfertigungen" bzw. „Standard (2)"
+    func ausfertigungenText(standard: Int) -> String {
+        guard let n = ausfertigungen else { return "Standard (\(standard))" }
+        return n == 1 ? "1 Ausfertigung" : "\(n) Ausfertigungen"
     }
 
     /// „1 Ausdruck je Rechnung"

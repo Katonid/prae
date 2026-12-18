@@ -24,17 +24,18 @@ struct DruckView: View {
     var body: some View {
         @Bindable var e = werk.einstellungen
         let benoetigt = e.ausfertigungen
-        let liste = werk.ausstehend(bei: benoetigt)
+        let eigene = werk.personen.filter { $0.ausfertigungen != nil }
+        let liste = werk.ausstehendeAusdrucke
         let genug = werk.zumEinreichen.count - liste.count
         let gewaehlt = liste.filter { !abgewaehlt.contains($0.id) }
-        let blaetter = gewaehlt.reduce(0) { $0 + ($1.seiten * $1.fehlend(bei: benoetigt)) }
+        let blaetter = gewaehlt.reduce(0) { $0 + ($1.seiten * werk.fehlend($1)) }
         NavigationStack {
             List {
                 if let a = gesendet { rueckfrage(a) }
                 Section {
                     Stepper(value: $e.ausfertigungen.animation(.spring), in: 1...9) {
                         HStack {
-                            Text("Benötigt je Beleg")
+                            Text(eigene.isEmpty ? "Benötigt je Beleg" : "Standard je Beleg")
                             Spacer()
                             Text("\(benoetigt)")
                                 .font(.title3.weight(.bold)).monospacedDigit()
@@ -47,7 +48,7 @@ struct DruckView: View {
                     }
                     .tint(Stil.petrol)
                 } footer: {
-                    Text("So viele Ausfertigungen braucht jeder Beleg insgesamt. Gedruckt wird nur, was über das vorhandene Papier hinaus fehlt."
+                    Text(standardFuss(eigene)
                          + (e.beidseitig ? " Beidseitig: eine zweiseitige Rechnung kommt auf ein Blatt, jeder Beleg beginnt auf einem neuen Blatt." : ""))
                 }
                 if liste.isEmpty {
@@ -56,12 +57,14 @@ struct DruckView: View {
                     } description: {
                         Text(werk.zumEinreichen.isEmpty
                              ? "Alles ist eingereicht."
-                             : "Jeder offene Beleg hat schon \(benoetigt) \(benoetigt == 1 ? "Ausfertigung" : "Ausfertigungen") auf Papier.")
+                             : (eigene.isEmpty
+                                ? "Jeder offene Beleg hat schon \(benoetigt) \(benoetigt == 1 ? "Ausfertigung" : "Ausfertigungen") auf Papier."
+                                : "Jeder offene Beleg hat schon so viele Ausfertigungen auf Papier, wie seine Person braucht."))
                     }
                 } else {
                     Section {
                         ForEach(liste) { r in
-                            zeile(r, an: !abgewaehlt.contains(r.id), benoetigt: benoetigt)
+                            zeile(r, an: !abgewaehlt.contains(r.id))
                         }
                     } header: {
                         Text("Noch nicht eingereicht · es fehlt Papier")
@@ -130,7 +133,7 @@ struct DruckView: View {
                 HStack(spacing: 10) {
                     Button {
                         withAnimation(.spring) { gesendet = nil }
-                        if fehlt.isEmpty && werk.ausstehend(bei: werk.einstellungen.ausfertigungen).isEmpty { schliessen() }
+                        if fehlt.isEmpty && werk.ausstehendeAusdrucke.isEmpty { schliessen() }
                     } label: {
                         Label("Ja, alles da", systemImage: "checkmark")
                             .frame(maxWidth: .infinity)
@@ -192,6 +195,16 @@ struct DruckView: View {
         return teile.joined(separator: ", ")
     }
 
+    /// Erklärt die Zahl oben — und, wer eine eigene Vorgabe hat.
+    private func standardFuss(_ eigene: [Person]) -> String {
+        let basis = "So viele Ausfertigungen braucht jeder Beleg insgesamt. Gedruckt wird nur, was über das vorhandene Papier hinaus fehlt."
+        guard !eigene.isEmpty else {
+            return basis + " Braucht eine Person eine andere Zahl, stellst du sie bei der Person ein (Einstellungen → Personen)."
+        }
+        let namen = eigene.map { "\($0.vorname) \($0.ausfertigungen ?? 0)" }.joined(separator: ", ")
+        return "Gilt für Personen ohne eigene Vorgabe. Eigene Vorgabe: \(namen). Gedruckt wird nur, was über das vorhandene Papier hinaus fehlt."
+    }
+
     private func listenFuss(_ genug: Int) -> String {
         let basis = "Arztrechnungen je Seite auf ein Blatt; Rezepte und Kassenbons in Originalgröße nebeneinander, mit Schnittlinie."
         guard genug > 0 else { return basis }
@@ -201,8 +214,9 @@ struct DruckView: View {
     /// Zwei Tippflächen je Zeile: links an- und abwählen, rechts angeben,
     /// was auf Papier da ist. (Ein Menü IN einem Knopf bekäme in der Liste
     /// keinen eigenen Tipp.)
-    private func zeile(_ r: Rechnung, an: Bool, benoetigt: Int) -> some View {
+    private func zeile(_ r: Rechnung, an: Bool) -> some View {
         let p = werk.person(r.personID)
+        let benoetigt = werk.benoetigt(r)
         let fehlt = r.fehlend(bei: benoetigt)
         return HStack(spacing: 12) {
             Button {
@@ -220,7 +234,7 @@ struct DruckView: View {
                         Text(([p?.vorname, r.rechnungsdatum?.text, r.betragCent.map { Geld.text($0) }] as [String?])
                             .compactMap { $0 }.joined(separator: " · "))
                             .font(.caption).foregroundStyle(.secondary)
-                        Text("vorhanden: " + r.vorhandenText)
+                        Text("benötigt \(benoetigt) · vorhanden: " + r.vorhandenText)
                             .font(.caption2).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 0)
@@ -260,7 +274,7 @@ struct DruckView: View {
                 fehlend.append(r.titel)
                 continue
             }
-            let fehlt = r.fehlend(bei: werk.einstellungen.ausfertigungen)
+            let fehlt = werk.fehlend(r)
             if fehlt > 0 { eintraege.append((r, daten, fehlt)) }
         }
         fehlt = fehlend
