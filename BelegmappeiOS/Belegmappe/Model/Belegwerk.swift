@@ -33,6 +33,8 @@ final class Einstellungen {
     /// Blatt, jeder Beleg beginnt auf einem neuen Blatt. `Druckwerk` liest
     /// denselben Schlüssel.
     var beidseitig: Bool { didSet { d.set(beidseitig, forKey: "beidseitig") } }
+    /// Ordner „Zum Einreichen" im iCloud-Ordner pflegen (1.0.16, Vorgabe an).
+    var einreichOrdner: Bool { didSet { d.set(einreichOrdner, forKey: "einreichOrdner") } }
     /// Die letzten Druckaufträge — zum Zurücknehmen, wenn nichts oder nicht
     /// alles aus dem Drucker kam.
     var druckauftraege: [Druckauftrag] {
@@ -41,7 +43,7 @@ final class Einstellungen {
 
     init() {
         d.register(defaults: ["erinnerungenAn": true, "vorlaufTage": 3, "stunde": 9, "sperreAn": true, "ausfertigungen": 2,
-                              "beidseitig": true])
+                              "beidseitig": true, "einreichOrdner": true])
         erinnerungenAn = d.bool(forKey: "erinnerungenAn")
         vorlaufTage = d.integer(forKey: "vorlaufTage")
         stunde = d.integer(forKey: "stunde")
@@ -54,6 +56,7 @@ final class Einstellungen {
         druckerName = d.string(forKey: "druckerName")
         ausfertigungen = max(1, min(9, d.integer(forKey: "ausfertigungen")))
         beidseitig = d.bool(forKey: "beidseitig")
+        einreichOrdner = d.bool(forKey: "einreichOrdner")
         let gemerkt = d.data(forKey: "druckauftraege").flatMap { try? JSONDecoder().decode([Druckauftrag].self, from: $0) } ?? []
         druckauftraege = Druckauftrag.aufraeumen(gemerkt)
     }
@@ -136,7 +139,37 @@ final class Belegwerk {
         ausstehend = bestand.ausstehend
         if let id = aktivePersonID, !personen.contains(where: { $0.id == id }) { aktivePersonID = nil }
         Task.detached(priority: .utility) { ablage.personenOrdnerAnlegen(personen) }
+        einreichOrdnerAktualisieren()
         await erinnerungenPlanen()
+    }
+
+    // MARK: - Ordner „Zum Einreichen"
+
+    @ObservationIgnored private var einreichAufgabe: Task<Void, Never>?
+
+    /// Hält „Zum Einreichen" auf dem Stand der Rechnungen. Gesammelt: Viele
+    /// Änderungen kurz hintereinander (alle als eingereicht markieren)
+    /// lösen EINEN Abgleich aus.
+    func einreichOrdnerAktualisieren() {
+        guard let ablage else { return }
+        einreichAufgabe?.cancel()
+        einreichAufgabe = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard let self, !Task.isCancelled else { return }
+            let personen = self.personen
+            let plan: [String: UUID]? = self.einstellungen.einreichOrdner
+                ? Einreichordner.plan(self.rechnungen,
+                                      person: { id in personen.first { $0.id == id } },
+                                      personenname: { Ablage.ordnername($0) },
+                                      dateiname: { Ablage.dateiname($0) })
+                : nil
+            await Task.detached(priority: .utility) { ablage.einreichOrdnerAbgleichen(plan) }.value
+        }
+    }
+
+    /// Name des Unterordners in „Zum Einreichen" (für Hinweise und Links).
+    func einreichUnterordner(_ ziel: Einreichziel, _ versicherung: Versicherung, person: Person?) -> String {
+        Einreichordner.unterordner(ziel, versicherung, person: Ablage.ordnername(person))
     }
 
     // MARK: - Personen
@@ -169,6 +202,7 @@ final class Belegwerk {
             try? ablage?.sichern(liste)
             ablage?.personenOrdnerAnlegen(liste)
         }
+        einreichOrdnerAktualisieren()
         // Neuer Name → neuer Unterordner für die Kopien dieser Person.
         if let alterName, alterName != p.name {
             for r in rechnungen where r.personID == p.id { sichern(r, still: true) }
@@ -219,6 +253,7 @@ final class Belegwerk {
                     rechnungen[i].mahnungen = pfad.mahnungen
                 }
             }
+            einreichOrdnerAktualisieren()
             await erinnerungenPlanen()
         }
     }
@@ -227,6 +262,7 @@ final class Belegwerk {
         rechnungen.removeAll { $0.id == r.id }
         let ablage = self.ablage
         Task.detached { ablage?.loeschen(r) }
+        einreichOrdnerAktualisieren()
         Task { await erinnerungenPlanen() }
     }
 

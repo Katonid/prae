@@ -41,6 +41,7 @@
   1.0.13 (14): Bescheid scannen, Steuer-Jahresübersicht, Teilen in die App.
   1.0.14 (15): Belege durchwischen (Blätterer) in der Reihenfolge der Übersicht.
   1.0.15 (16): Ausfertigungen je Person (eigene Vorgabe, sonst Standard).
+  1.0.16 (17): Ordner „Zum Einreichen" für die Beihilfe- und Kassen-App.
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - Zweck (Ansage des Nutzers, 12/2026): Arztrechnungen als Privatpatient mit
@@ -98,7 +99,7 @@
   Grundtypen, Leser, Rechnung, Abgleich, Zeilenbau, Bogenplan, Einreichung, Steuerjahr und Bescheidleser mit `Tests/LeserTest.swift` als
   Hauptprogramm (nachgebaute Belege: Internist, PVS, Zahnarzt, Labor mit
   OCR-Fehler in der IBAN, Privatrezept, Kassenbon, Mahnung; dazu
-  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung, Seitenarten, Bankverbindung in der Fußzeile, Bogenplan, Druckaufträge, Einreichsumme, Pflegeversicherung, Phasen, Bescheide, Steuerjahr und Ausfertigungen je Person; 281 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
+  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung, Seitenarten, Bankverbindung in der Fußzeile, Bogenplan, Druckaufträge, Einreichsumme, Pflegeversicherung, Phasen, Bescheide, Steuerjahr, Ausfertigungen je Person und Einreichordner; 290 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
   Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die
   Tests laufen; wer eine echte Rechnung findet, an der eine Regel
   scheitert, baut sie (anonymisiert) als Fall nach.**
@@ -438,6 +439,31 @@
   eine eigene hat, nennt die Vorgaben im Fuß und zeigt je Zeile „benötigt
   n". Beim Erfassen ersetzt bei eigener Vorgabe ein Hinweis den Stepper.
   `ausstehend(bei:)` entfällt; `ausstehendeAusdrucke` rechnet je Beleg.
+- **Ordner „Zum Einreichen"** (1.0.16, Ansage des Nutzers: „in den
+  beiden anderen Apps auf einen Ordner mit PDF-Dateien zugreifen"). Die
+  Idee „Dateien mit dem heutigen Datum auswählen" trägt NICHT: Die Namen
+  beginnen mit dem RECHNUNGSdatum, und die Kopien liegen nach Person/Jahr
+  verteilt. Stattdessen hält die App `Arztrechnungen/Zum Einreichen/`
+  selbst aktuell: je Empfänger und Person ein Unterordner („Beihilfe –
+  Karin", „Krankenkasse – Karin", bei Pflege „Beihilfe Pflege – …" und
+  „Pflegekasse – …" — getrennt eingereicht; je Person, weil jede Person
+  über ihre eigene App/Servicenummer einreicht), darin GENAU die offenen
+  Belege (`Einreichung.offen`, respektiert Aufteilung und Archiv), Namen
+  wie im Personenordner, gleiche Namen mit „(2)". Als eingereicht
+  markiert → die Kopie verschwindet. Plan: `Einreichordner.plan` (reine
+  Foundation, mit Tests); Abgleich: `Ablage.einreichOrdnerAbgleichen`
+  (Überzähliges weg, Fehlendes aus `Daten/Scans`, gleiche Größe wird
+  nicht neu geschrieben, leere Unterordner weg, `Liesmich.txt`);
+  `Belegwerk.einreichOrdnerAktualisieren` sammelt 1,5 s (viele Änderungen
+  → ein Abgleich), aufgerufen nach `sichern`, `loeschen`, `neuLaden`,
+  `personSichern`. Schalter `Einstellungen.einreichOrdner` (Vorgabe an;
+  aus → Ordner weg) unter Einstellungen → Ablage. „Einreichen" zeigt
+  „PDFs zum Hochladen" mit Knöpfen, die den Unterordner in der
+  Dateien-App öffnen (`Ablage.einreichLink`, `shareddocuments://`).
+  `Ablage.dateiname` ist aus `belegpfad` herausgelöst. Beide Geräte
+  gleichen ab — idempotent, also harmlos. NICHT gesehen: ob der
+  Dateiwähler der Beihilfe-/DBK-App mehrere Dateien auf einmal nimmt und
+  ob `shareddocuments://` den Unterordner wirklich öffnet.
 - **Mahnungen** (`Rechnung.mahnungen`, `Mahnung`): Stufe 0 =
   Zahlungserinnerung … 3 = letzte Mahnung. Die Frist der jüngsten Mahnung
   ersetzt das Zahlungsziel (`zahlenBis`) — für Dringlichkeit, Sortierung,
@@ -472,7 +498,9 @@
   App hat „PDF-Belege hochladen" —, Seiten als Fotos sichern
   (`NSPhotoLibraryAddUsageDescription`, nur Hinzufügen), Ausdruck, und die
   Häkchen „eingereicht". Eine App kann einer anderen nichts direkt
-  hineinlegen; ob die DBK-App PDFs annimmt, ist NICHT geprüft.
+  hineinlegen. Beide Apps des Nutzers (Beihilfe NRW: „Einreichen |
+  Sammeln", DBK: „Einreichen | Parken") haben „PDF-Beleg/PDF-Datei
+  hochladen" — vom Nutzer mit Bildschirmfotos gezeigt, 12/2026.
 - **Krankenkasse je Person** gab es seit 1.0.0 im Editor, aber
   unauffällig; jetzt als „Krankenkasse" beschriftet, in der Personenliste
   der Einstellungen gezeigt, und die Personenwahl hat „Bearbeiten" im

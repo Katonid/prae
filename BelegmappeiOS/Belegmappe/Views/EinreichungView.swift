@@ -13,6 +13,7 @@ import SwiftUI
 struct EinreichungView: View {
     @Environment(Belegwerk.self) private var werk
     @Environment(\.dismiss) private var schliessen
+    @Environment(\.openURL) private var oeffneLink
 
     @State private var ziel: Einreichziel = .beihilfe
     @State private var versicherung: Versicherung = .kranken
@@ -55,6 +56,7 @@ struct EinreichungView: View {
                     } footer: {
                         Text("Abgewählte Belege zählen nicht mit und bleiben offen.")
                     }
+                    ordnerHinweis(offen)
                     Section {
                         Button {
                             fragen = true
@@ -103,6 +105,29 @@ struct EinreichungView: View {
     }
 
     /// „Beihilfe", „Krankenkasse" oder „Pflegekasse".
+    /// Wo die PDFs für die Beihilfe- oder Kassen-App liegen — je Person ein
+    /// Ordner, mit Knopf direkt in die Dateien-App.
+    @ViewBuilder
+    private func ordnerHinweis(_ offen: [Rechnung]) -> some View {
+        if werk.einstellungen.einreichOrdner, werk.ablage != nil {
+            let ids = Array(Set(offen.map(\.personID)))
+            let ordner = ids.map { werk.einreichUnterordner(ziel, versicherung, person: werk.person($0)) }.sorted()
+            Section {
+                ForEach(ordner, id: \.self) { name in
+                    Button {
+                        if let link = werk.ablage?.einreichLink(name) { oeffneLink(link) }
+                    } label: {
+                        Label(name, systemImage: "folder.fill")
+                    }
+                }
+            } header: {
+                Text("PDFs zum Hochladen")
+            } footer: {
+                Text("In der App der \(titel(ziel)): „PDF hochladen\u{201C} → Dateien → iCloud Drive → Arztrechnungen → Zum Einreichen → dieser Ordner. Dort liegen alle offenen Belege der Person, auch abgewählte. Nach „Als eingereicht markieren\u{201C} verschwinden sie von selbst.")
+            }
+        }
+    }
+
     private func titel(_ z: Einreichziel) -> String {
         z == .kasse ? versicherung.kasse : z.titel
     }

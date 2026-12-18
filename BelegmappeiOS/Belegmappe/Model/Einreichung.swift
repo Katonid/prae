@@ -125,3 +125,51 @@ enum Einreichung {
         return gruppen.map { (tag: $0.key, summe: summe($0.value)) }.sorted { $0.tag > $1.tag }
     }
 }
+
+// MARK: - Ordner „Zum Einreichen" (1.0.16)
+
+/// Was im sichtbaren Ordner „Zum Einreichen" liegen soll (Ansage des
+/// Nutzers, 12/2026: „in den anderen Apps auf einen Ordner mit PDFs
+/// zugreifen"). Die Beihilfe-App und die Kassen-App holen PDFs über
+/// „PDF hochladen" aus der Dateien-App — dort soll GENAU das liegen, was
+/// noch einzureichen ist, je Empfänger und Person ein Unterordner (jede
+/// Person reicht über ihre eigene App bzw. Servicenummer ein). Ist ein
+/// Teil als eingereicht markiert, verschwindet die Kopie wieder.
+enum Einreichordner {
+    static let name = "Zum Einreichen"
+
+    /// „Beihilfe – Karin", „Pflegekasse – Karin", „Beihilfe Pflege – Karin"
+    static func unterordner(_ ziel: Einreichziel, _ versicherung: Versicherung, person: String) -> String {
+        let wer = person.trimmingCharacters(in: .whitespaces).isEmpty ? "Ohne Person" : person
+        let empfaenger: String
+        switch (ziel, versicherung) {
+        case (.beihilfe, .kranken): empfaenger = "Beihilfe"
+        case (.beihilfe, .pflege): empfaenger = "Beihilfe Pflege"
+        case (.kasse, _): empfaenger = versicherung.kasse
+        }
+        return "\(empfaenger) – \(wer)"
+    }
+
+    /// Relativer Pfad → Rechnung. `dateiname` liefert den Namen ohne
+    /// Endung (wie im Personenordner: Datum vorn). Gleiche Namen im selben
+    /// Ordner bekommen „(2)", „(3)" …
+    static func plan(_ rechnungen: [Rechnung], person: (UUID?) -> Person?,
+                     personenname: (Person?) -> String = { $0?.name ?? "" },
+                     dateiname: (Rechnung) -> String) -> [String: UUID] {
+        var ergebnis: [String: UUID] = [:]
+        for ziel in Einreichziel.allCases {
+            for r in Einreichung.offen(rechnungen, ziel: ziel, person: person) {
+                let ordner = unterordner(ziel, r.versicherung, person: personenname(person(r.personID)))
+                let basis = dateiname(r)
+                var pfad = "\(ordner)/\(basis).pdf"
+                var n = 2
+                while ergebnis[pfad] != nil {
+                    pfad = "\(ordner)/\(basis) (\(n)).pdf"
+                    n += 1
+                }
+                ergebnis[pfad] = r.id
+            }
+        }
+        return ergebnis
+    }
+}

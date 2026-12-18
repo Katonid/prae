@@ -219,17 +219,17 @@ final class Ablage: @unchecked Sendable {
         let text = """
         Arztrechnungen
 
-        Hier legt die App „Arztrechnungen" (Belegmappe) jede Rechnung als PDF ab,
+        Hier legt die App „Arztrechnungen“ (Belegmappe) jede Rechnung als PDF ab,
         gut benannt nach Person und Jahr:
 
             Person/2026/2026-12-03 – Dr. med. Muster – Innere Medizin – 77,93 €.pdf
 
         Von hier lassen sich die PDFs in andere Apps laden, etwa in der
-        Beihilfe NRW App über „PDF-Belege hochladen".
+        Beihilfe NRW App über „PDF-Belege hochladen“.
 
         Die Dateien in diesem Ordner sind KOPIEN. Verschieben, umbenennen oder
         löschen schadet nichts – das Original bleibt in der App, und
-        „Einstellungen → Ordner neu aufbauen" legt alle Kopien wieder an.
+        „Einstellungen → Ordner neu aufbauen“ legt alle Kopien wieder an.
         """
         try? schreiben(Data(text.utf8), nach: ziel)
     }
@@ -332,6 +332,76 @@ final class Ablage: @unchecked Sendable {
         return pfad
     }
 
+    // MARK: - Ordner „Zum Einreichen"
+
+    var einreichOrdner: URL { belegOrdner.appendingPathComponent(Einreichordner.name, isDirectory: true) }
+
+    /// Bringt „Zum Einreichen" auf den Stand von `plan` (relativer Pfad →
+    /// Rechnung): Überzähliges weg, Fehlendes als Kopie des Scans dazu,
+    /// leere Unterordner weg. Gibt die Zahl der Dateien zurück, die danach
+    /// dort liegen. Ohne `plan` (ausgeschaltet) verschwindet der Ordner.
+    @discardableResult
+    func einreichOrdnerAbgleichen(_ plan: [String: UUID]?) -> Int {
+        let fm = FileManager.default
+        guard let plan else {
+            entfernen(einreichOrdner)
+            return 0
+        }
+        // Was liegt schon da? (Nur PDFs; die Liesmich bleibt.)
+        var vorhanden: [String: Int] = [:]
+        let basis = einreichOrdner.standardizedFileURL.path
+        if let aufzaehler = fm.enumerator(at: einreichOrdner, includingPropertiesForKeys: [.fileSizeKey]) {
+            for case let url as URL in aufzaehler where url.pathExtension.lowercased() == "pdf" {
+                let voll = url.standardizedFileURL.path
+                guard voll.hasPrefix(basis + "/") else { continue }
+                let rel = String(voll.dropFirst(basis.count + 1))
+                vorhanden[rel] = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? -1
+            }
+        }
+        for rel in vorhanden.keys where plan[rel] == nil {
+            entfernen(einreichOrdner.appendingPathComponent(rel))
+        }
+        var anzahl = 0
+        for (rel, id) in plan {
+            let quelle = scanURL(id)
+            guard fm.fileExists(atPath: quelle.path) else { continue }
+            let groesse = (try? fm.attributesOfItem(atPath: quelle.path)[.size] as? Int) ?? -2
+            if vorhanden[rel] == groesse { anzahl += 1; continue }
+            guard let daten = lesen(quelle) else { continue }
+            if (try? schreiben(daten, nach: einreichOrdner.appendingPathComponent(rel))) != nil { anzahl += 1 }
+        }
+        // Leere Unterordner aufräumen.
+        if let inhalt = try? fm.contentsOfDirectory(at: einreichOrdner, includingPropertiesForKeys: nil) {
+            for ordner in inhalt where ordner.hasDirectoryPath {
+                let rest = (try? fm.contentsOfDirectory(atPath: ordner.path)) ?? []
+                if rest.filter({ !$0.hasPrefix(".") }).isEmpty { entfernen(ordner) }
+            }
+        }
+        let liesmich = einreichOrdner.appendingPathComponent("Liesmich.txt")
+        if !fm.fileExists(atPath: liesmich.path) {
+            let text = """
+            Hier legt die App „Arztrechnungen" alle Belege ab, die noch einzureichen sind –
+            je Empfänger und Person ein Ordner (z. B. „Beihilfe – Karin", „Krankenkasse – Karin").
+
+            In der Beihilfe- oder Kassen-App: „PDF hochladen" → Dateien → iCloud Drive →
+            Arztrechnungen → Zum Einreichen → Ordner wählen.
+
+            Sobald ein Beleg in der App als eingereicht markiert ist, verschwindet er hier.
+            Die Dateien sind Kopien – Änderungen hier kommen nicht in der App an.
+            """
+            try? schreiben(Data(text.utf8), nach: liesmich)
+        }
+        return anzahl
+    }
+
+    /// Link für die Dateien-App, direkt in einen Unterordner von „Zum Einreichen".
+    func einreichLink(_ unterordner: String?) -> URL? {
+        var ziel = einreichOrdner
+        if let unterordner { ziel = ziel.appendingPathComponent(unterordner, isDirectory: true) }
+        let pfad = ziel.path.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) ?? ziel.path
+        return URL(string: "shareddocuments://" + pfad)
+    }
+
     /// Legt eine exportierte Tabelle in den sichtbaren Ordner („Tabellen").
     /// Gleichnamiges wird ersetzt — derselbe Export am selben Tag ist
     /// dieselbe Datei.
@@ -353,6 +423,12 @@ final class Ablage: @unchecked Sendable {
     /// „Thomas/2026/2026-12-03 – Dr. med. Andreas Huber – Innere Medizin – 77,93 €.pdf"
     static func belegpfad(_ r: Rechnung, person: Person?) -> String {
         let tag = r.rechnungsdatum ?? Kalendertag(r.erfasstAm)
+        return "\(ordnername(person))/\(tag.jahr)/\(dateiname(r)).pdf"
+    }
+
+    /// „2026-12-03 – Dr. med. Andreas Huber – Innere Medizin – 77,93 €" (ohne Endung)
+    static func dateiname(_ r: Rechnung) -> String {
+        let tag = r.rechnungsdatum ?? Kalendertag(r.erfasstAm)
         var teile = [tag.iso, r.titel]
         if r.istApotheke, !r.titel.lowercased().contains("apotheke") { teile.append("Apotheke") }
         let leistung = r.leistung.trimmingCharacters(in: .whitespaces)
@@ -360,7 +436,7 @@ final class Ablage: @unchecked Sendable {
         if let b = r.betragCent { teile.append(Geld.text(b)) }
         var name = sauber(teile.joined(separator: " – "))
         if name.count > 140 { name = String(name.prefix(140)) }
-        return "\(ordnername(person))/\(tag.jahr)/\(name).pdf"
+        return name
     }
 
     static func ordnername(_ person: Person?) -> String {
