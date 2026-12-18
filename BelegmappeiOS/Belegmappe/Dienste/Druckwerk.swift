@@ -39,6 +39,12 @@ enum Druckwerk {
         UserDefaults.standard.object(forKey: "beidseitig") as? Bool ?? true
     }
 
+    /// Farbig drucken? Gerätesache (Einstellungen → Drucker), Vorgabe nein:
+    /// Schwarz-weiß spart die Farbpatronen.
+    nonisolated static var farbig: Bool {
+        UserDefaults.standard.object(forKey: "farbig") as? Bool ?? false
+    }
+
     /// Setzt die Belege, jeden `exemplare`-mal, auf A4-Blätter — nach
     /// `Bogenplan` (beidseitig: jeder Beleg beginnt auf einem neuen Blatt).
     static func bogen(_ belege: [(pdf: Data, exemplare: Int)], beidseitig: Bool = Druckwerk.beidseitig) -> Data? {
@@ -105,7 +111,9 @@ enum Druckwerk {
         let steuerung = UIPrintInteractionController.shared
         let info = UIPrintInfo(dictionary: nil)
         info.jobName = name
-        info.outputType = .general
+        // Schwarz-weiß: AirPrint bekommt „monochrome" und druckt nur mit
+        // Schwarz. Farbig: wie bisher gemischt (Text und Bilder).
+        info.outputType = farbig ? .general : .grayscale
         // Beidseitig an der langen Kante: Vorder- und Rückseite einer
         // Rechnung auf einem Blatt (der Plan legt dazu leere Rückseiten ein).
         info.duplex = beidseitig ? .longEdge : .none

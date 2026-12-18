@@ -42,6 +42,7 @@
   1.0.14 (15): Belege durchwischen (Blätterer) in der Reihenfolge der Übersicht.
   1.0.15 (16): Ausfertigungen je Person (eigene Vorgabe, sonst Standard).
   1.0.16 (17): Ordner „Zum Einreichen" für die Beihilfe- und Kassen-App.
+  1.0.17 (18): Schwarz-weiß oder farbig drucken (Vorgabe schwarz-weiß).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - Zweck (Ansage des Nutzers, 12/2026): Arztrechnungen als Privatpatient mit
@@ -302,6 +303,17 @@
   Schlüssel (für `einzeln`). NICHT gemessen: ob der Drucker des Nutzers
   über `print(to:)` wirklich beidseitig druckt und leere Seiten nicht
   überspringt.
+- **Schwarz-weiß drucken** (1.0.17, Ansage des Nutzers: „keine Lust, für
+  einen Farbdruck mehr Geld auszugeben, als es sein müsste").
+  `Einstellungen.farbig` (Schlüssel „farbig", Vorgabe AUS = schwarz-weiß),
+  Schalter „Farbig drucken" im Sammeldruck und unter Einstellungen →
+  Drucker; `Druckwerk.farbig` liest denselben Schlüssel.
+  `Druckwerk.drucken` setzt `info.outputType = .grayscale` (AirPrint:
+  monochrom) bzw. `.general`. Gilt für ALLE Ausdrucke der App (Sammeldruck,
+  Rechnung, Erfassen, Weitergeben, Blätterer), denn alle laufen über
+  `Druckwerk.drucken`. Das PDF selbst bleibt farbig — die Farbe nimmt erst
+  der Drucker weg. NICHT gemessen: ob der Drucker des Nutzers „monochrom"
+  beachtet, auch über `print(to:)` ohne Dialog.
 - **Druckaufträge zurücknehmen** (1.0.9, Ansage des Nutzers: „wäre der
   Druck fehlgeschlagen, müsste ich mühsam zusammensuchen, was noch gedruckt
   werden muss"). iOS meldet nur „abgeschickt", nie „Papier herausgekommen".
