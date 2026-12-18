@@ -38,13 +38,17 @@ struct Bogenvorschau: View {
                     .offset(x: CGFloat(live.x * k), y: CGFloat(live.y * k))
 
                 if !seite.bereit {
-                    VStack(spacing: 8) {
-                        ProgressView()
-                        Text("Größe wird geschätzt …").font(.caption)
-                    }
-                    .padding(12)
-                    .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10))
-                    .frame(width: blatt.width, height: blatt.height)
+                    Scanstrahl()
+                        .frame(width: CGFloat(live.breite * k), height: CGFloat(live.hoehe * k))
+                        .offset(x: CGFloat(live.x * k), y: CGFloat(live.y * k))
+                        .transition(.opacity)
+                    Label("Text wird gelesen, Größe geschätzt …", systemImage: "text.viewfinder")
+                        .font(.caption.weight(.medium))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .glassEffect(.regular, in: Capsule())
+                        .frame(width: blatt.width, height: blatt.height)
+                        .transition(.opacity)
                 }
             }
             .frame(width: blatt.width, height: blatt.height)
@@ -59,6 +63,7 @@ struct Bogenvorschau: View {
             }
             .position(x: geo.size.width / 2, y: geo.size.height / 2)
             .animation(.snappy, value: seite.lage)
+            .animation(.easeInOut(duration: 0.4), value: seite.bereit)
         }
         .overlay(alignment: .bottom) { Masszeile(seite: seite, bogen: bogen, live: liveLage(nil)) }
         .background(Color(.systemGroupedBackground))

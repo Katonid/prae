@@ -15,6 +15,7 @@ struct AblegenView: View {
     @State private var ergebnis: URL?
     @State private var fehler: String?
     @State private var exportieren = false
+    @State private var gelandet = false
 
     private var dateiname: String {
         Textwerkzeuge.dateiname(name: name, datum: datumVoran ? sitzung.angelegt : nil)
@@ -101,21 +102,32 @@ struct AblegenView: View {
     @ViewBuilder
     private func erledigt(_ url: URL) -> some View {
         Section {
-            VStack(spacing: 10) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 48))
-                    .foregroundStyle(.green)
+            VStack(spacing: 12) {
+                ZStack {
+                    Funkenregen()
+                    Markenzeichen(groesse: 120, fallen: gelandet ? 1 : 0)
+                }
+                .frame(height: 140)
+                .onAppear {
+                    withAnimation(.spring(response: 0.7, dampingFraction: 0.6)) { gelandet = true }
+                }
+                Text("Abgelegt")
+                    .font(.title2.bold())
                 Text(url.deletingPathExtension().lastPathComponent)
                     .font(.headline)
-                    .multilineTextAlignment(.center)
-                Text("Liegt in der Ablage und in der Dateien-App unter „Auf meinem iPhone › Kopie & Ablage“.")
-                    .font(.caption)
                     .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                Label(ablage.inWolke ? "In iCloud Drive › Kopie & Ablage – auf all deinen Geräten."
+                                     : "In der Dateien-App unter „Auf meinem iPhone › Kopie & Ablage“.",
+                      systemImage: ablage.inWolke ? "checkmark.icloud" : "iphone")
+                    .font(.caption)
+                    .foregroundStyle(ablage.inWolke ? Farbe.blau : .secondary)
                     .multilineTextAlignment(.center)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 8)
         }
+        .sensoryFeedback(.success, trigger: gelandet)
         Section {
             ShareLink(item: url) {
                 Label("Teilen oder senden", systemImage: "square.and.arrow.up")
@@ -126,7 +138,7 @@ struct AblegenView: View {
                 Label("Zusätzlich in Dateien sichern …", systemImage: "folder")
             }
         } footer: {
-            Text("Etwa in iCloud Drive oder auf einem Netzlaufwerk.")
+            Text("Etwa auf einem Netzlaufwerk oder in einem anderen Ordner.")
         }
         Section {
             Button {

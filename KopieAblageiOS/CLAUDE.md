@@ -13,17 +13,61 @@
   Homescreen über `INFOPLIST_KEY_CFBundleDisplayName`.
 - **Versionierung:** Patch + Build je +1 bei jeder neuen Fassung
   (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
-  Erste Fassung: 1.0.0 (1).
+  Erste Fassung: 1.0.0 (1); iCloud und neue Gestaltung: 1.0.1 (2).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
-- **Keine Entitlements, kein iCloud** (bewusst in 1.0.0): Die Ablage ist
-  der Dokumentordner der App, in der Dateien-App sichtbar
-  („Auf meinem iPhone › Kopie & Ablage", `UIFileSharingEnabled` +
-  `LSSupportsOpeningDocumentsInPlace`). „In Dateien sichern …"
-  (`fileExporter`) legt eine Kopie z. B. in iCloud Drive. Wer iCloud
-  nachrüstet: erst die Lehre aus `UrlaubstagebuchiOS/CLAUDE.md`
-  (1.0.44/1.0.45) lesen — ein grüner Bau beweist nicht, dass sich die App
-  signieren lässt.
+- **iCloud seit 1.0.1** (Ansage des Nutzers, 12/2026: „iCloud-Abgleich ist
+  mir bei allen Apps wichtig", Dokumente in einem iCloud-Ordner).
+  `Config/KopieAblage.entitlements` trägt GENAU die drei Rechte der
+  Belegmappe: `icloud-container-identifiers`, `icloud-services =
+  CloudDocuments`, `ubiquity-container-identifiers`, Container
+  `iCloud.de.familie.kopieablage`. **Kein** Schlüssel-Wert-Speicher (KVS),
+  keine App Group, kein CloudKit — nur Rechte, die die App-Id nachweislich
+  trägt (Lehre `UrlaubstagebuchiOS/CLAUDE.md` 1.0.44/1.0.45). Einmalig in
+  Xcode: Ziel → Signing & Capabilities → iCloud → „iCloud Documents" und
+  den Container anhaken/anlegen. **Ob das Signieren klappt, ist nicht
+  geprüft** (Bau läuft mit `CODE_SIGNING_ALLOWED=NO`).
+  `NSUbiquitousContainers` in `Config/Info.plist` (öffentlich, Name
+  „Kopie & Ablage") macht den Ordner in iCloud Drive sichtbar.
+
+## iCloud (1.0.1)
+
+- **Dokumente:** `Ablage` sucht den Behälter im Hintergrund
+  (`url(forUbiquityContainerIdentifier:)` blockiert). Gefunden →
+  `Documents/` im Behälter = „iCloud Drive › Kopie & Ablage". Lokale PDFs
+  aus 1.0.0 zieht `umziehen` per `setUbiquitous` hinüber (Namenskonflikt →
+  „(2)"). Nicht gefunden → `ort = .geraet(grund:)`, alles bleibt im
+  lokalen Dokumentordner; die Einstellungen sagen warum.
+- `NSMetadataQuery` (UbiquitousDocumentsScope, `*.pdf`) meldet fremde
+  Änderungen; neu geladen wird 500 ms verzögert. Noch nicht geladene
+  Dateien liegen als `.Name.pdf.icloud` da → `Ablagedokument.geladen =
+  false`, Download wird angestoßen; `DokumentView` wartet über
+  `bereitstellen` (höchstens eine Minute). **Jede Stelle, die eine Datei
+  öffnet, prüft `geladen`.**
+- Schreiben, Löschen, Umbenennen über `NSFileCoordinator`.
+- **Einstellungen** (`Einstellungsabgleich`): ohne KVS-Recht reisen sie
+  als Plist `Daten/einstellungen.plist` im Behälter (außerhalb von
+  `Documents`, also unsichtbar). Abgeglichen werden die Schlüssel in
+  `Einstellungsabgleich.schluessel` (farbig, bogen, nachDruckFragen,
+  datumVoran, standardBild, textGestaltung, textEntwurf). Neuer Stand
+  gewinnt (`_geaendert`); geschrieben 1,5 s verzögert und nur bei echter
+  Änderung, damit es kein Pingpong gibt. Ein neuer abzugleichender
+  `@AppStorage`-Schlüssel gehört in diese Liste.
+
+## Gestaltung (1.0.1)
+
+Ansage des Nutzers: „Der Wow-Effekt hat sich noch nicht eingestellt."
+`Views/Gestaltung.swift` hält die Bausteine: `Farbe` (Tinte/Nacht/Blau,
+Bernstein als Gegenfarbe), `Buehne` (langsam fließender `MeshGradient`
+hinter dem Kopf der Startseite), `Markenzeichen` (Original + Kopie fallen
+in die Bernstein-Schublade — dasselbe Bild wie das App-Symbol),
+`Papierblatt` (Vorschauen als Blatt mit Schatten, Stapel bei mehreren
+Seiten), `Scanstrahl` (läuft über die Seite, solange gelesen/geschätzt
+wird), `Funkenregen` (nach dem Ablegen, mit Erfolgs-Haptik), `Kachel`
+(Glaskachel mit `.glassEffect`). Startseite: Bühne mit Gruß, Markenzeichen
+und drei Kacheln, darunter die Ablage als Raster aus Blättern nach
+Monaten (umschaltbar auf Liste, `@AppStorage("ablageAlsListe")`, wird
+bewusst NICHT abgeglichen — iPad und iPhone dürfen verschieden sein).
 
 ## Zweck (Ansage des Nutzers, 12/2026)
 
@@ -139,9 +183,11 @@ ablegen?" (abschaltbar) → `AblegenView` (Name, OCR, PDF) → Ablage.
   als `printingItem` verkleinert iOS auf den bedruckbaren Bereich),
   `Papierwahl` wählt das Papier des Bogens, farbig/schwarz-weiß
   (`outputType`). Immer MIT Druckdialog (Exemplare, Drucker).
-- `Dienste/Ablage.swift` — PDFs im Dokumentordner, Suche in Name UND
-  erkanntem Text (`PDFDocument.string`, im Hintergrund gelesen), Fundstelle.
-- Views: `StartView` (Aktionskarte, Ablage, Suche), `Scanner`
+- `Dienste/Ablage.swift` — PDFs in iCloud Drive (sonst im Dokumentordner),
+  Suche in Name UND erkanntem Text (`PDFDocument.string`, im Hintergrund
+  gelesen), Fundstelle. `Dienste/Einstellungsabgleich.swift` — siehe iCloud.
+- Views: `Gestaltung` (Bausteine, siehe oben), `StartView` (Bühne mit
+  Kacheln, Ablage nach Monaten, Suche), `Scanner`
   (Dokumentscanner, Fotoleser), `BearbeitenView` (Vorschau, Seitenleiste,
   Reiter „Größe & Lage" / „Bild"; auf breiten Schirmen nebeneinander),
   `Bogenvorschau` (Ziehen, zwei Finger, Doppeltipp, Maßzeile mit %),
@@ -164,3 +210,11 @@ Belegen trifft (Vision-Rahmen können größer oder kleiner ausfallen — dann
 Dateien und Acrobat genau über den Wörtern liegt, und ob ein echter
 Drucker 1 : 1 druckt; beim Textdruck nicht gesehen, ob der Umbruch per
 KVC-Papier genau der Vorschau entspricht. **Nicht als erledigt darstellen.**
+
+## Nicht gemessen (1.0.1)
+
+Ohne Gerät gebaut. Nicht gesehen: ob sich die App mit dem iCloud-Recht
+signieren lässt, ob der Ordner in iCloud Drive erscheint (das kann nach
+dem ersten Start dauern), ob der Umzug aus 1.0.0 sauber läuft, ob der
+Einstellungsabgleich zwischen zwei Geräten ankommt, wie Bühne und
+Glaskacheln auf dem iPhone im Hell- und Dunkelmodus wirken.

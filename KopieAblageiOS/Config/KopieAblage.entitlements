@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Abgleich über iCloud DRIVE (Dateien), nicht über CloudKit —
+	     dieselbe Bauweise und dieselben drei Rechte wie die Belegmappe, die
+	     damit signiert läuft. Gebraucht wird nur „CloudDocuments“; KEIN
+	     Schlüssel-Wert-Speicher (die Einstellungen reisen als Datei mit).
+
+	     Der Behälter muss in der Entwicklerkonsole existieren und an der
+	     App-Id hängen. In Xcode: Ziel „KopieAblage“ → Signing & Capabilities
+	     → iCloud → bei „Containers“ den Eintrag iCloud.de.familie.kopieablage
+	     anhaken (ist er rot, einmal auf den Kreispfeil tippen bzw. mit „+“
+	     genau diesen Namen anlegen).
+
+	     Fehlt das Recht, gibt iOS keinen Behälter heraus: Die App bleibt
+	     dann auf dem Gerät und sagt das in den Einstellungen; sie stürzt
+	     nicht ab. Ein grüner Bau in GitHub Actions sagt hierüber NICHTS
+	     (`CODE_SIGNING_ALLOWED=NO`). -->
+	<key>com.apple.developer.icloud-container-identifiers</key>
+	<array>
+		<string>iCloud.de.familie.kopieablage</string>
+	</array>
+	<key>com.apple.developer.icloud-services</key>
+	<array>
+		<string>CloudDocuments</string>
+	</array>
+	<key>com.apple.developer.ubiquity-container-identifiers</key>
+	<array>
+		<string>iCloud.de.familie.kopieablage</string>
+	</array>
+</dict>
+</plist>
