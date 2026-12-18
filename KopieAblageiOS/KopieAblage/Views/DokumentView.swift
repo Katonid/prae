@@ -20,6 +20,9 @@ struct DokumentView: View {
     @State private var exportieren = false
     @State private var hinweis: String?
     @State private var holen = false
+    @State private var nacharbeit: Sitzung?
+    @State private var letzteNacharbeit: Sitzung?
+    @State private var stand = 0
     @State private var nichtDa = false
 
     init(dokument: Ablagedokument) {
@@ -64,6 +67,8 @@ struct DokumentView: View {
                     ShareLink(item: dokument.url)
                     Button("Drucken", systemImage: "printer") { Task { await drucken() } }
                     Menu("Mehr", systemImage: "ellipsis.circle") {
+                        Button("Seiten nachbearbeiten", systemImage: "crop") { nachbearbeiten() }
+                            .disabled(pdf == nil)
                         Button("Umbenennen", systemImage: "pencil") {
                             neuerName = dokument.name
                             umbenennen = true
@@ -95,7 +100,11 @@ struct DokumentView: View {
                           document: try? PDFDatei(url: dokument.url),
                           contentType: .pdf,
                           defaultFilename: dokument.name) { _ in }
-            .task(id: dokument.url) {
+            .fullScreenCover(item: $nacharbeit, onDismiss: zurueck) { s in
+                BearbeitenView(sitzung: s) { nacharbeit = nil }
+                    .environment(ablage)
+            }
+            .task(id: "\(dokument.url.path)|\(stand)") {
                 if !dokument.geladen {
                     withAnimation { holen = true }
                     let da = await ablage.bereitstellen(dokument)
@@ -112,6 +121,37 @@ struct DokumentView: View {
         guard let daten = try? Data(contentsOf: dokument.url),
               let boegen = Druckwerk.dokumentBoegen(daten, bogen: bogen) else { return }
         _ = await Druckwerk.drucken(boegen, name: dokument.name, bogen: bogen, farbig: farbig)
+    }
+
+    /// Das abgelegte PDF zurück in die Druckvorschau: jede Seite als Bild
+    /// in ihrer echten Größe, Stil „Original" (es ist schon verbessert).
+    /// Dort lassen sich Ecken, Bild und Lage ändern; beim Ablegen wird das
+    /// alte Dokument ersetzt (abwählbar).
+    private func nachbearbeiten() {
+        guard let daten = pdf?.dataRepresentation() ?? (try? Data(contentsOf: dokument.url)) else { return }
+        let roh = Bildeinstellung(stil: .original, schaerfe: 0)
+        let seiten = Eingangsleser.pdfSeiten(daten).map { e -> Eingangsbild in
+            var e = e
+            e.einstellung = roh
+            return e
+        }
+        guard !seiten.isEmpty else {
+            zeigen("Seiten ließen sich nicht lesen")
+            return
+        }
+        let s = Sitzung()
+        s.ersetzt = dokument
+        letzteNacharbeit = s
+        nacharbeit = s
+        Task { await s.hinzufuegen(eingang: seiten) }
+    }
+
+    /// Nach dem Nachbearbeiten: das neue PDF zeigen (evtl. neuer Name).
+    private func zurueck() {
+        defer { letzteNacharbeit = nil }
+        guard let url = letzteNacharbeit?.abgelegt else { return }
+        if let neu = ablage.dokumente.first(where: { $0.url == url }) { dokument = neu }
+        stand += 1
     }
 
     private func textKopieren() {

@@ -270,5 +270,50 @@ do {
     pruefe(g?.schrift == .georgia && g?.groesse == 14 && g?.seitenzahlen == true, "Gemerkte Gestaltung bleibt lesbar")
 }
 
+// MARK: Ecken (nachträglich gerade ziehen)
+
+do {
+    let g = Viereck.ganz
+    pruefe(g.istGanz && g.istKonvex, "Ganzes Bild ist ganz und konvex")
+    pruefe(nahe(g.flaeche, 1, 0.0001), "Fläche des ganzen Bildes = 1")
+    let z = g.zielgroesse(breite: 3000, hoehe: 2000)
+    pruefe(nahe(z.breite, 3000) && nahe(z.hoehe, 2000), "Ganzes Bild behält seine Größe")
+
+    let schief = Viereck(obenLinks: .init(x: 0.1, y: 0.1), obenRechts: .init(x: 0.9, y: 0.15),
+                         untenRechts: .init(x: 0.85, y: 0.9), untenLinks: .init(x: 0.12, y: 0.95))
+    pruefe(schief.istKonvex && !schief.istGanz, "Schiefes Blatt ist konvex, nicht ganz")
+
+    // Über Kreuz gezogen: oben links nach rechts unten → bleibt, wo es war.
+    let kreuz = schief.mitEcke(0, auf: .init(x: 0.95, y: 0.95))
+    pruefe(kreuz == schief, "Verdrehtes Viereck wird abgelehnt")
+    let raus = schief.mitEcke(1, auf: .init(x: 1.4, y: -0.3))
+    pruefe(raus.obenRechts == Eckpunkt(x: 1, y: 0), "Ecke bleibt im Bild")
+    let klein = Viereck(obenLinks: .init(x: 0.5, y: 0.5), obenRechts: .init(x: 0.52, y: 0.5),
+                        untenRechts: .init(x: 0.52, y: 0.52), untenLinks: .init(x: 0.5, y: 0.52))
+    pruefe(klein.mitEcke(2, auf: .init(x: 0.51, y: 0.51)) == klein, "Winziges Viereck wird abgelehnt")
+
+    let v = Viereck(visionObenLinks: (0.1, 0.9), obenRechts: (0.9, 0.9), untenRechts: (0.9, 0.1), untenLinks: (0.1, 0.1))
+    pruefe(nahe(v.obenLinks.y, 0.1, 0.0001) && nahe(v.untenLinks.y, 0.9, 0.0001), "Vision zählt von unten")
+
+    // Hälfte eines 2000 × 3000-Bildes, gerade: 1000 × 3000.
+    let haelfte = Viereck(obenLinks: .init(x: 0, y: 0), obenRechts: .init(x: 0.5, y: 0),
+                          untenRechts: .init(x: 0.5, y: 1), untenLinks: .init(x: 0, y: 1))
+    let zh = haelfte.zielgroesse(breite: 2000, hoehe: 3000)
+    pruefe(nahe(zh.breite, 1000) && nahe(zh.hoehe, 3000), "Zielgröße einer Hälfte")
+
+    // Viermal gedreht = wie vorher; einmal gedreht bleibt konvex.
+    let d1 = schief.gedreht
+    pruefe(d1.istKonvex, "Gedrehtes Viereck bleibt konvex")
+    pruefe(nahe(d1.obenRechts.x, 1 - schief.obenLinks.y, 0.0001) && nahe(d1.obenRechts.y, schief.obenLinks.x, 0.0001),
+           "Oben links wandert nach oben rechts")
+    let d4 = schief.gedreht.gedreht.gedreht.gedreht
+    pruefe(zip(d4.punkte, schief.punkte).allSatisfy { nahe($0.x, $1.x, 1e-9) && nahe($0.y, $1.y, 1e-9) }, "Viermal gedreht = unverändert")
+    pruefe(haelfte.gedreht.zielgroesse(breite: 3000, hoehe: 2000).breite.rounded() == 3000, "Gedreht: Breite und Höhe tauschen")
+    pruefe(Viereck.eingerueckt(0.08).istKonvex, "Eingerückt ist konvex")
+
+    let daten = try? JSONEncoder().encode(schief)
+    pruefe(daten.flatMap { try? JSONDecoder().decode(Viereck.self, from: $0) } == schief, "Ecken lassen sich speichern")
+}
+
 print("\(geprueft) Prüfungen, \(fehler) Fehler")
 exit(fehler == 0 ? 0 : 1)

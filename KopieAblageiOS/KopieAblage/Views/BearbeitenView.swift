@@ -24,6 +24,7 @@ struct BearbeitenView: View {
     @State private var verwerfenFragen = false
     @State private var scannerOffen = false
     @State private var fotoAuswahl: [PhotosPickerItem] = []
+    @State private var eckenSeite: Scanseite?
 
     var body: some View {
         NavigationStack {
@@ -33,7 +34,7 @@ struct BearbeitenView: View {
                     if breit {
                         HStack(spacing: 0) {
                             VStack(spacing: 0) {
-                                Bogenvorschau(seite: seite, bogen: sitzung.bogen)
+                                vorschau(seite)
                                 seitenleiste
                             }
                             Divider()
@@ -42,7 +43,7 @@ struct BearbeitenView: View {
                         }
                     } else {
                         VStack(spacing: 0) {
-                            Bogenvorschau(seite: seite, bogen: sitzung.bogen)
+                            vorschau(seite)
                                 .frame(minHeight: geo.size.height * 0.45)
                             seitenleiste
                             einstellungen(seite)
@@ -83,6 +84,9 @@ struct BearbeitenView: View {
             } message: {
                 Text("Die gescannten Seiten werden nicht gespeichert.")
             }
+            .fullScreenCover(item: $eckenSeite) { s in
+                EckenView(seite: s, bogen: sitzung.bogen) { eckenSeite = nil }
+            }
             .sheet(isPresented: $ablegenOffen) {
                 AblegenView(sitzung: sitzung) { schliessen() }
                     .environment(ablage)
@@ -105,6 +109,23 @@ struct BearbeitenView: View {
                 }
             }
         }
+    }
+
+    /// Die Druckvorschau mit dem Knopf „Ecken" oben rechts.
+    private func vorschau(_ seite: Scanseite) -> some View {
+        Bogenvorschau(seite: seite, bogen: sitzung.bogen)
+            .overlay(alignment: .topTrailing) {
+                Button {
+                    eckenSeite = seite
+                } label: {
+                    Label("Ecken", systemImage: "crop")
+                        .font(.subheadline.weight(.semibold))
+                }
+                .buttonStyle(.glass)
+                .disabled(!seite.bereit)
+                .padding(12)
+                .accessibilityHint("Die Ecken des Blattes nachträglich verschieben und neu gerade ziehen")
+            }
     }
 
     private var titel: String {
@@ -163,6 +184,11 @@ struct BearbeitenView: View {
                             .disabled(i == 0)
                         Button("Nach hinten", systemImage: "arrow.right") { sitzung.verschieben(s, um: 1) }
                             .disabled(i == sitzung.seiten.count - 1)
+                        Button("Ecken anpassen", systemImage: "crop") {
+                            sitzung.auswahl = s.id
+                            eckenSeite = s
+                        }
+                        Divider()
                         Button("Seite entfernen", systemImage: "trash", role: .destructive) { sitzung.entfernen(s) }
                     }
                 }
@@ -201,7 +227,7 @@ struct BearbeitenView: View {
                 Group {
                     switch reiter {
                     case .lage: LagePanel(seite: seite, sitzung: sitzung, farbig: $farbig)
-                    case .bild: BildPanel(seite: seite, sitzung: sitzung)
+                    case .bild: BildPanel(seite: seite, sitzung: sitzung) { eckenSeite = seite }
                     }
                 }
                 .padding(.horizontal, 14)
@@ -384,11 +410,18 @@ private struct LagePanel: View {
 private struct BildPanel: View {
     @Bindable var seite: Scanseite
     @Bindable var sitzung: Sitzung
+    var eckenAnpassen: () -> Void
     @State private var gemerkt = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
-            if seite.andereFassung != nil {
+            Button(action: eckenAnpassen) {
+                Label("Ecken anpassen und neu gerade ziehen", systemImage: "crop")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.bordered)
+            .disabled(!seite.bereit)
+            if seite.vonFoto {
                 Button {
                     Task { await seite.fassungWechseln(bogen: sitzung.bogen) }
                 } label: {
@@ -397,6 +430,7 @@ private struct BildPanel: View {
                         .frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.bordered)
+                .disabled(!seite.bereit)
                 Text(seite.istGeradeGezogen
                      ? "Auf dem Foto wurde ein Blatt erkannt und gerade gezogen."
                      : "Das ganze Foto, ohne Zuschnitt.")

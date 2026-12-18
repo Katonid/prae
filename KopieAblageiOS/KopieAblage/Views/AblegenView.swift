@@ -16,9 +16,14 @@ struct AblegenView: View {
     @State private var fehler: String?
     @State private var exportieren = false
     @State private var gelandet = false
+    @State private var ersetzen = true
+
+    /// Nachbearbeitet und ersetzt: Der alte Name trägt sein Datum schon.
+    private var ersetzt: Ablagedokument? { ersetzen ? sitzung.ersetzt : nil }
 
     private var dateiname: String {
-        Textwerkzeuge.dateiname(name: name, datum: datumVoran ? sitzung.angelegt : nil)
+        if ersetzt != nil { return Textwerkzeuge.dateiname(name: name, datum: nil) }
+        return Textwerkzeuge.dateiname(name: name, datum: datumVoran ? sitzung.angelegt : nil)
     }
 
     var body: some View {
@@ -31,7 +36,14 @@ struct AblegenView: View {
                         TextField("Name", text: $name, prompt: Text("z. B. Quittung Baumarkt"))
                             .textInputAutocapitalization(.sentences)
                             .submitLabel(.done)
-                        Toggle("Datum voranstellen", isOn: $datumVoran)
+                        if let alt = sitzung.ersetzt {
+                            Toggle(isOn: $ersetzen) {
+                                Label("„\(alt.name)“ ersetzen", systemImage: "arrow.triangle.2.circlepath")
+                            }
+                        }
+                        if ersetzt == nil {
+                            Toggle("Datum voranstellen", isOn: $datumVoran)
+                        }
                     } header: {
                         Text("Name")
                     } footer: {
@@ -95,7 +107,7 @@ struct AblegenView: View {
                           defaultFilename: dateiname) { _ in }
         }
         .onAppear {
-            if name.isEmpty { name = sitzung.namensvorschlag }
+            if name.isEmpty { name = sitzung.ersetzt?.name ?? sitzung.namensvorschlag }
         }
     }
 
@@ -166,7 +178,12 @@ struct AblegenView: View {
         let titel = dateiname
         let daten = await Task.detached(priority: .userInitiated) { PDFBau.durchsuchbar(seiten, titel: titel) }.value
         do {
-            ergebnis = try ablage.sichern(daten, name: titel)
+            if let alt = ersetzt {
+                ergebnis = try ablage.ersetzen(alt, mit: daten, name: titel)
+            } else {
+                ergebnis = try ablage.sichern(daten, name: titel)
+            }
+            sitzung.abgelegt = ergebnis
         } catch {
             fehler = "Konnte nicht gespeichert werden: \(error.localizedDescription)"
         }

@@ -13,7 +13,8 @@
   Homescreen über `INFOPLIST_KEY_CFBundleDisplayName`.
 - **Versionierung:** Patch + Build je +1 bei jeder neuen Fassung
   (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
-  Erste Fassung: 1.0.0 (1); iCloud und neue Gestaltung: 1.0.1 (2).
+  Erste Fassung: 1.0.0 (1); iCloud und neue Gestaltung: 1.0.1 (2);
+  Ecken nachträglich anpassen: 1.0.2 (3).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - **iCloud seit 1.0.1** (Ansage des Nutzers, 12/2026: „iCloud-Abgleich ist
@@ -68,6 +69,45 @@ wird), `Funkenregen` (nach dem Ablegen, mit Erfolgs-Haptik), `Kachel`
 und drei Kacheln, darunter die Ablage als Raster aus Blättern nach
 Monaten (umschaltbar auf Liste, `@AppStorage("ablageAlsListe")`, wird
 bewusst NICHT abgeglichen — iPad und iPhone dürfen verschieden sein).
+
+## Ecken nachträglich anpassen (1.0.2)
+
+Ansage des Nutzers, 12/2026: „Momente, in denen es sinnvoll ist,
+nachträglich die Ecken eines Dokumentes noch einmal gerade ziehen zu
+lassen — einen Scan im Nachhinein noch bearbeiten."
+
+- `Model/Viereck.swift` (reine Foundation, mit Tests): vier Ecken
+  relativ, Ursprung OBEN links (Vision zählt von unten — Umrechnung im
+  `init(visionObenLinks:…)`). `mitEcke` hält die Ecke im Bild und lehnt
+  verdrehte/winzige Vierecke ab, `zielgroesse` (Pixel nach dem
+  Geradeziehen), `gedreht` (passend zu `Bildwerk.gedreht`, 90° rechts).
+- `Scanseite` merkt sich das UNGESCHNITTENE Ausgangsbild `quelle` und
+  `ecken`. Gerade gezogen wird **immer aus `quelle`**, nie aus dem schon
+  beschnittenen `original` — sonst ginge mit jedem Versuch Rand verloren.
+  Beim Scanner ist `quelle` Apples Ergebnis (das Rohfoto gibt
+  `VNDocumentCameraViewController` nicht heraus) — man kann dort also
+  nachschneiden und nachentzerren, aber keinen Rand zurückholen, den
+  Apples Scanner schon weggeschnitten hat. Bei Fotos ist es das ganze Foto.
+  Drehen dreht `quelle` und `ecken` mit.
+- Bekannte Größe (PDF-Seite, `quelleMM`) wird beim Beschneiden ANTEILIG
+  übernommen (mm je Pixel der Quelle), nicht neu geschätzt.
+- `Bildwerk.ecken(in:)`: erst `VNDetectDocumentSegmentationRequest`, dann
+  `VNDetectRectanglesRequest`; `geradeGezogen(_:ecken:)` mit
+  `CIPerspectiveCorrection` (CoreImage zählt von unten, in Pixeln).
+- `Views/EckenView.swift`: Vollbild, dunkel, vier Griffe (Trefferfläche
+  56 pt, Ziehen relativ zum Gestenanfang), außen abgedunkelt, **Lupe**
+  (3×) in der dem Finger gegenüberliegenden oberen Ecke; Erkennen,
+  Ganzes Bild, Zurück. „Übernehmen" schließt sofort, Geradeziehen und
+  Schätzung laufen weiter (Scanstrahl in der Vorschau). Erreichbar über
+  den Glasknopf „Ecken" oben rechts in der Vorschau, den Reiter „Bild"
+  und das Kontextmenü der Seitenleiste.
+- **Abgelegte Dokumente:** `DokumentView` → „Seiten nachbearbeiten": die
+  PDF-Seiten als Bild in echter Größe (`Eingangsleser.pdfSeiten`), Stil
+  „Original" (`Eingangsbild.einstellung` — sonst doppelt gefiltert), in
+  die Druckvorschau. Beim Ablegen „„Name“ ersetzen" (vorgewählt):
+  `Ablage.ersetzen` schreibt koordiniert in DIESELBE Datei (in iCloud
+  bleibt es dasselbe Dokument), neuer Name danach per `umbenennen`. Die
+  Texterkennung läuft neu. Ohne Haken entsteht ein neues Dokument.
 
 ## Zweck (Ansage des Nutzers, 12/2026)
 
@@ -196,8 +236,8 @@ ablegen?" (abschaltbar) → `AblegenView` (Name, OCR, PDF) → Ablage.
 ## Tests ohne iPhone
 
 `sh KopieAblageiOS/Tests/pruefen.sh` übersetzt Format, Seitenlage,
-Bildeinstellung, Textwerkzeuge und Textsatz mit `Tests/ModellTest.swift` als
-Hauptprogramm (98 Prüfungen, mit Textsatz). Läuft mit jedem Swift-Compiler, auch unter
+Bildeinstellung, Textwerkzeuge, Textsatz und Viereck mit `Tests/ModellTest.swift` als
+Hauptprogramm (113 Prüfungen, mit Textsatz und Ecken). Läuft mit jedem Swift-Compiler, auch unter
 Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die Tests
 laufen.**
 
@@ -218,3 +258,10 @@ signieren lässt, ob der Ordner in iCloud Drive erscheint (das kann nach
 dem ersten Start dauern), ob der Umzug aus 1.0.0 sauber läuft, ob der
 Einstellungsabgleich zwischen zwei Geräten ankommt, wie Bühne und
 Glaskacheln auf dem iPhone im Hell- und Dunkelmodus wirken.
+
+## Nicht gemessen (1.0.2)
+
+Nicht gesehen: wie sich die Griffe und die Lupe am iPhone anfühlen, ob
+`VNDetectRectanglesRequest` als zweiter Versuch hilft, ob die PDF-Seiten
+beim Nachbearbeiten scharf genug sind (rund 250 dpi gerendert) und ob
+iCloud das ersetzte Dokument sauber auf andere Geräte bringt.

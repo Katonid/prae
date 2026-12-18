@@ -104,39 +104,56 @@ enum Bildwerk {
         }
     }
 
-    /// Für FOTOS aus der Mediathek: Blatt finden und gerade ziehen. Der
-    /// Dokumentscanner der Kamera macht das selbst. Findet Vision kein
-    /// Blatt, bleibt das Bild, wie es ist.
-    static func entzerrt(_ bild: UIImage) async -> UIImage {
-        await blatt(in: bild) ?? aufrecht(bild)
+    /// Die Ecken des Blattes auf dem Bild (relativ, oben links) — oder
+    /// `nil`. Erst Apples Dokumenterkennung, dann die Rechteckerkennung als
+    /// zweiter Versuch (findet Belege auf hellem Grund manchmal besser).
+    static func ecken(in bild: UIImage) async -> Viereck? {
+        guard let cg = aufrecht(bild).cgImage else { return nil }
+        return await Task.detached(priority: .userInitiated) { () -> Viereck? in
+            let ausfuehrer = VNImageRequestHandler(cgImage: cg, options: [:])
+            let dokument = VNDetectDocumentSegmentationRequest()
+            let rechteck = VNDetectRectanglesRequest()
+            rechteck.maximumObservations = 1
+            rechteck.minimumConfidence = 0.6
+            rechteck.minimumSize = 0.2
+            rechteck.quadratureTolerance = 30
+            rechteck.minimumAspectRatio = 0.1
+            try? ausfuehrer.perform([dokument, rechteck])
+            func viereck(_ r: VNRectangleObservation) -> Viereck {
+                func p(_ q: CGPoint) -> (Double, Double) { (Double(q.x), Double(q.y)) }
+                return Viereck(visionObenLinks: p(r.topLeft), obenRechts: p(r.topRight),
+                               untenRechts: p(r.bottomRight), untenLinks: p(r.bottomLeft))
+            }
+            if let d = dokument.results?.first, d.confidence > 0.6 {
+                let v = viereck(d)
+                if v.istKonvex { return v }
+            }
+            if let r = rechteck.results?.first {
+                let v = viereck(r)
+                if v.istKonvex { return v }
+            }
+            return nil
+        }.value
     }
 
-    /// Das gerade gezogene Blatt — oder `nil`, wenn auf dem Bild kein
-    /// Blatt zu finden ist (ein gewöhnliches Foto). Dann soll es ein Foto
-    /// bleiben und nicht auf ein vermeintliches Blatt beschnitten werden.
-    static func blatt(in bild: UIImage) async -> UIImage? {
+    /// Zieht das Viereck `ecken` gerade. Das ganze Bild bleibt, wie es ist.
+    static func geradeGezogen(_ bild: UIImage, ecken: Viereck) async -> UIImage {
         let auf = aufrecht(bild)
-        guard let cg = auf.cgImage else { return nil }
-        return await Task.detached(priority: .userInitiated) { () -> UIImage? in
-            let anfrage = VNDetectDocumentSegmentationRequest()
-            let ausfuehrer = VNImageRequestHandler(cgImage: cg, options: [:])
-            guard (try? ausfuehrer.perform([anfrage])) != nil,
-                  let blatt = anfrage.results?.first,
-                  blatt.confidence > 0.6 else { return nil }
+        guard !ecken.istGanz, let cg = auf.cgImage else { return auf }
+        let fertig = await Task.detached(priority: .userInitiated) { () -> UIImage? in
             let b = CGFloat(cg.width), h = CGFloat(cg.height)
-            func punkt(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x * b, y: p.y * h) }
-            // Ein Blatt, das fast das ganze Bild füllt, ist schon gerade genug.
-            let flaeche = blatt.boundingBox.width * blatt.boundingBox.height
-            guard flaeche > 0.15, flaeche < 0.97 else { return nil }
+            // CoreImage zählt von UNTEN links, in Bildpunkten.
+            func punkt(_ p: Eckpunkt) -> CGPoint { CGPoint(x: CGFloat(p.x) * b, y: (1 - CGFloat(p.y)) * h) }
             let f = CIFilter.perspectiveCorrection()
             f.inputImage = CIImage(cgImage: cg)
-            f.topLeft = punkt(blatt.topLeft)
-            f.topRight = punkt(blatt.topRight)
-            f.bottomLeft = punkt(blatt.bottomLeft)
-            f.bottomRight = punkt(blatt.bottomRight)
+            f.topLeft = punkt(ecken.obenLinks)
+            f.topRight = punkt(ecken.obenRechts)
+            f.bottomLeft = punkt(ecken.untenLinks)
+            f.bottomRight = punkt(ecken.untenRechts)
             guard let aus = f.outputImage,
-                  let fertig = kontext.createCGImage(aus, from: aus.extent) else { return nil }
+                  let fertig = kontext.createCGImage(aus, from: aus.extent.integral) else { return nil }
             return UIImage(cgImage: fertig)
         }.value
+        return fertig ?? auf
     }
 }
