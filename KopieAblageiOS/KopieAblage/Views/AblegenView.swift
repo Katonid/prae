@@ -141,7 +141,8 @@ struct AblegenView: View {
         }
         .sensoryFeedback(.success, trigger: gelandet)
         Section {
-            ShareLink(item: url) {
+            ShareLink(item: TeilbaresPDF(url: url, name: url.deletingPathExtension().lastPathComponent),
+                      preview: SharePreview(url.deletingPathExtension().lastPathComponent)) {
                 Label("Teilen oder senden", systemImage: "square.and.arrow.up")
             }
             Button {

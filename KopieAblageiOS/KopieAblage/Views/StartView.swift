@@ -309,7 +309,7 @@ struct StartView: View {
 
     @ViewBuilder
     private func menue(_ d: Ablagedokument) -> some View {
-        ShareLink(item: d.url) { Label("Teilen", systemImage: "square.and.arrow.up") }
+        ShareLink(item: TeilbaresPDF(url: d.url, name: d.name), preview: SharePreview(d.name)) { Label("Teilen", systemImage: "square.and.arrow.up") }
             .disabled(!d.geladen)
         Button("Löschen", systemImage: "trash", role: .destructive) { loeschen = d }
     }

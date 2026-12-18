@@ -65,7 +65,8 @@ struct DokumentView: View {
             }
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
-                    ShareLink(item: dokument.url)
+                    ShareLink(item: TeilbaresPDF(url: dokument.url, name: dokument.name), preview: SharePreview(dokument.name))
+                        .disabled(pdf == nil)
                     Button("Drucken", systemImage: "printer") { Task { await drucken() } }
                     Menu("Mehr", systemImage: "ellipsis.circle") {
                         Button("Seiten nachbearbeiten", systemImage: "crop") { nachbearbeiten() }
