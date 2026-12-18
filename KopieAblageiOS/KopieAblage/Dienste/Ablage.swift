@@ -262,7 +262,14 @@ final class Ablage {
         return ziel
     }
 
+    /// Wo die Originalfotos der abgelegten Dokumente liegen.
+    var originaleOrdner: URL { Originale.basis(daten: datenOrdner) }
+
     func loeschen(_ d: Ablagedokument) {
+        // Die Originalfotos gehen mit (die Kennung steht im PDF).
+        if d.geladen, let k = Originale.kennung(von: d.url) {
+            Originale.loeschen(kennung: k, basis: originaleOrdner)
+        }
         var fehler: NSError?
         NSFileCoordinator().coordinate(writingItemAt: d.url, options: .forDeleting, error: &fehler) { ort in
             try? FileManager.default.removeItem(at: ort)

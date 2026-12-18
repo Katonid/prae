@@ -110,14 +110,13 @@ struct StartView: View {
                 BearbeitenView(sitzung: sitzung) { vollbild = false }
                     .environment(ablage)
             } else {
-                Dokumentscanner { bilder in
+                ScanAnsicht { seiten in
                     let s = Sitzung()
                     sitzung = s
-                    Task { await s.hinzufuegen(bilder) }
+                    Task { await s.hinzufuegen(eingang: seiten) }
                 } abbruch: {
                     vollbild = false
                 }
-                .ignoresSafeArea()
             }
         }
         .onChange(of: fotoAuswahl) { _, auswahl in
@@ -352,7 +351,7 @@ struct StartView: View {
     }
 
     private func scannen() {
-        guard Dokumentscanner.verfuegbar else { keinScanner = true; return }
+        guard ScanAnsicht.verfuegbar else { keinScanner = true; return }
         sitzung = nil
         vollbild = true
     }

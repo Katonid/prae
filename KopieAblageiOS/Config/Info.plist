@@ -17,7 +17,7 @@
 	</array>
 
 	<key>NSCameraUsageDescription</key>
-	<string>Damit du Belege mit der Kamera scannen kannst. Die Bilder bleiben auf deinem Gerät.</string>
+	<string>Damit du Belege scannen und dabei ihre Größe messen kannst. Die Bilder bleiben in der App und in deinem iCloud Drive.</string>
 
 	<!-- Der Ordner der App in iCloud Drive wird SICHTBAR: „iCloud Drive ›
 	     Kopie & Ablage“ — darin liegen die abgelegten PDFs selbst. -->

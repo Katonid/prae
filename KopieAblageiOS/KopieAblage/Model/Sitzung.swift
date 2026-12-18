@@ -13,12 +13,25 @@ struct Eingangsbild {
     var ecken: Viereck?
     /// Ein Foto ohne erkanntes Blatt (Urlaubsbild, Bildschirmfoto …).
     var foto = false
-    /// Bekannte Größe in mm (PDF-Seite) — dann wird nichts geschätzt.
+    /// Bekannte Größe in mm — dann wird nichts geschätzt. Gilt für das
+    /// BLATT (bei `quelle` + `ecken` also für den Teil innerhalb der Ecken).
     var groesseMM: CGSize?
+    /// Woher die bekannte Größe stammt.
+    var herkunft: Groessenherkunft = .pdf
     /// Eigene Bildeinstellung statt des Standards (z. B. „Original" für
     /// ein schon verbessertes, abgelegtes Dokument — sonst würde doppelt
     /// gefiltert).
     var einstellung: Bildeinstellung?
+}
+
+/// Woher eine bekannte Größe stammt — steht als Grund in der Vorschau.
+enum Groessenherkunft: String, Codable {
+    /// Die Seite eines PDFs bringt ihre Größe mit.
+    case pdf
+    /// Mit der Kamera (ARKit) gemessen.
+    case gemessen
+    /// So, wie die Seite abgelegt wurde (Nachbearbeiten).
+    case abgelegt
 }
 
 /// Eine gescannte Seite, solange sie bearbeitet wird.
@@ -61,8 +74,13 @@ final class Scanseite: Identifiable {
     private(set) var vonFoto = false
     /// Zeigt die Seite das gerade gezogene Blatt (statt des ganzen Fotos)?
     var istGeradeGezogen: Bool { !ecken.istGanz }
-    /// Bekannte Größe der GANZEN Quelle in mm (PDF-Seite).
-    private var quelleMM: CGSize?
+    /// Millimeter je Bildpunkt der Quelle — wenn die Größe bekannt ist
+    /// (gemessen, PDF). Damit wird nach neuen Ecken die Größe anteilig
+    /// gerechnet statt neu geschätzt.
+    private(set) var mmJePx: Double?
+    private(set) var herkunft: Groessenherkunft?
+    /// Mit der Kamera gemessen (für die Anzeige in der Vorschau).
+    private(set) var gemessen = false
     private var festeGroesse: CGSize?
 
     init(bild: UIImage, einstellung: Bildeinstellung) {
@@ -84,12 +102,19 @@ final class Scanseite: Identifiable {
         self.init(bild: eingang.bild, einstellung: e)
         istFoto = eingang.foto
         festeGroesse = eingang.groesseMM
-        quelleMM = eingang.groesseMM
         if let q = eingang.quelle, let e = eingang.ecken {
             quelle = Bildwerk.verkleinert(q, kante: 3000)
             ecken = e
             erkannteEcken = e
             vonFoto = true
+        }
+        if let g = eingang.groesseMM {
+            herkunft = eingang.herkunft
+            if eingang.herkunft == .gemessen { gemessen = true }
+            // Bildpunkte des Blattes auf der (verkleinerten) Quelle.
+            let z = ecken.zielgroesse(breite: Double(quelle.size.width), hoehe: Double(quelle.size.height))
+            let px = max(z.breite, z.hoehe)
+            mmJePx = px > 0 ? Double(max(g.width, g.height)) / px : nil
         }
     }
 
@@ -113,11 +138,9 @@ final class Scanseite: Identifiable {
         klein = Bildwerk.verkleinert(original, kante: 1400)
         anzeige = klein
         schnelltext = []
-        if let mm = quelleMM {
-            let pxB = Double(quelle.size.width), pxH = Double(quelle.size.height)
-            let z = neu.zielgroesse(breite: pxB, hoehe: pxH)
-            let mmJePx = Double(mm.width) / max(pxB, 1)
-            festeGroesse = neu.istGanz ? mm : CGSize(width: z.breite * mmJePx, height: z.hoehe * mmJePx)
+        if let k = mmJePx {
+            let z = neu.zielgroesse(breite: Double(quelle.size.width), hoehe: Double(quelle.size.height))
+            festeGroesse = CGSize(width: z.breite * k, height: z.hoehe * k)
         }
         await anzeigeErneuern()
         await vorbereiten(bogen: bogen)
@@ -133,15 +156,26 @@ final class Scanseite: Identifiable {
     /// Schätzt die Größe und legt die Seite in Originalgröße auf den Bogen.
     func vorbereiten(bogen: Bogen) async {
         if let g = festeGroesse {
-            // PDF-Seite: Die Größe steht in der Datei.
-            let f = Papierformat.passend(breite: Double(g.width), hoehe: Double(g.height)) ?? .eigen
-            schaetzung = Schaetzung(format: f, breite: Double(g.width), hoehe: Double(g.height),
-                                    grund: "Größe aus der PDF-Datei.", sicher: true)
-            format = f
-            originalBreite = Double(g.width)
-            originalHoehe = Double(g.height)
+            let b = Double(g.width), h = Double(g.height)
+            let s: Schaetzung
+            switch herkunft ?? .pdf {
+            case .gemessen:
+                // Gemessen auf ein paar mm — rastet auf ein nahes Format.
+                s = Formatschaetzung.gemessen(breite: b, hoehe: h)
+            case .pdf, .abgelegt:
+                let f = Papierformat.passend(breite: b, hoehe: h) ?? .eigen
+                s = Schaetzung(format: f, breite: b, hoehe: h,
+                               grund: herkunft == .abgelegt ? "Größe wie abgelegt." : "Größe aus der PDF-Datei.",
+                               sicher: true)
+            }
+            schaetzung = s
+            format = s.format
+            originalBreite = s.breite
+            originalHoehe = s.hoehe
             lage = Seitenlage.anfang(breite: originalBreite, hoehe: originalHoehe, auf: bogen).lage
             bereit = true
+            // Text trotzdem lesen — für den Namensvorschlag.
+            if schnelltext.isEmpty { schnelltext = await Texterkennung.erkennen(klein, genau: false) }
             return
         }
         let zeilen = await Texterkennung.erkennen(klein, genau: false)
@@ -192,7 +226,6 @@ final class Scanseite: Identifiable {
         quelle = warGleich ? original : Bildwerk.gedreht(quelle)
         ecken = ecken.gedreht
         erkannteEcken = erkannteEcken?.gedreht
-        quelleMM = quelleMM.map { CGSize(width: $0.height, height: $0.width) }
         festeGroesse = festeGroesse.map { CGSize(width: $0.height, height: $0.width) }
         klein = Bildwerk.gedreht(klein)
         anzeige = Bildwerk.gedreht(anzeige)
@@ -229,6 +262,9 @@ final class Sitzung: Identifiable {
     /// Wird ein abgelegtes Dokument nachbearbeitet, steht es hier — beim
     /// Ablegen kann es ersetzt werden.
     var ersetzt: Ablagedokument?
+    /// Die Kennung des nachbearbeiteten Dokuments — beim Ersetzen bleibt
+    /// sie, damit die Originalfotos dazugehören.
+    var ersetztKennung: String?
     /// Wohin zuletzt abgelegt wurde (damit die Dokumentansicht das neue
     /// PDF zeigt).
     var abgelegt: URL?

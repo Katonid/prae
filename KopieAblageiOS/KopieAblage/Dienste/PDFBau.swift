@@ -26,12 +26,16 @@ enum PDFBau {
 
     static func punkte(_ mm: Double) -> CGFloat { CGFloat(mm * 72 / 25.4) }
 
-    static func durchsuchbar(_ seiten: [Ablageseite], titel: String) -> Data {
+    /// - Parameter kennung: verbindet das PDF mit seinen Originalfotos
+    ///   (`Originale`) — als Stichwort im PDF, übersteht Umbenennen.
+    static func durchsuchbar(_ seiten: [Ablageseite], titel: String, kennung: String? = nil) -> Data {
         let format = UIGraphicsPDFRendererFormat()
-        format.documentInfo = [
+        var info: [String: Any] = [
             kCGPDFContextTitle as String: titel,
             kCGPDFContextCreator as String: "Kopie & Ablage",
         ]
+        if let kennung { info[kCGPDFContextKeywords as String] = Originale.stichwort(kennung) }
+        format.documentInfo = info
         let erste = seiten.first.map { CGRect(x: 0, y: 0, width: punkte($0.breiteMM), height: punkte($0.hoeheMM)) }
             ?? CGRect(x: 0, y: 0, width: 595, height: 842)
         let renderer = UIGraphicsPDFRenderer(bounds: erste, format: format)
