@@ -101,7 +101,7 @@ struct BearbeitenView: View {
                 Task {
                     let bilder = await Fotoleser.bilder(auswahl)
                     fotoAuswahl = []
-                    await sitzung.hinzufuegen(bilder)
+                    await sitzung.hinzufuegen(eingang: bilder)
                 }
             }
         }
@@ -243,12 +243,14 @@ private struct LagePanel: View {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Originalgröße des Belegs").font(.subheadline.weight(.semibold))
                 Menu {
-                    ForEach(Papierformat.allCases.filter { $0 != .eigen }) { f in
-                        Button {
-                            seite.formatSetzen(f, bogen: sitzung.bogen)
-                        } label: {
-                            Text(f.titel)
-                            Text(f.hinweis)
+                    Section("Belege") {
+                        ForEach(Papierformat.allCases.filter { $0 != .eigen && !$0.istFoto }) { f in
+                            formatKnopf(f)
+                        }
+                    }
+                    Section("Fotoabzüge") {
+                        ForEach(Papierformat.allCases.filter(\.istFoto)) { f in
+                            formatKnopf(f)
                         }
                     }
                 } label: {
@@ -356,6 +358,15 @@ private struct LagePanel: View {
         .padding(.top, 4)
     }
 
+    private func formatKnopf(_ f: Papierformat) -> some View {
+        Button {
+            seite.formatSetzen(f, bogen: sitzung.bogen)
+        } label: {
+            Text(f.titel)
+            Text(f.hinweis)
+        }
+    }
+
     private func knopf(_ titel: String, _ symbol: String, aktion: @escaping () -> Void) -> some View {
         Button {
             withAnimation(.snappy) { aktion() }
@@ -377,6 +388,21 @@ private struct BildPanel: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
+            if seite.andereFassung != nil {
+                Button {
+                    Task { await seite.fassungWechseln(bogen: sitzung.bogen) }
+                } label: {
+                    Label(seite.istGeradeGezogen ? "Ganzes Foto zeigen" : "Blatt gerade ziehen",
+                          systemImage: seite.istGeradeGezogen ? "photo" : "doc.viewfinder")
+                        .frame(maxWidth: .infinity)
+                }
+                .buttonStyle(.bordered)
+                Text(seite.istGeradeGezogen
+                     ? "Auf dem Foto wurde ein Blatt erkannt und gerade gezogen."
+                     : "Das ganze Foto, ohne Zuschnitt.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
                     ForEach(Bildstil.allCases) { stil in

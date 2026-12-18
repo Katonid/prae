@@ -194,5 +194,81 @@ do {
     pruefe(Textwerkzeuge.gekuerzt("eins zwei drei vier", auf: 12) == "eins zwei", "Kürzen am Wortende")
 }
 
+// MARK: Fotoformate und bekannte Größen
+
+do {
+    pruefe(Papierformat.passend(breite: 148, hoehe: 210) == .a5, "148 × 210 mm ist A5")
+    pruefe(Papierformat.passend(breite: 297.6, hoehe: 210.2) == .a4, "A4 quer, auf 2 mm genau")
+    pruefe(Papierformat.passend(breite: 102, hoehe: 152) == .foto10x15, "10 × 15 erkannt")
+    pruefe(Papierformat.passend(breite: 80, hoehe: 300) == .bon80, "Bon aus PDF")
+    pruefe(Papierformat.passend(breite: 190, hoehe: 260) == nil, "Unbekannte Größe → nil")
+    pruefe(Papierformat.foto13x18.istFoto && !Papierformat.a4.istFoto, "Fotoformate gekennzeichnet")
+    // 13 × 18 hat fast das Seitenverhältnis von A4 — die Schätzung bleibt bei A4.
+    let fast = Formatschaetzung.schaetzen(breite: 1270, hoehe: 1780, zeilenhoehen: [])
+    pruefe(!fast.format.istFoto, "Schätzung schlägt nie ein Fotoformat vor (ist \(fast.format))")
+    let f = Papierformat.foto10x15.groesse(seitenverhaeltnis: 2.0 / 3.0)!
+    pruefe(nahe(f.breite, 152) && nahe(f.hoehe, 101.3), "Querfoto in 10 × 15 (ist \(f))")
+}
+
+// MARK: Textsatz (eingefügter KI-Text)
+
+do {
+    let text = """
+    # Einkaufsliste für das Wochenende
+
+    Hier ist **deine Liste** mit *allem* Wichtigen:
+
+    - Brot
+    - Milch
+      - fettarm
+    1. Erst zum Bäcker
+    2) Dann zum Markt
+    - [ ] Eier
+    - [x] Butter
+
+    ---
+    > Ein Zitat
+    ```
+    let x = 5 * 3
+    ```
+    Fertig.
+    """
+    let b = Textsatz.bloecke(text)
+    pruefe(b.first == .ueberschrift(stufe: 1, text: "Einkaufsliste für das Wochenende"), "Überschrift (ist \(String(describing: b.first)))")
+    pruefe(b.contains(.absatz("Hier ist **deine Liste** mit *allem* Wichtigen:")), "Absatz bleibt roh, Auszeichnung erst in stuecke")
+    pruefe(b.contains(.punkt(marke: "•", ebene: 0, text: "Brot")), "Aufzählung")
+    pruefe(b.contains(.punkt(marke: "•", ebene: 1, text: "fettarm")), "Eingerückte Aufzählung → Ebene 1")
+    pruefe(b.contains(.punkt(marke: "1.", ebene: 0, text: "Erst zum Bäcker")), "Nummeriert mit Punkt")
+    pruefe(b.contains(.punkt(marke: "2.", ebene: 0, text: "Dann zum Markt")), "Nummeriert mit Klammer")
+    pruefe(b.contains(.punkt(marke: "•", ebene: 0, text: "☐ Eier")) && b.contains(.punkt(marke: "•", ebene: 0, text: "☑ Butter")), "Aufgabenliste")
+    pruefe(b.contains(.trennlinie), "Trennlinie")
+    pruefe(b.contains(.zitat("Ein Zitat")), "Zitat")
+    pruefe(b.contains(.code("let x = 5 * 3")), "Codeblock bleibt wörtlich")
+    pruefe(b.last == .absatz("Fertig."), "Letzter Absatz")
+    pruefe(b.filter { $0 == .leer }.count == 3, "Leerzeilen werden zusammengefasst (ist \(b.filter { $0 == .leer }.count))")
+
+    let st = Textsatz.stuecke("Hier ist **deine Liste** mit *allem* Wichtigen")
+    pruefe(st == [Textstueck(text: "Hier ist "), Textstueck(text: "deine Liste", fett: true),
+                  Textstueck(text: " mit "), Textstueck(text: "allem", kursiv: true), Textstueck(text: " Wichtigen")],
+           "Fett und kursiv (ist \(st))")
+    pruefe(Textsatz.schlicht("5 * 3 = 15") == "5 * 3 = 15", "Einzelnes Sternchen bleibt stehen")
+    pruefe(Textsatz.schlicht("Fußnote*") == "Fußnote*", "Sternchen ohne Gegenstück bleibt")
+    pruefe(Textsatz.schlicht("**unvollständig") == "**unvollständig", "Fett ohne Ende bleibt wörtlich")
+    pruefe(Textsatz.stuecke("Nutze `print()` hier").contains(Textstueck(text: "print()", code: true)), "Code in der Zeile")
+    pruefe(Textsatz.schlicht("Siehe [Anleitung](https://beispiel.de/a) unten") == "Siehe Anleitung unten", "Link → Text")
+    pruefe(Textsatz.schlicht(#"Preis \*nicht\* kursiv"#) == "Preis *nicht* kursiv", "Maskiertes Sternchen")
+    pruefe(Textsatz.stuecke("***beides***").contains { $0.fett && $0.kursiv && $0.text == "beides" }, "Fett und kursiv zugleich")
+    pruefe(Textsatz.ueberschrift("#hashtag") == nil, "Hashtag ist keine Überschrift")
+    pruefe(Textsatz.nummeriert("2026 war ein Jahr") == nil, "Jahreszahl ist keine Nummerierung")
+    pruefe(Textsatz.titelvorschlag(text) == "Einkaufsliste für das Wochenende", "Titel aus der Überschrift")
+    pruefe(Textsatz.titelvorschlag("**Liebe Oma,**\nwie geht es dir?") == "Liebe Oma,", "Titel aus der ersten Zeile, ohne Sternchen")
+    pruefe(Textsatz.bloecke("\n\n  \n").isEmpty, "Nur Leerzeilen → nichts")
+    pruefe(Textsatz.bloecke("Zeile eins\r\nZeile zwei") == [.absatz("Zeile eins"), .absatz("Zeile zwei")], "Windows-Zeilenenden")
+
+    let alt = #"{"schrift":"georgia","groesse":14}"#.data(using: .utf8)!
+    let g = try? JSONDecoder().decode(Textgestaltung.self, from: alt)
+    pruefe(g?.schrift == .georgia && g?.groesse == 14 && g?.seitenzahlen == true, "Gemerkte Gestaltung bleibt lesbar")
+}
+
 print("\(geprueft) Prüfungen, \(fehler) Fehler")
 exit(fehler == 0 ? 0 : 1)

@@ -10,7 +10,7 @@ import Foundation
 /// Größe zusätzlich aus der Schrifthöhe — und die Druckvorschau lässt
 /// alles nachstellen.
 enum Papierformat: String, CaseIterable, Identifiable, Codable, Sendable {
-    case a4, a5, a6, letter, bon80, bon58, eigen
+    case a4, a5, a6, letter, bon80, bon58, foto9x13, foto10x15, foto13x18, eigen
 
     var id: String { rawValue }
 
@@ -22,6 +22,9 @@ enum Papierformat: String, CaseIterable, Identifiable, Codable, Sendable {
         case .letter: return "US Letter"
         case .bon80: return "Kassenbon 80 mm"
         case .bon58: return "Kassenbon 58 mm"
+        case .foto9x13: return "Foto 9 × 13"
+        case .foto10x15: return "Foto 10 × 15"
+        case .foto13x18: return "Foto 13 × 18"
         case .eigen: return "Eigene Größe"
         }
     }
@@ -34,6 +37,9 @@ enum Papierformat: String, CaseIterable, Identifiable, Codable, Sendable {
         case .letter: return "216 × 279 mm · aus den USA"
         case .bon80: return "8 cm breit · Supermarkt, Tankstelle"
         case .bon58: return "5,8 cm breit · Kartenterminal, Parkschein"
+        case .foto9x13: return "89 × 127 mm"
+        case .foto10x15: return "102 × 152 mm · Standardabzug"
+        case .foto13x18: return "127 × 178 mm"
         case .eigen: return "wie geschätzt bzw. eingestellt"
         }
     }
@@ -46,8 +52,31 @@ enum Papierformat: String, CaseIterable, Identifiable, Codable, Sendable {
         case .a5: return (148, 210)
         case .a6: return (105, 148)
         case .letter: return (215.9, 279.4)
+        case .foto9x13: return (89, 127)
+        case .foto10x15: return (102, 152)
+        case .foto13x18: return (127, 178)
         case .bon80, .bon58, .eigen: return nil
         }
+    }
+
+    /// Fotoabzüge — nur zur Wahl, die Schätzung schlägt sie nie vor
+    /// (13 × 18 sähe sonst aus wie A4).
+    var istFoto: Bool {
+        switch self {
+        case .foto9x13, .foto10x15, .foto13x18: return true
+        default: return false
+        }
+    }
+
+    /// Das Format, das eine bekannte Größe (mm) hat — auf 2 mm genau,
+    /// hochkant oder quer. Für PDFs, deren Seiten ihre Größe mitbringen.
+    static func passend(breite: Double, hoehe: Double) -> Papierformat? {
+        let kurz = min(breite, hoehe), lang = max(breite, hoehe)
+        for f in allCases {
+            if let m = f.masse, abs(m.kurz - kurz) <= 2, abs(m.lang - lang) <= 2 { return f }
+            if let b = f.bonBreite, abs(b - breite) <= 1, hoehe > breite * 1.8 { return f }
+        }
+        return nil
     }
 
     /// Feste Breite eines Bons in mm.

@@ -108,19 +108,26 @@ enum Bildwerk {
     /// Dokumentscanner der Kamera macht das selbst. Findet Vision kein
     /// Blatt, bleibt das Bild, wie es ist.
     static func entzerrt(_ bild: UIImage) async -> UIImage {
+        await blatt(in: bild) ?? aufrecht(bild)
+    }
+
+    /// Das gerade gezogene Blatt — oder `nil`, wenn auf dem Bild kein
+    /// Blatt zu finden ist (ein gewöhnliches Foto). Dann soll es ein Foto
+    /// bleiben und nicht auf ein vermeintliches Blatt beschnitten werden.
+    static func blatt(in bild: UIImage) async -> UIImage? {
         let auf = aufrecht(bild)
-        guard let cg = auf.cgImage else { return bild }
-        return await Task.detached(priority: .userInitiated) { () -> UIImage in
+        guard let cg = auf.cgImage else { return nil }
+        return await Task.detached(priority: .userInitiated) { () -> UIImage? in
             let anfrage = VNDetectDocumentSegmentationRequest()
             let ausfuehrer = VNImageRequestHandler(cgImage: cg, options: [:])
             guard (try? ausfuehrer.perform([anfrage])) != nil,
                   let blatt = anfrage.results?.first,
-                  blatt.confidence > 0.6 else { return auf }
+                  blatt.confidence > 0.6 else { return nil }
             let b = CGFloat(cg.width), h = CGFloat(cg.height)
             func punkt(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x * b, y: p.y * h) }
             // Ein Blatt, das fast das ganze Bild füllt, ist schon gerade genug.
             let flaeche = blatt.boundingBox.width * blatt.boundingBox.height
-            guard flaeche > 0.15, flaeche < 0.97 else { return auf }
+            guard flaeche > 0.15, flaeche < 0.97 else { return nil }
             let f = CIFilter.perspectiveCorrection()
             f.inputImage = CIImage(cgImage: cg)
             f.topLeft = punkt(blatt.topLeft)
@@ -128,7 +135,7 @@ enum Bildwerk {
             f.bottomLeft = punkt(blatt.bottomLeft)
             f.bottomRight = punkt(blatt.bottomRight)
             guard let aus = f.outputImage,
-                  let fertig = kontext.createCGImage(aus, from: aus.extent) else { return auf }
+                  let fertig = kontext.createCGImage(aus, from: aus.extent) else { return nil }
             return UIImage(cgImage: fertig)
         }.value
     }

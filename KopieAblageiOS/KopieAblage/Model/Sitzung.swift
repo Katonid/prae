@@ -1,6 +1,19 @@
 import Observation
 import UIKit
 
+/// Was in eine Sitzung hineinkommt: ein Scan, ein Foto oder eine
+/// PDF-Seite.
+struct Eingangsbild {
+    var bild: UIImage
+    /// Bei Fotos mit erkanntem Blatt: das ganze, ungeschnittene Foto —
+    /// zum Zurückschalten, falls das Blatt falsch erkannt wurde.
+    var ganzesFoto: UIImage?
+    /// Ein Foto ohne erkanntes Blatt (Urlaubsbild, Bildschirmfoto …).
+    var foto = false
+    /// Bekannte Größe in mm (PDF-Seite) — dann wird nichts geschätzt.
+    var groesseMM: CGSize?
+}
+
 /// Eine gescannte Seite, solange sie bearbeitet wird.
 @MainActor
 @Observable
@@ -26,6 +39,13 @@ final class Scanseite: Identifiable {
     var schnelltext: [Textzeile] = []
     /// Größe geschätzt und Lage gesetzt?
     var bereit = false
+    /// Ein Foto ohne Blatt — Größe wie ein Abzug statt wie ein Dokument.
+    private(set) var istFoto = false
+    /// Die andere Fassung: das ganze Foto bzw. das gerade gezogene Blatt.
+    private(set) var andereFassung: UIImage?
+    /// Zeigt die Seite das gerade gezogene Blatt (statt des ganzen Fotos)?
+    private(set) var istGeradeGezogen = true
+    private var festeGroesse: CGSize?
 
     init(bild: UIImage, einstellung: Bildeinstellung) {
         let o = Bildwerk.verkleinert(bild, kante: 3000)
@@ -34,6 +54,30 @@ final class Scanseite: Identifiable {
         klein = k
         anzeige = k
         self.einstellung = einstellung
+    }
+
+    convenience init(eingang: Eingangsbild, einstellung: Bildeinstellung) {
+        var e = einstellung
+        // Ein echtes Foto bekommt keinen Dokumentfilter — der machte aus
+        // dem Himmel weißes Papier.
+        if eingang.foto { e = Bildeinstellung(stil: .original, schaerfe: 0) }
+        self.init(bild: eingang.bild, einstellung: e)
+        istFoto = eingang.foto
+        festeGroesse = eingang.groesseMM
+        andereFassung = eingang.ganzesFoto.map { Bildwerk.verkleinert($0, kante: 3000) }
+    }
+
+    /// Zwischen gerade gezogenem Blatt und ganzem Foto wechseln.
+    func fassungWechseln(bogen: Bogen) async {
+        guard let andere = andereFassung else { return }
+        andereFassung = original
+        original = andere
+        klein = Bildwerk.verkleinert(andere, kante: 1400)
+        anzeige = klein
+        istGeradeGezogen.toggle()
+        bereit = false
+        await anzeigeErneuern()
+        await vorbereiten(bogen: bogen)
     }
 
     /// Höhe : Breite des Bildes.
@@ -45,10 +89,29 @@ final class Scanseite: Identifiable {
 
     /// Schätzt die Größe und legt die Seite in Originalgröße auf den Bogen.
     func vorbereiten(bogen: Bogen) async {
+        if let g = festeGroesse {
+            // PDF-Seite: Die Größe steht in der Datei.
+            let f = Papierformat.passend(breite: Double(g.width), hoehe: Double(g.height)) ?? .eigen
+            schaetzung = Schaetzung(format: f, breite: Double(g.width), hoehe: Double(g.height),
+                                    grund: "Größe aus der PDF-Datei.", sicher: true)
+            format = f
+            originalBreite = Double(g.width)
+            originalHoehe = Double(g.height)
+            lage = Seitenlage.anfang(breite: originalBreite, hoehe: originalHoehe, auf: bogen).lage
+            bereit = true
+            return
+        }
         let zeilen = await Texterkennung.erkennen(klein, genau: false)
         schnelltext = zeilen
-        let s = Formatschaetzung.schaetzen(breite: Double(klein.size.width), hoehe: Double(klein.size.height),
+        var s = Formatschaetzung.schaetzen(breite: Double(klein.size.width), hoehe: Double(klein.size.height),
                                           zeilenhoehen: zeilen.map(\.hoehe))
+        if istFoto || (!istGeradeGezogen && zeilen.count < Formatschaetzung.mindestZeilen) {
+            // Ein Foto hat keine „Originalgröße" — es wird so groß wie ein
+            // Abzug 10 × 15 (hochkant oder quer, nicht verzerrt).
+            let g = Papierformat.foto10x15.groesse(seitenverhaeltnis: seitenverhaeltnis)!
+            s = Schaetzung(format: .foto10x15, breite: g.breite, hoehe: g.hoehe,
+                           grund: "Foto – wie ein Abzug 10 × 15 gesetzt. Größe frei wählbar.", sicher: true)
+        }
         schaetzung = s
         format = s.format
         originalBreite = s.breite
@@ -131,8 +194,13 @@ final class Sitzung: Identifiable {
 
     /// Neue Seiten anfügen und vorbereiten (Größe schätzen, Vorschau).
     func hinzufuegen(_ bilder: [UIImage]) async {
+        await hinzufuegen(eingang: bilder.map { Eingangsbild(bild: $0) })
+    }
+
+    func hinzufuegen(eingang: [Eingangsbild]) async {
+        guard !eingang.isEmpty else { return }
         let standard = Einstellungen.bild
-        let neu = bilder.map { Scanseite(bild: $0, einstellung: standard) }
+        let neu = eingang.map { Scanseite(eingang: $0, einstellung: standard) }
         seiten += neu
         if auswahl == nil || seiten.count == neu.count { auswahl = neu.first?.id }
         for s in neu {

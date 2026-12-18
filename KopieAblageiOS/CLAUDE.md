@@ -44,6 +44,46 @@ Entzerren macht Apples Scanner) oder „Aus Fotos" (`Bildwerk.entzerrt`,
 ablegen?" (abschaltbar) → `AblegenView` (Name, OCR, PDF) → Ablage.
 „Ablegen" geht auch ohne Drucken (Knopf oben).
 
+## Fotos, Senden an die App, Text drucken (Ansage des Nutzers, 12/2026, noch vor dem ersten PR)
+
+- **Fotos:** `Fotoleser.eingang` sucht ein Blatt (`Bildwerk.blatt(in:)`
+  liefert `nil`, wenn keins da ist). Mit Blatt: gerade gezogen, das ganze
+  Foto bleibt als `andereFassung` („Ganzes Foto zeigen" / „Blatt gerade
+  ziehen" im Reiter „Bild"). Ohne Blatt: `foto = true` → Stil „Original",
+  keine Schärfe (der Dokumentfilter machte den Himmel weiß), Größe wie ein
+  Abzug 10 × 15. Fotoformate 9 × 13, 10 × 15, 13 × 18 nur im Menü
+  (`Papierformat.istFoto`) — die Schätzung schlägt sie NIE vor (13 × 18
+  sieht aus wie A4, 4 : 3 wie Letter).
+- **Senden an die App:** `CFBundleDocumentTypes` (public.image,
+  com.adobe.pdf, public.plain-text, „Alternate") in `Config/Info.plist`,
+  angenommen in `StartView.onOpenURL` → `Eingangsleser` (liest sofort,
+  Sicherheitszugriff, löscht `Inbox`-Kopien). PDF-Seiten kommen als Bild
+  mit ihrer **echten Größe aus der Datei** (`groesseMM`, keine Schätzung,
+  `Papierformat.passend` auf 2 mm). Text geht in den Textdruck; ist gerade
+  eine Vorschau offen, wartet er, bis sie zu ist (`textDanach`).
+  Keine Teilen-Erweiterung (eigenes Ziel + App Group = Entitlements).
+  **Nicht gesehen:** ob die App im Teilen-Blatt der FOTOS-App erscheint —
+  dort zeigt iOS meist nur Apps mit Teilen-Erweiterung. Sicher geht
+  „Aus Fotos" in der App; aus Dateien/Mail/Safari sollte das Teilen gehen.
+- **Text drucken** (`TextDruckView`, Ansage des Nutzers: „KI-generierten
+  Text einfach und formlos zu Papier bringen, Schriftart und Größe
+  ändern, Text hinzufügen"): Einsetzen (`PasteButton` — keine Rückfrage
+  von iOS), Überschrift, `TextEditor`; Schrift (`Schriftwahl`: neun auf
+  jedem Gerät vorhandene), Größe 8–24 pt, Zeilenabstand, Blocksatz, Rand,
+  Papier, Datum, Seitenzahlen; Vorschau der echten Seiten; Drucken,
+  Ablegen, Teilen. Der Entwurf bleibt in `@AppStorage("textEntwurf")`.
+  `Model/Textsatz.swift` (reine Foundation, mit Tests) zerlegt Markdown,
+  wie KI-Chats es schreiben: Überschriften, Aufzählungen (Ebenen,
+  nummeriert, Aufgaben ☐/☑), Zitat, Code, Trennlinie, `**fett**`,
+  `*kursiv*`, `` `code` ``, Links → Text. Nachsichtig: „5 * 3",
+  „Fußnote*", „**unvollständig" bleiben wörtlich. Abschaltbar
+  („Markdown umsetzen"). `Dienste/Textdruck.swift` setzt daraus
+  `NSAttributedString`; den Umbruch macht `UISimpleTextPrintFormatter`
+  in einem `UIPrintPageRenderer` (`paperRect`/`printableRect` per KVC,
+  weil es ohne Drucker kein Papier gibt), gerendert als PDF mit echtem
+  Text; Seitenzahl im unteren Rand, nicht an der Papierkante. Gedruckt
+  wird das PDF über `Druckwerk` 1 : 1 — Ränder wie in der Vorschau.
+
 ## Aufbau
 
 - `Model/Format.swift` — `Papierformat` (A4, A5, A6, Letter, Bon 80/58 mm,
@@ -110,8 +150,8 @@ ablegen?" (abschaltbar) → `AblegenView` (Name, OCR, PDF) → Ablage.
 ## Tests ohne iPhone
 
 `sh KopieAblageiOS/Tests/pruefen.sh` übersetzt Format, Seitenlage,
-Bildeinstellung und Textwerkzeuge mit `Tests/ModellTest.swift` als
-Hauptprogramm (63 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
+Bildeinstellung, Textwerkzeuge und Textsatz mit `Tests/ModellTest.swift` als
+Hauptprogramm (98 Prüfungen, mit Textsatz). Läuft mit jedem Swift-Compiler, auch unter
 Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die Tests
 laufen.**
 
@@ -122,4 +162,5 @@ Belegen trifft (Vision-Rahmen können größer oder kleiner ausfallen — dann
 `zeilenhoeheMM` an echten Scans nachstellen und hier vermerken), wie gut
 `CIDocumentEnhancer` aussieht, ob die unsichtbare Textebene in Vorschau,
 Dateien und Acrobat genau über den Wörtern liegt, und ob ein echter
-Drucker 1 : 1 druckt. **Nicht als erledigt darstellen.**
+Drucker 1 : 1 druckt; beim Textdruck nicht gesehen, ob der Umbruch per
+KVC-Papier genau der Vorschau entspricht. **Nicht als erledigt darstellen.**

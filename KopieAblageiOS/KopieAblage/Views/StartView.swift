@@ -14,6 +14,11 @@ struct StartView: View {
     @State private var einstellungenOffen = false
     @State private var keinScanner = false
     @State private var loeschen: Ablagedokument?
+    @State private var textOffen = false
+    @State private var eingangLaeuft = false
+    @State private var eingangLeer = false
+    @State private var textDanach = false
+    @AppStorage("textEntwurf") private var textEntwurf = ""
 
     private var treffer: [Ablagedokument] {
         ablage.dokumente.filter { ablage.passt($0, zu: suche) }
@@ -23,7 +28,8 @@ struct StartView: View {
         NavigationStack {
             List {
                 Section {
-                    Aktionskarte(scannen: scannen, fotoAuswahl: $fotoAuswahl, laedt: fotosLaden)
+                    Aktionskarte(scannen: scannen, fotoAuswahl: $fotoAuswahl, laedt: fotosLaden || eingangLaeuft,
+                                 text: { textOffen = true })
                         .listRowInsets(EdgeInsets())
                         .listRowBackground(Color.clear)
                 }
@@ -75,6 +81,15 @@ struct StartView: View {
                 }
             }
             .sheet(isPresented: $einstellungenOffen) { EinstellungenView().environment(ablage) }
+            .fullScreenCover(isPresented: $textOffen) {
+                TextDruckView { textOffen = false }
+                    .environment(ablage)
+            }
+            .alert("Nichts zum Drucken gefunden", isPresented: $eingangLeer) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text("Die Datei ist kein Bild, kein PDF und kein Text – oder sie ließ sich nicht lesen.")
+            }
             .alert("Kein Scanner verfügbar", isPresented: $keinScanner) {
                 Button("OK", role: .cancel) {}
             } message: {
@@ -88,7 +103,10 @@ struct StartView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $vollbild, onDismiss: { sitzung = nil }) {
+        .fullScreenCover(isPresented: $vollbild, onDismiss: {
+            sitzung = nil
+            if textDanach { textDanach = false; textOffen = true }
+        }) {
             if let sitzung {
                 BearbeitenView(sitzung: sitzung) { vollbild = false }
                     .environment(ablage)
@@ -114,10 +132,43 @@ struct StartView: View {
                 let s = Sitzung()
                 sitzung = s
                 vollbild = true
-                await s.hinzufuegen(bilder)
+                await s.hinzufuegen(eingang: bilder)
             }
         }
         .onAppear { ablage.neuLaden() }
+        // Von anderen Apps gesendet (Teilen, „Öffnen in", Dateien).
+        .onOpenURL { url in
+            eingangLaeuft = true
+            Task {
+                let ergebnis = await Eingangsleser.lesen(url)
+                eingangLaeuft = false
+                switch ergebnis {
+                case let .seiten(seiten):
+                    annehmen(seiten)
+                case let .text(t):
+                    textEntwurf = textEntwurf.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                        ? t : textEntwurf + "\n\n" + t
+                    // Eine offene Vorschau nicht verwerfen — der Text
+                    // wartet, bis sie geschlossen ist.
+                    if vollbild { textDanach = true } else { textOffen = true }
+                case .nichts:
+                    eingangLeer = true
+                }
+            }
+        }
+    }
+
+    /// Gesendete Seiten: in die offene Vorschau dazu — oder eine neue.
+    private func annehmen(_ seiten: [Eingangsbild]) {
+        textOffen = false
+        if let s = sitzung, vollbild {
+            Task { await s.hinzufuegen(eingang: seiten) }
+            return
+        }
+        let s = Sitzung()
+        sitzung = s
+        vollbild = true
+        Task { await s.hinzufuegen(eingang: seiten) }
     }
 
     private func scannen() {
@@ -132,6 +183,7 @@ private struct Aktionskarte: View {
     var scannen: () -> Void
     @Binding var fotoAuswahl: [PhotosPickerItem]
     var laedt: Bool
+    var text: () -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -164,7 +216,7 @@ private struct Aktionskarte: View {
             PhotosPicker(selection: $fotoAuswahl, maxSelectionCount: 20, matching: .images) {
                 HStack {
                     if laedt { ProgressView().tint(.white) }
-                    Label(laedt ? "Fotos werden geladen …" : "Aus Fotos", systemImage: "photo.on.rectangle")
+                    Label(laedt ? "Wird geladen …" : "Aus Fotos", systemImage: "photo.on.rectangle")
                 }
                 .font(.subheadline.weight(.semibold))
                 .frame(maxWidth: .infinity)
@@ -173,6 +225,19 @@ private struct Aktionskarte: View {
             .buttonStyle(.bordered)
             .tint(.white)
             .disabled(laedt)
+
+            Button(action: text) {
+                Label("Text drucken", systemImage: "text.alignleft")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 4)
+            }
+            .buttonStyle(.bordered)
+            .tint(.white)
+
+            Text("Tipp: Bilder, PDFs und Texte lassen sich aus anderen Apps über „Teilen“ hierher senden.")
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.8))
         }
         .padding(18)
         .background(
