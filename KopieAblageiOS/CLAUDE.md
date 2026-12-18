@@ -15,7 +15,7 @@
   (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
   Erste Fassung: 1.0.0 (1); iCloud und neue Gestaltung: 1.0.1 (2);
   Ecken nachträglich anpassen: 1.0.2 (3); Messkamera + Originalfotos:
-  1.0.3 (4).
+  1.0.3 (4); Teilen über eine Kopie: 1.0.4 (5).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - **iCloud seit 1.0.1** (Ansage des Nutzers, 12/2026: „iCloud-Abgleich ist
@@ -169,6 +169,17 @@ der Mediathek („nur in der App").
   höchstens 30 s), sonst wie in 1.0.2 die PDF-Seiten. Ohne iCloud liegen
   sie unter Application Support; sie ziehen NICHT nach, wenn iCloud
   später dazukommt (dann wird aus dem PDF nachbearbeitet).
+
+## Teilen (Lehre 1.0.4)
+
+Bildschirmfoto des Nutzers (iPad, 1.0.3): Das Teilen-Symbol öffnete nur
+die Kopfzeile „Kopie senden" (Zusammenarbeiten-Wahl), aber **keine Apps**.
+Ursache: `ShareLink(item: url)` mit der URL einer Datei in iCloud Drive —
+iOS behandelt sie als gemeinsam bearbeitbar. Seit 1.0.4 teilt jede Stelle
+`TeilbaresPDF` (`Dienste/TeilbaresPDF.swift`): `FileRepresentation`, die
+beim Teilen koordiniert eine Kopie in `tmp/Teilen/<UUID>/Name.pdf`
+anlegt. **Nie wieder eine Ablage-URL direkt an `ShareLink` geben.**
+(Der Textdruck teilte schon immer eine eigene Datei in `tmp`.)
 
 ## Zweck (Ansage des Nutzers, 12/2026)
 
