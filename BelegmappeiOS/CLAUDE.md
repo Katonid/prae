@@ -551,7 +551,7 @@
   ersetzt das Zahlungsziel (`zahlenBis`) — für Dringlichkeit, Sortierung,
   Erinnerungen. Ohne erkannte Frist: eine Woche, als „angenommen"
   markiert. Gemahnte Rechnungen sind nie mehr „in Ruhe offen". **Der
-  Nutzer überweist ohne Mahngebühr** (seine Entscheidung): Betrag und
+  Nutzer überweist ohne Mahngebühr** (Entscheidung des Nutzers): Betrag und
   GiroCode bleiben beim Rechnungsbetrag, die Gebühr wird nur vermerkt.
   Gescannte Mahnungen liegen als eigenes PDF (`Daten/Scans/<mahnungId>.pdf`)
   und als Kopie neben der Rechnung im Ordner.
@@ -603,7 +603,7 @@
   Weg ist GiroCode + Kopierknöpfe + „bezahlt" bestätigen. Nicht als lösbar
   versprechen.
 - **Erinnerungen sind je Gerät.** Wer iPhone und iPad hat, bekommt sie auf
-  beiden, bis er sie auf einem abschaltet.
+  beiden, bis sie auf einem abgeschaltet werden.
 - **Sperren erst im HINTERGRUND, nicht bei „inaktiv"** — die Face-ID-Abfrage
   selbst macht die App kurz inaktiv; sonst sperrte sie sich beim Entsperren.
   Bei „inaktiv" deckt nur der Sichtschutz ab (App-Umschalter).
