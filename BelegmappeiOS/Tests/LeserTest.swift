@@ -901,6 +901,46 @@ do {
     erwarte("Umlaut gleich", Namensbuch.schluessel("Dr. Müller"), Namensbuch.schluessel("dr. muller"), fall)
 }
 
+// MARK: Viereck (Ecken nachträglich gerade ziehen)
+
+do {
+    let f = "Viereck"
+    // Vision: Ursprung unten links → Oberfläche: oben links.
+    let v = Viereck.ausVision(obenLinks: CGPoint(x: 0.1, y: 0.9), obenRechts: CGPoint(x: 0.9, y: 0.85),
+                              untenRechts: CGPoint(x: 0.95, y: 0.1), untenLinks: CGPoint(x: 0.05, y: 0.2))
+    erwarte("oben links y", (Double(v.obenLinks.y) * 100).rounded(), 10, f)
+    erwarte("unten rechts y", (Double(v.untenRechts.y) * 100).rounded(), 90, f)
+    erwarte("konvex", v.konvex, true, f)
+    erwarte("brauchbar", v.brauchbar, true, f)
+    erwarte("nicht voll", v.istVoll, false, f)
+    // CoreImage: Bildpunkte, Ursprung wieder unten links.
+    let p = v.bildpunkte(breite: 1000, hoehe: 2000)
+    erwarte("CI oben links", "\(Int(Double(p[0].x).rounded())),\(Int(Double(p[0].y).rounded()))", "100,1800", f)
+    erwarte("CI unten rechts", "\(Int(Double(p[2].x).rounded())),\(Int(Double(p[2].y).rounded()))", "950,200", f)
+    erwarte("ganzes Bild voll", Viereck.voll.istVoll, true, f)
+    erwarte("ganzes Bild Fläche", Viereck.voll.flaeche, 1.0, f)
+    erwarte("ganzes Bild brauchbar", Viereck.voll.brauchbar, true, f)
+    // Linke Ecke über die rechte gezogen → Kanten kreuzen sich.
+    var x = Viereck.voll
+    x.obenLinks = CGPoint(x: 1, y: 0.1)
+    x.obenRechts = CGPoint(x: 0, y: 0)
+    erwarte("gekreuzt nicht konvex", x.konvex, false, f)
+    erwarte("gekreuzt unbrauchbar", x.brauchbar, false, f)
+    // Ganz gespiegelt (links und rechts getauscht) → abgelehnt.
+    let sp = Viereck(obenLinks: CGPoint(x: 1, y: 0), obenRechts: CGPoint(x: 0, y: 0),
+                     untenRechts: CGPoint(x: 0, y: 1), untenLinks: CGPoint(x: 1, y: 1))
+    erwarte("gespiegelt abgelehnt", sp.konvex, false, f)
+    // Ziehen über den Rand hinaus wird begrenzt.
+    var y = Viereck.voll
+    y[.obenRechts] = CGPoint(x: 1.4, y: -0.3)
+    erwarte("begrenzt", "\(Double(y.obenRechts.x)),\(Double(y.obenRechts.y))", "1.0,0.0", f)
+    // Winzig → unbrauchbar.
+    let w = Viereck(obenLinks: CGPoint(x: 0.4, y: 0.4), obenRechts: CGPoint(x: 0.5, y: 0.4),
+                    untenRechts: CGPoint(x: 0.5, y: 0.5), untenLinks: CGPoint(x: 0.4, y: 0.5))
+    erwarte("winzig konvex", w.konvex, true, f)
+    erwarte("winzig unbrauchbar", w.brauchbar, false, f)
+}
+
 // MARK: Grundtypen
 
 erwarte("Geld 1", Geld.cent(aus: "1.234,56 €"), 123456, "Geld")

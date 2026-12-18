@@ -126,4 +126,39 @@ enum Bildwerk {
             return UIImage(cgImage: fertig)
         }.value
     }
+
+    /// Wo liegt das Blatt im Bild? Für das nachträgliche Geradeziehen —
+    /// anders als `entzerrt` ohne Flächengrenze: Der Nutzer sieht das
+    /// Ergebnis und kann jede Ecke nachziehen. `nil`, wenn Vision nichts
+    /// findet.
+    static func ecken(_ bild: UIImage) async -> Viereck? {
+        guard let cg = aufrecht(bild).cgImage else { return nil }
+        return await Task.detached(priority: .userInitiated) { () -> Viereck? in
+            let anfrage = VNDetectDocumentSegmentationRequest()
+            let ausfuehrer = VNImageRequestHandler(cgImage: cg, options: [:])
+            guard (try? ausfuehrer.perform([anfrage])) != nil,
+                  let blatt = anfrage.results?.first,
+                  blatt.confidence > 0.5 else { return nil }
+            let v = Viereck.ausVision(obenLinks: blatt.topLeft, obenRechts: blatt.topRight,
+                                      untenRechts: blatt.bottomRight, untenLinks: blatt.bottomLeft)
+            return v.brauchbar ? v : nil
+        }.value
+    }
+
+    /// Zieht das Viereck (normiert, Ursprung oben links) zum Rechteck
+    /// gerade. Ohne brauchbares Viereck bleibt das Bild, wie es ist.
+    static func gerade(_ bild: UIImage, _ v: Viereck) -> UIImage {
+        let auf = aufrecht(bild)
+        guard v.brauchbar, !v.istVoll, let cg = auf.cgImage else { return auf }
+        let p = v.bildpunkte(breite: Double(cg.width), hoehe: Double(cg.height))
+        let f = CIFilter.perspectiveCorrection()
+        f.inputImage = CIImage(cgImage: cg)
+        f.topLeft = p[0]
+        f.topRight = p[1]
+        f.bottomRight = p[2]
+        f.bottomLeft = p[3]
+        guard let aus = f.outputImage,
+              let fertig = kontext.createCGImage(aus, from: aus.extent.integral) else { return auf }
+        return UIImage(cgImage: fertig)
+    }
 }
