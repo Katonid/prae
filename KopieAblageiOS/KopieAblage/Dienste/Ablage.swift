@@ -143,7 +143,7 @@ final class Ablage {
         let a = NSMetadataQuery()
         a.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
         a.predicate = NSPredicate(format: "%K LIKE[c] '*.pdf'", NSMetadataItemFSNameKey)
-        let melden: (Notification) -> Void = { [weak self] _ in
+        let melden: @Sendable (Notification) -> Void = { [weak self] _ in
             Task { @MainActor in self?.spaeterNeuLaden() }
         }
         let z = NotificationCenter.default

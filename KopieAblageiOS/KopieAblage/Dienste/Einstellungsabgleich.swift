@@ -42,7 +42,7 @@ final class Einstellungsabgleich {
         let a = NSMetadataQuery()
         a.searchScopes = [NSMetadataQueryUbiquitousDataScope]
         a.predicate = NSPredicate(format: "%K == 'einstellungen.plist'", NSMetadataItemFSNameKey)
-        let melden: (Notification) -> Void = { [weak self] _ in
+        let melden: @Sendable (Notification) -> Void = { [weak self] _ in
             Task { @MainActor in self?.lesen() }
         }
         beobachter.append(z.addObserver(forName: .NSMetadataQueryDidFinishGathering, object: a, queue: .main, using: melden))
