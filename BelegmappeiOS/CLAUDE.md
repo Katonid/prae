@@ -47,6 +47,7 @@
   Namensvorschläge aus früheren Eingaben (mit „Vergessen").
   1.0.19 (20): Jedes Rezept auf ein eigenes Blatt (Sammelblätter abschaltbar,
   Vorgabe aus).
+  1.0.20 (21): Ecken einer Seite nachträglich setzen und gerade ziehen.
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - Zweck (Ansage des Nutzers, 12/2026): Arztrechnungen als Privatpatient mit
@@ -101,10 +102,10 @@
   Leistung (Fachgebiet + erkannte Leistungsarten), Behandlungszeitraum,
   Patient (ordnet die Person automatisch zu).
 - **Tests ohne iPhone:** `sh BelegmappeiOS/Tests/pruefen.sh` übersetzt
-  Grundtypen, Leser, Rechnung, Abgleich, Namensbuch, Zeilenbau, Bogenplan, Einreichung, Steuerjahr, Bescheidleser und KILeser (ohne Modell) mit `Tests/LeserTest.swift` als
+  Grundtypen, Leser, Rechnung, Abgleich, Namensbuch, Viereck, Zeilenbau, Bogenplan, Einreichung, Steuerjahr, Bescheidleser und KILeser (ohne Modell) mit `Tests/LeserTest.swift` als
   Hauptprogramm (nachgebaute Belege: Internist, PVS, Zahnarzt, Labor mit
   OCR-Fehler in der IBAN, Privatrezept, Kassenbon, Mahnung; dazu
-  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung, Seitenarten, Bankverbindung in der Fußzeile, Bogenplan, Druckaufträge, Einreichsumme, Pflegeversicherung, Phasen, Bescheide, Steuerjahr, Ausfertigungen je Person, Einreichordner, Arzneimittel und Namensbuch; 315 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
+  Doppelerkennung, Empfängerbuch, Ausfertigungen, Papierformat, Aufteilung, Seitenarten, Bankverbindung in der Fußzeile, Bogenplan, Druckaufträge, Einreichsumme, Pflegeversicherung, Phasen, Bescheide, Steuerjahr, Ausfertigungen je Person, Einreichordner, Arzneimittel, Namensbuch und Viereck; 331 Prüfungen). Läuft mit jedem Swift-Compiler, auch unter
   Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die
   Tests laufen; wer eine echte Rechnung findet, an der eine Regel
   scheitert, baut sie (anonymisiert) als Fall nach.**
@@ -524,12 +525,33 @@
   wird. Die Rechnungen selbst ändern sich nicht. Einstellungen →
   Erfassen → „Gemerkte Namen" (`NamensbuchView`): je Feld, Suche, Anzahl
   der Belege, Wischen → „Vergessen".
+- **Ecken nachträglich gerade ziehen** (1.0.20, Ansage des Nutzers:
+  „nachträglich die Ecken eines Dokumentes noch einmal gerade ziehen
+  lassen — einen Scan im Nachhinein bearbeiten"). Im Seiteneditor je Zeile
+  der Knopf mit dem Zuschneide-Symbol (auch Wischen nach rechts → „Ecken")
+  → `EckenView` (Vollbild): Vision sucht beim Öffnen den Blattrand
+  (`Bildwerk.ecken`, ohne Flächengrenze — anders als `entzerrt`), sonst
+  liegen die Ecken auf dem Bildrand. Vier Griffe zum Ziehen, Lupe (2,5×)
+  in der gegenüberliegenden oberen Ecke, „Automatisch" und „Ganzes Bild".
+  `Bildwerk.gerade` = `CIPerspectiveCorrection`. `Model/Viereck.swift`
+  (reine Foundation, mit Tests): normiert mit Ursprung OBEN links,
+  `ausVision` (Vision: unten links), `bildpunkte` (CoreImage: Bildpunkte,
+  unten links), `konvex` verlangt Uhrzeigersinn — gekreuzte oder
+  GESPIEGELTE Ecken sperren „Übernehmen". Die Seite wird in voller Größe
+  geholt (bisherige Seite: `PDFWerk.bild` mit 2000 px Breite, Drehung
+  schon eingerechnet, danach `drehung = 0`). Ein gerade gezogenes Bild
+  einer BISHERIGEN Seite steht in `Seite.neu` UND behält `alt`
+  (`zurechtgerueckt`, Zeile „gerade gezogen"): Beim Sichern behält sie ihre
+  Angaben (`r.blatt(alt)`), wird NICHT neu gelesen und ergänzt nichts —
+  nur `istNeu` (neu ohne alt) zählt als neue Seite. Kein Filter darüber:
+  Das Bild ist schon gefiltert. NICHT gesehen: wie sich das Ziehen der
+  Griffe und die Lupe auf dem Gerät anfühlen.
 - **Mahnungen** (`Rechnung.mahnungen`, `Mahnung`): Stufe 0 =
   Zahlungserinnerung … 3 = letzte Mahnung. Die Frist der jüngsten Mahnung
   ersetzt das Zahlungsziel (`zahlenBis`) — für Dringlichkeit, Sortierung,
   Erinnerungen. Ohne erkannte Frist: eine Woche, als „angenommen"
   markiert. Gemahnte Rechnungen sind nie mehr „in Ruhe offen". **Der
-  Nutzer überweist ohne Mahngebühr** (seine Entscheidung): Betrag und
+  Nutzer überweist ohne Mahngebühr** (Entscheidung des Nutzers): Betrag und
   GiroCode bleiben beim Rechnungsbetrag, die Gebühr wird nur vermerkt.
   Gescannte Mahnungen liegen als eigenes PDF (`Daten/Scans/<mahnungId>.pdf`)
   und als Kopie neben der Rechnung im Ordner.
@@ -581,7 +603,7 @@
   Weg ist GiroCode + Kopierknöpfe + „bezahlt" bestätigen. Nicht als lösbar
   versprechen.
 - **Erinnerungen sind je Gerät.** Wer iPhone und iPad hat, bekommt sie auf
-  beiden, bis er sie auf einem abschaltet.
+  beiden, bis sie auf einem abgeschaltet werden.
 - **Sperren erst im HINTERGRUND, nicht bei „inaktiv"** — die Face-ID-Abfrage
   selbst macht die App kurz inaktiv; sonst sperrte sie sich beim Entsperren.
   Bei „inaktiv" deckt nur der Sichtschutz ab (App-Umschalter).
