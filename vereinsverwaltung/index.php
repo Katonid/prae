@@ -7,6 +7,18 @@ declare(strict_types=1);
 define('VV', true);
 
 require __DIR__ . '/inc/start.php';
+
+// Nach einem Update führt PHP manchmal noch die alte Fassung aus seinem
+// Zwischenspeicher (OPcache) aus. Steht im Ordner eine andere Fassung als
+// die laufende, Zwischenspeicher leeren und die Seite einmal neu laden.
+if (function_exists('opcache_reset') && empty($_GET['neu_geladen'])
+    && preg_match("/const FASSUNG = '([^']+)'/", (string)@file_get_contents(__DIR__ . '/inc/start.php'), $t)
+    && $t[1] !== FASSUNG && @opcache_reset()) {
+    if ($_SERVER['REQUEST_METHOD'] === 'GET') {
+        header('Location: ?' . http_build_query($_GET + ['neu_geladen' => 1]), true, 303);
+        exit;
+    }
+}
 require __DIR__ . '/inc/anmeldung.php';
 require __DIR__ . '/inc/layout.php';
 require __DIR__ . '/inc/schreiben.php';

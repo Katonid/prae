@@ -42,6 +42,21 @@
   Web Station prüft nur das Änderungsdatum; gleiches Datum → alte Fassung
   läuft weiter, obwohl die neuen Dateien im Ordner liegen. Hängt es doch
   einmal: Paket-Zentrum → „PHP 8.2" stoppen und wieder starten.
+- **Lehre 1.3.1: Alte Fassung hängt trotz richtigem Zip.** Der Nutzer
+  installierte 1.3.0 (Inhalt nachweislich richtig) und sah weiter 1.1.2.
+  Ursache auf der DiskStation nicht sichtbar — OPcache (möglicherweise
+  `validate_timestamps` aus) oder falsch entpackt (Unterordner
+  `vereinsverwaltung_2/…`, weil das iPad die Datei umbenannt hatte).
+  Seitdem: `pruefen.php` (liest `inc/start.php` als TEXT, vergleicht mit
+  der laufenden `FASSUNG`, sucht Kopien in Unterordnern, Knopf
+  „PHP-Zwischenspeicher leeren" = `opcache_reset()` mit Neuladen danach,
+  weil PHP erst nach der Anfrage leert). `index.php` heilt sich selbst:
+  weicht die Fassung im Ordner von der laufenden ab → `opcache_reset()`
+  und einmal umleiten (`neu_geladen=1` verhindert Schleifen). Wirkt erst
+  ab der ersten Fassung, die das enthält; `pruefen.php` ist neu und damit
+  nie im Zwischenspeicher. `pruefen.php` greift nicht auf die DB zu.
+  Testen: `php -d opcache.enable_cli=1 -d opcache.validate_timestamps=0 -S …`
+  und vor dem ersten Aufruf ≥ 2 s warten (`file_update_protection`).
 - **Prüfungen nur für geänderte Felder** (PLZ, E-Mail, IBAN): ein alter,
   unpassender Eintrag darf das Speichern anderer Angaben nie blockieren.
 - **Gleichzeitige Änderung**: Mitglieder-Formular trägt den `timestamp`
