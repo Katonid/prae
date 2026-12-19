@@ -1,0 +1,99 @@
+<?php
+/* Seitenrahmen: Kopf mit Menü, Inhalt, Fuß. */
+declare(strict_types=1);
+if (!defined('VV')) { http_response_code(403); exit; }
+
+const MENUE = [
+    'mitglieder' => 'Mitglieder',
+    'pacht' => 'Stellplätze & Pacht',
+    'strom' => 'Stromzähler',
+    'arbeitsstunden' => 'Arbeitsstunden',
+    'kasse' => 'Kasse & Guthaben',
+];
+
+function seite_ausgeben(string $titel, string $inhalt, string $aktiv = '', bool $mitMenue = true): void
+{
+    header('Content-Type: text/html; charset=UTF-8');
+    header('X-Frame-Options: DENY');
+    header('Referrer-Policy: no-referrer');
+    header('Cache-Control: no-store');
+    ?>
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title><?= e($titel) ?> – Vereinsverwaltung</title>
+<link rel="stylesheet" href="style.css?v=<?= e(FASSUNG) ?>">
+</head>
+<body>
+<?php if ($mitMenue): ?>
+<header class="kopf">
+  <a class="marke" href="./">Vereinsverwaltung</a>
+  <nav>
+    <?php foreach (MENUE as $schluessel => $name): ?>
+      <a href="<?= e(url(['seite' => $schluessel])) ?>"<?= $schluessel === $aktiv ? ' class="aktiv" aria-current="page"' : '' ?>><?= e($name) ?></a>
+    <?php endforeach; ?>
+  </nav>
+  <form method="post" action="<?= e(url(['seite' => 'abmelden'])) ?>" class="abmelden">
+    <?= formschutz_feld() ?>
+    <button type="submit" class="knopf leicht">Abmelden</button>
+  </form>
+</header>
+<?php endif; ?>
+<main>
+<?= $inhalt ?>
+</main>
+<footer class="fuss">Vereinsverwaltung <?= e(FASSUNG) ?> · nur lesend – Änderungen weiterhin in phpMyAdmin</footer>
+</body>
+</html>
+<?php
+}
+
+/** Kleine Kopfzeile über einer Liste: Titel, Anzahl, Knöpfe. */
+function listenkopf(string $titel, string $zusatz = '', array $knoepfe = []): string
+{
+    $html = '<div class="listenkopf"><h1>' . e($titel) . '</h1>';
+    if ($zusatz !== '') $html .= '<span class="leise">' . $zusatz . '</span>';
+    $html .= '<div class="knoepfe">';
+    foreach ($knoepfe as $k) $html .= $k;
+    $html .= '<button type="button" class="knopf leicht" onclick="window.print()">Drucken</button>';
+    $html .= '</div></div>';
+    return $html;
+}
+
+function csv_knopf(array $parameter): string
+{
+    return '<a class="knopf leicht" href="' . e(url($parameter + ['csv' => 1])) . '">Als Excel-Datei (CSV)</a>';
+}
+
+/** Ja/Nein-Werte aus der Datenbank („ja", „nein", „'ja'") lesbar machen. */
+function ja_nein($wert): string
+{
+    $w = strtolower(trim((string)$wert, " '"));
+    return match ($w) {
+        'ja', '1', 'yes' => 'ja',
+        'nein', '0', 'no' => 'nein',
+        default => (string)$wert,
+    };
+}
+
+/** Feldliste als Definitionsliste; leere Felder werden weggelassen. */
+function felder(array $paare): string
+{
+    $html = '<dl class="felder">';
+    $leer = true;
+    foreach ($paare as $titel => $wert) {
+        if ($wert === null || trim(strip_tags((string)$wert)) === '') continue;
+        $leer = false;
+        $html .= '<dt>' . e($titel) . '</dt><dd>' . $wert . '</dd>';
+    }
+    if ($leer) $html .= '<dd class="leise">keine Angaben</dd>';
+    return $html . '</dl>';
+}
+
+function hinweis(string $text, string $art = 'info'): string
+{
+    return '<p class="hinweis ' . e($art) . '">' . $text . '</p>';
+}

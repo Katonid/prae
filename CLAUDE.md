@@ -146,6 +146,7 @@ gilt.
 | Container-Finder (Web) | `container-finder/` | `FASSUNG` in `sw.js` + `js/app.js` |
 | Rufnummer-Detektiv (Web) | `rufnummer/` | `FASSUNG` in `sw.js` + `js/app.js` |
 | Fehlerdetektive (Web) | `fehlerdetektive/` | Fassung in der Fußzeile von `index.html` |
+| Vereinsverwaltung (PHP auf der DiskStation, DB „kermel") | `vereinsverwaltung/` | `FASSUNG` in `inc/start.php`, `vereinsverwaltung.zip` neu bauen |
 | Galerie 360 (Web) | `galerie360/` | `FASSUNG` in `galerie/galerie.js` + `js/app.js` + `sw.js`, `galerie360-generator.html` neu bauen |
 
 Bei Querverweisen („dieselbe Lehre wie bei Schulalarm", „Lehre aus
