@@ -7,6 +7,23 @@
 declare(strict_types=1);
 if (!defined('VV')) { http_response_code(403); exit; }
 
+// Einstellungsdatei als echter Download vom Server (Safari auf dem iPad
+// ignoriert eingebettete data:-Downloads, Lehre 1.1.3).
+if (isset($_GET['einstellungsdatei'])) {
+    $entwurf = (string)($_SESSION['einstellungen_entwurf'] ?? '');
+    if ($entwurf === '') {
+        header('Location: ./');
+        exit;
+    }
+    while (ob_get_level() > 0) ob_end_clean();
+    header('Content-Type: application/octet-stream');
+    header('Content-Disposition: attachment; filename="einstellungen.php"');
+    header('Content-Length: ' . strlen($entwurf));
+    header('Cache-Control: no-store');
+    echo $entwurf;
+    exit;
+}
+
 $fehler = [];
 $werte = [
     'db_benutzer' => trim((string)($_POST['db_benutzer'] ?? 'vereinsansicht')),
@@ -14,7 +31,6 @@ $werte = [
     'db_name' => trim((string)($_POST['db_name'] ?? 'kermel')),
 ];
 $fertigText = null;
-$dateiInhalt = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $zugang = (string)($_POST['zugang'] ?? '');
@@ -34,7 +50,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'zugang_hash' => password_hash($zugang, PASSWORD_DEFAULT),
                 ], true) . ";\n";
             if (@file_put_contents(EINSTELLUNGEN_DATEI, $inhalt, LOCK_EX) === false) {
-                $dateiInhalt = $inhalt;
+                $_SESSION['einstellungen_entwurf'] = $inhalt;
                 $fertigText = 'schreibrecht';
             } else {
                 @chmod(EINSTELLUNGEN_DATEI, 0640);
@@ -95,9 +111,9 @@ ob_start(); ?>
   <p class="hinweis ok">Die Verbindung zur Datenbank klappt. Nur darf der Web-Server die Einstellungsdatei nicht
      selbst in den Ordner schreiben. Das ist nicht schlimm – du legst sie einfach selbst ab:</p>
   <ol>
-    <li><a class="knopf" download="einstellungen.php"
-           href="data:application/octet-stream;base64,<?= base64_encode((string)$dateiInhalt) ?>">Einstellungsdatei herunterladen</a>
-        <br><span class="leise">Sie landet in der Dateien-App unter „Downloads" und heißt <b>einstellungen.php</b>.</span></li>
+    <li><a class="knopf" href="?einstellungsdatei=1">Einstellungsdatei herunterladen</a>
+        <br><span class="leise">Safari fragt kurz nach – „Laden" tippen. Die Datei landet in der Dateien-App unter
+        „Downloads" und heißt <b>einstellungen.php</b>.</span></li>
     <li>DSM → <b>File Station</b> → Ordner <b>web</b> → Ordner <b>vereinsverwaltung</b> öffnen.</li>
     <li><b>Hochladen</b> → <b>Hochladen – Überspringen</b> → die Datei <b>einstellungen.php</b> aus „Downloads" wählen.</li>
     <li>Diese Seite neu laden – jetzt erscheint die Anmeldung mit deinem Zugangspasswort.</li>
