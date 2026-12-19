@@ -15,7 +15,8 @@
   (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
   Erste Fassung: 1.0.0 (1); iCloud und neue Gestaltung: 1.0.1 (2);
   Ecken nachträglich anpassen: 1.0.2 (3); Messkamera + Originalfotos:
-  1.0.3 (4); Teilen über eine Kopie: 1.0.4 (5).
+  1.0.3 (4); Teilen über eine Kopie: 1.0.4 (5);
+  Seitenübersicht: 1.0.5 (6).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - **iCloud seit 1.0.1** (Ansage des Nutzers, 12/2026: „iCloud-Abgleich ist
@@ -180,6 +181,29 @@ iOS behandelt sie als gemeinsam bearbeitbar. Seit 1.0.4 teilt jede Stelle
 beim Teilen koordiniert eine Kopie in `tmp/Teilen/<UUID>/Name.pdf`
 anlegt. **Nie wieder eine Ablage-URL direkt an `ShareLink` geben.**
 (Der Textdruck teilte schon immer eine eigene Datei in `tmp`.)
+
+## Seitenübersicht (1.0.5)
+
+Ansage des Nutzers, 12/2026: „eine Ansicht, in der ich die Reihenfolge
+der Seiten ändern, einzelne Seiten löschen und weitere Scans zu einer
+Datei hinzufügen kann."
+
+- `Views/SeitenView.swift` (Sheet über `BearbeitenView`): Raster aus
+  `Papierblatt`-Karten mit Nummer und Größe; **Ziehen** (lange drücken)
+  sortiert um — `onDrag` + `DropDelegate` `Umsortieren`, das schon beim
+  Überfahren (`dropEntered`) verschiebt (`Sitzung.bewegen(_:an:)`), damit
+  man die neue Reihenfolge vor dem Loslassen sieht. Je Karte ein Menü:
+  Nach vorn/hinten, An den Anfang/Ans Ende, Ecken anpassen, Drehen,
+  Löschen (mit Rückfrage). Letzte Karte: Scannen (`ScanAnsicht`) und Aus
+  Fotos. Antippen zeigt die Seite in der Vorschau.
+- Rückgabe an `BearbeitenView` über `SeitenView.Ergebnis`, ausgeführt im
+  `onDismiss` des Sheets (`nachUebersicht`) — ein Vollbild (Ecken) oder
+  das Ablegen-Sheet darf erst NACH dem Schließen aufgehen.
+- Erreichbar: Knopf „Seiten" links in der Seitenleiste der Vorschau und
+  in der Dokumentansicht unter „Mehr" → „Seiten ordnen, löschen,
+  hinzufügen" (`BearbeitenView(seitenZuerst: true)`, öffnet die Übersicht
+  gleich). Bei einem abgelegten Dokument steht oben „Sichern" → Ablegen
+  mit vorgewähltem Ersetzen (Originalfotos + neue Texterkennung).
 
 ## Zweck (Ansage des Nutzers, 12/2026)
 
@@ -350,3 +374,10 @@ im Querformat stimmt und ob das automatische Auslösen zu früh/zu spät
 kommt. Wenn es am Gerät hakt: zuerst hier nachstellen, `ruhezeit`,
 `ruheweg`, `geduldOhneMessung` und die Toleranzen in `Vermessung`/
 `Messreihe`.
+
+## Nicht gemessen (1.0.5)
+
+Nicht gesehen: ob das Ziehen im Raster am iPhone und iPad flüssig geht
+(SwiftUI-Drag-and-Drop in `LazyVGrid`) und ob eine abgebrochene
+Ziehbewegung die Karte halb durchsichtig zurücklässt (`gezogen` wird beim
+Ablegen und beim Loslassen neben den Karten zurückgesetzt).

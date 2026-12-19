@@ -5,6 +5,9 @@ import SwiftUI
 /// dann Drucken — und danach die Frage, ob abgelegt werden soll.
 struct BearbeitenView: View {
     @Bindable var sitzung: Sitzung
+    /// Gleich mit der Seitenübersicht beginnen („Seiten ordnen" eines
+    /// abgelegten Dokuments).
+    var seitenZuerst = false
     var schliessen: () -> Void
 
     @Environment(Ablage.self) private var ablage
@@ -25,6 +28,9 @@ struct BearbeitenView: View {
     @State private var scannerOffen = false
     @State private var fotoAuswahl: [PhotosPickerItem] = []
     @State private var eckenSeite: Scanseite?
+    @State private var seitenOffen = false
+    @State private var seitenErgebnis: SeitenView.Ergebnis?
+    @State private var uebersichtGezeigt = false
 
     var body: some View {
         NavigationStack {
@@ -84,6 +90,18 @@ struct BearbeitenView: View {
             } message: {
                 Text("Die gescannten Seiten werden nicht gespeichert.")
             }
+            .sheet(isPresented: $seitenOffen, onDismiss: nachUebersicht) {
+                SeitenView(sitzung: sitzung) { e in
+                    seitenErgebnis = e
+                    seitenOffen = false
+                }
+            }
+            .onAppear {
+                if seitenZuerst, !uebersichtGezeigt {
+                    uebersichtGezeigt = true
+                    seitenOffen = true
+                }
+            }
             .fullScreenCover(item: $eckenSeite) { s in
                 EckenView(seite: s, bogen: sitzung.bogen) { eckenSeite = nil }
             }
@@ -107,6 +125,22 @@ struct BearbeitenView: View {
                     await sitzung.hinzufuegen(eingang: bilder)
                 }
             }
+        }
+    }
+
+    /// Was nach dem Schließen der Seitenübersicht geschehen soll.
+    private func nachUebersicht() {
+        defer { seitenErgebnis = nil }
+        switch seitenErgebnis {
+        case let .zeigen(s):
+            sitzung.auswahl = s.id
+        case let .ecken(s):
+            sitzung.auswahl = s.id
+            eckenSeite = s
+        case .ablegen:
+            ablegenOffen = true
+        case .schliessen, nil:
+            break
         }
     }
 
@@ -157,6 +191,21 @@ struct BearbeitenView: View {
     private var seitenleiste: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 10) {
+                Button {
+                    seitenOffen = true
+                } label: {
+                    VStack(spacing: 3) {
+                        Image(systemName: "square.grid.2x2")
+                            .font(.title3)
+                        Text("Seiten")
+                            .font(.caption2.weight(.medium))
+                    }
+                    .frame(width: 52, height: 54)
+                    .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint("Reihenfolge ändern, Seiten löschen oder hinzufügen")
+
                 ForEach(Array(sitzung.seiten.enumerated()), id: \.element.id) { i, s in
                     Button {
                         sitzung.auswahl = s.id
