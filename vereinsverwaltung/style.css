@@ -33,6 +33,27 @@ h2 { font-size: 1.1rem; margin: 0 0 .6rem; }
 h3 { font-size: .95rem; margin: 1rem 0 .4rem; color: var(--leise); }
 main { max-width: 1200px; margin: 0 auto; padding: 1rem; }
 
+/* Bearbeiten */
+.bearbeiten label input, .bearbeiten label select, .bearbeiten textarea { display: block; width: 100%; margin-top: .25rem; }
+textarea { font: inherit; padding: .45rem .6rem; border: 1px solid var(--linie); border-radius: 8px; background: var(--flaeche); color: var(--text); resize: vertical; }
+.zweispaltig { display: grid; grid-template-columns: 1fr 1fr; gap: 0 .8rem; }
+.plz-ort { display: grid; grid-template-columns: 6rem 1fr; gap: 0 .8rem; }
+.aktionen { display: flex; flex-wrap: wrap; gap: .5rem; margin: 1rem 0; }
+.aktionen .gefahr { margin-left: auto; }
+.knopf.gefahr { background: transparent; color: var(--rot); border-color: var(--rot); }
+.kartenkopf { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5rem; margin-bottom: .4rem; }
+.kartenkopf h2 { margin: 0; }
+.mitgliedkopf .knopf { margin-left: auto; }
+.schmal-links { max-width: 34rem; }
+.arten label.schalter { white-space: normal; align-items: flex-start; margin: .4rem 0; }
+.arten label.schalter input { margin-top: .3rem; }
+.liste.ablesung td:nth-child(2) { white-space: nowrap; }
+.liste.ablesung input { width: 8rem; text-align: right; }
+.liste tr.fehlerzeile { background: var(--rot-hell); }
+.liste tr.trenner td { border-top: 2px solid var(--linie); }
+.hinweis.ok { background: var(--gruen-hell); color: var(--gruen); }
+.vorschau { font-weight: 600; }
+
 /* Kopf */
 .kopf {
   position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem;
@@ -122,6 +143,7 @@ pre.code { background: var(--grund); padding: .8rem; border-radius: 8px; overflo
 .fuss { text-align: center; color: var(--leise); font-size: .8rem; padding: 1.5rem 1rem 2rem; }
 
 @media (max-width: 700px) {
+  .zweispaltig { grid-template-columns: 1fr; }
   .kopf { position: static; }
   .kopf .marke { flex: 1; }
   .kopf nav { order: 3; flex: 1 0 100%; flex-wrap: nowrap; overflow-x: auto; }

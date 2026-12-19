@@ -40,6 +40,7 @@ $token = trim((string)$m['token']);
   <span class="marke-nr">Nr. <?= e($m['mitgliedsnr']) ?></span>
   <?php if ($m['status']): ?><span class="etikett"><?= e($m['status']) ?></span><?php endif; ?>
   <?php if ($ehemalig): ?><span class="etikett warnung">ehemalig</span><?php endif; ?>
+  <?php if (!$ehemalig): ?><a class="knopf" href="<?= e(url(['seite' => 'mitglied_bearbeiten', 'nr' => $nr])) ?>">Bearbeiten</a><?php endif; ?>
 </div>
 
 <div class="raster">
@@ -155,7 +156,7 @@ $pacht = abfrage_still('SELECT * FROM tbl_pacht WHERE mitgliedsnr = ?', [$nr])[0
 <?php
 /* ---------- Strom ---------- */
 $zaehler = abfrage_still('SELECT * FROM tbl_stromzaehler WHERE mitgliedsnr = ? ORDER BY sort', [$nr]) ?? [];
-$verbrauch = abfrage_still('SELECT gesamt FROM tbl_stromverbrauch WHERE mitgliedsnr = ?', [$nr])[0] ?? null;
+$stromSumme = array_sum(array_map(fn($z) => (float)$z['betrag'], $zaehler));
 ?>
 <section class="karte">
   <h2>Stromzähler</h2>
@@ -171,10 +172,11 @@ $verbrauch = abfrage_still('SELECT gesamt FROM tbl_stromverbrauch WHERE mitglied
         <td class="zahl"><?= e(zahl($z['zaehler_alt'])) ?><br><span class="leise"><?= e(datum($z['datum_alt'])) ?></span></td>
         <td class="zahl"><?= e(zahl($z['zaehler_neu'])) ?><br><span class="leise"><?= e(datum($z['datum_neu'])) ?></span></td>
         <td class="zahl"><?= e(zahl($z['kwh_neu'])) ?> kWh</td><td class="zahl leise"><?= e(zahl($z['kwh_alt'])) ?> kWh</td>
-        <td class="zahl"><?= euro($z['preis_kWh']) ?></td><td class="zahl"><?= euro($z['betrag']) ?></td></tr>
+        <td class="zahl"><?= euro($z['preis_kWh']) ?></td><td class="zahl"><?= euro($z['betrag']) ?>
+          <br><a class="leise" href="<?= e(url(['seite' => 'zaehler', 'zaehler' => $z['sort']])) ?>">bearbeiten</a></td></tr>
     <?php endforeach; ?>
     </tbody>
-    <?php if ($verbrauch): ?><tfoot><tr><th colspan="7">Stromabrechnung gesamt</th><th class="zahl"><?= euro($verbrauch['gesamt']) ?></th></tr></tfoot><?php endif; ?>
+    <?php if (count($zaehler) > 1): ?><tfoot><tr><th colspan="7">Summe</th><th class="zahl"><?= euro($stromSumme) ?></th></tr></tfoot><?php endif; ?>
   </table></div>
   <?php endif; ?>
 </section>
@@ -193,7 +195,8 @@ $soll = (float)($m['soll'] ?? 0);
 $pflicht = ja_nein($m['arbeitspflicht']) !== 'nein';
 ?>
 <section class="karte" id="arbeitsstunden">
-  <h2>Arbeitsstunden</h2>
+  <div class="kartenkopf"><h2>Arbeitsstunden</h2>
+    <a class="knopf" href="<?= e(url(['seite' => 'arbeitsstunde', 'nr' => $nr])) ?>">+ Stunden eintragen</a></div>
   <?php if ($jahre_liste): ?>
   <p class="jahre">
     <?php foreach ($jahre_liste as $j): ?>
@@ -211,12 +214,13 @@ $pflicht = ja_nein($m['arbeitspflicht']) !== 'nein';
   </div>
   <?php if ($eintraege): ?>
   <div class="tabellenrahmen"><table class="liste">
-    <thead><tr><th>Datum</th><th>Zeit</th><th>Objekt</th><th>Tätigkeit</th><th class="zahl">Stunden</th></tr></thead>
+    <thead><tr><th>Datum</th><th>Zeit</th><th>Objekt</th><th>Tätigkeit</th><th class="zahl">Stunden</th><th></th></tr></thead>
     <tbody>
     <?php foreach ($eintraege as $a): ?>
       <tr><td><?= e(datum($a['datum'])) ?></td>
         <td><?= e(substr((string)$a['von_uhrzeit'], 0, 5)) ?><?= $a['bis_uhrzeit'] ? '–' . e(substr((string)$a['bis_uhrzeit'], 0, 5)) : '' ?></td>
-        <td><?= e($a['objekt']) ?></td><td><?= e($a['taetigkeit']) ?></td><td class="zahl"><?= e(stunden($a['stunden'])) ?></td></tr>
+        <td><?= e($a['objekt']) ?></td><td><?= e($a['taetigkeit']) ?></td><td class="zahl"><?= e(stunden($a['stunden'])) ?></td>
+        <td><a href="<?= e(url(['seite' => 'arbeitsstunde', 'id' => $a['id']])) ?>">ändern</a></td></tr>
     <?php endforeach; ?>
     </tbody>
   </table></div>

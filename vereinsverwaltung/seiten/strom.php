@@ -20,7 +20,9 @@ $kwh = array_sum(array_map(fn($z) => (int)$z['kwh_neu'], $liste));
 $kwhAlt = array_sum(array_map(fn($z) => (int)$z['kwh_alt'], $liste));
 $betrag = array_sum(array_map(fn($z) => (float)$z['betrag'], $liste));
 
-echo listenkopf('Stromzähler', count($liste) . ' Zähler', [csv_knopf(['seite' => 'strom', 'q' => $suche])]);
+echo listenkopf('Stromzähler', count($liste) . ' Zähler', [
+    '<a class="knopf" href="' . e(url(['seite' => 'ablesung'])) . '">Zählerstände eintragen</a>',
+    csv_knopf(['seite' => 'strom', 'q' => $suche])]);
 ?>
 <form class="filter" method="get">
   <input type="hidden" name="seite" value="strom">
@@ -35,7 +37,7 @@ echo listenkopf('Stromzähler', count($liste) . ' Zähler', [csv_knopf(['seite' 
   <tbody>
   <?php foreach ($liste as $z): ?>
     <tr>
-      <td><b><?= e($z['platznr']) ?></b><?= $z['stromhaus'] !== null && $z['stromhaus'] !== '' ? '<br><span class="leise">Stromhaus ' . e($z['stromhaus']) . '</span>' : '' ?></td>
+      <td><a href="<?= e(url(['seite' => 'zaehler', 'zaehler' => $z['sort']])) ?>"><b><?= e($z['platznr']) ?></b></a><?= $z['stromhaus'] !== null && $z['stromhaus'] !== '' ? '<br><span class="leise">Stromhaus ' . e($z['stromhaus']) . '</span>' : '' ?></td>
       <td><?= e($z['zaehlernr']) ?><?= (float)$z['faktor'] != 1.0 ? ' <span class="leise">×' . e(zahl($z['faktor'], 1)) . '</span>' : '' ?></td>
       <td><?= mitglied_verweis($z['mitgliedsnr']) ?></td>
       <td class="zahl"><?= e(zahl($z['zaehler_alt'])) ?><br><span class="leise"><?= e(datum($z['datum_alt'])) ?></span></td>
