@@ -6,7 +6,7 @@
 declare(strict_types=1);
 if (!defined('VV')) { http_response_code(403); exit; }
 
-const FASSUNG = '1.1.2';
+const FASSUNG = '1.1.3';
 const EINSTELLUNGEN_DATEI = __DIR__ . '/../einstellungen.php';
 
 error_reporting(E_ALL);

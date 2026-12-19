@@ -34,8 +34,10 @@
 - **Lehre 1.1.1: Die App darf nie Schreibrecht im Ordner voraussetzen.**
   Auf der DiskStation des Nutzers ließ sich dem Benutzer `http` trotz
   zweimaliger ACL-Freigabe in der File Station kein Schreibrecht geben.
-  Deshalb bietet die Einrichtung `einstellungen.php` als Download an
-  (data:-Verweis), der Nutzer lädt sie per File Station hoch.
+  Deshalb bietet die Einrichtung `einstellungen.php` als Download an, der
+  Nutzer lädt sie per File Station hoch. **Lehre 1.1.3:** kein data:-Verweis
+  (Safari auf dem iPad reagiert nicht darauf), sondern echter Download vom
+  Server (`?einstellungsdatei=1`, Inhalt liegt in der Sitzung).
 - **Lehre 1.1.2: Zip-Dateien nie mit festem Datum bauen.** OPcache in der
   Web Station prüft nur das Änderungsdatum; gleiches Datum → alte Fassung
   läuft weiter, obwohl die neuen Dateien im Ordner liegen. Hängt es doch
