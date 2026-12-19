@@ -9,6 +9,7 @@ define('VV', true);
 require __DIR__ . '/inc/start.php';
 require __DIR__ . '/inc/anmeldung.php';
 require __DIR__ . '/inc/layout.php';
+require __DIR__ . '/inc/schreiben.php';
 
 sitzung_starten();
 
@@ -38,7 +39,15 @@ $seiten = [
     'strom' => 'Stromzähler',
     'arbeitsstunden' => 'Arbeitsstunden',
     'kasse' => 'Kasse & Guthaben',
+    'mitglied_bearbeiten' => 'Mitglied bearbeiten',
+    'zaehler' => 'Stromzähler bearbeiten',
+    'ablesung' => 'Zählerstände eintragen',
+    'arbeitsstunde' => 'Arbeitsstunden eintragen',
+    'aenderungen' => 'Änderungen',
 ];
+// Unterseiten leuchten im Menü beim zugehörigen Punkt
+$menuepunkt = ['mitglied' => 'mitglieder', 'mitglied_bearbeiten' => 'mitglieder', 'arbeitsstunde' => 'mitglieder',
+               'zaehler' => 'strom', 'ablesung' => 'strom'][$seite] ?? $seite;
 if (!isset($seiten[$seite])) $seite = 'mitglieder';
 
 $titel = $seiten[$seite];
@@ -53,6 +62,6 @@ try {
         : 'Unerwarteter Fehler: ' . $f->getMessage();
     echo '<h1>Das hat nicht geklappt</h1>' . hinweis(e($text), 'fehler');
 }
-$inhalt = (string)ob_get_clean();
+$inhalt = meldungen_ausgeben() . (string)ob_get_clean();
 
-seite_ausgeben($titel, $inhalt, $seite === 'mitglied' ? 'mitglieder' : $seite);
+seite_ausgeben($titel, $inhalt, $menuepunkt);

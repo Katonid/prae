@@ -102,15 +102,15 @@ ob_start(); ?>
 
 <div class="karte">
   <h2>Noch keinen Datenbank-Benutzer?</h2>
-  <p>Am sichersten ist ein eigener Benutzer, der die Daten <b>nur lesen</b> darf. So geht's in phpMyAdmin:</p>
+  <p>Am sichersten ist ein eigener Benutzer, der nur Daten lesen und ändern darf – aber keine Tabellen anlegen oder löschen. So geht's in phpMyAdmin:</p>
   <ol>
     <li>phpMyAdmin öffnen, oben auf den Reiter <b>SQL</b> tippen (nicht in einer Datenbank, sondern auf der Startseite).</li>
     <li>Diesen Text hineinkopieren und <b>dein-passwort</b> an beiden Stellen durch ein eigenes Passwort ersetzen:</li>
   </ol>
   <pre class="code">CREATE USER 'vereinsansicht'@'localhost' IDENTIFIED BY 'dein-passwort';
 CREATE USER 'vereinsansicht'@'127.0.0.1' IDENTIFIED BY 'dein-passwort';
-GRANT SELECT ON kermel.* TO 'vereinsansicht'@'localhost';
-GRANT SELECT ON kermel.* TO 'vereinsansicht'@'127.0.0.1';</pre>
+GRANT SELECT, INSERT, UPDATE, DELETE ON kermel.* TO 'vereinsansicht'@'localhost';
+GRANT SELECT, INSERT, UPDATE, DELETE ON kermel.* TO 'vereinsansicht'@'127.0.0.1';</pre>
   <ol start="3">
     <li>Auf <b>OK</b> tippen. Danach oben bei „Datenbank-Benutzer" <b>vereinsansicht</b> und dieses Passwort eintragen.</li>
   </ol>

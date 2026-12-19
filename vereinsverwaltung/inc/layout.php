@@ -9,6 +9,7 @@ const MENUE = [
     'strom' => 'Stromzähler',
     'arbeitsstunden' => 'Arbeitsstunden',
     'kasse' => 'Kasse & Guthaben',
+    'aenderungen' => 'Änderungen',
 ];
 
 function seite_ausgeben(string $titel, string $inhalt, string $aktiv = '', bool $mitMenue = true): void
@@ -45,7 +46,7 @@ function seite_ausgeben(string $titel, string $inhalt, string $aktiv = '', bool 
 <main>
 <?= $inhalt ?>
 </main>
-<footer class="fuss">Vereinsverwaltung <?= e(FASSUNG) ?> · nur lesend – Änderungen weiterhin in phpMyAdmin</footer>
+<footer class="fuss">Vereinsverwaltung <?= e(FASSUNG) ?> · alle Änderungen stehen unter „Änderungen"</footer>
 </body>
 </html>
 <?php

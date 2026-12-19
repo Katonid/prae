@@ -18,9 +18,29 @@
 
 ## Festlegungen
 
-- **Nur lesend** (Fassung 1.0.x). Änderungen macht der Nutzer weiter in
-  phpMyAdmin. Empfohlen ist ein eigener DB-Benutzer `vereinsansicht` mit
-  nur `SELECT` auf `kermel.*` (Anleitung steht auf der Einrichtungsseite).
+- **Lesen und Ändern** seit 1.1.0 (Wunsch des Nutzers 12/2026): Mitglieds-
+  Stammdaten (`mitglied_bearbeiten`), Stromzähler einzeln (`zaehler`) und
+  als Sammel-Ablesung (`ablesung`), Arbeitsstunden anlegen/ändern/löschen
+  (`arbeitsstunde`). DB-Benutzer `vereinsansicht` braucht dafür
+  `SELECT, INSERT, UPDATE, DELETE` auf `kermel.*` (kein CREATE/DROP).
+  Fehlt das Recht, zeigt die Seite den passenden GRANT-Text an.
+- **Jede Änderung wird protokolliert** in `aenderungen.php` (eine JSON-Zeile
+  je Änderung mit vorher/nachher; erste Zeile ist eine PHP-Sperre, damit
+  Nginx die Datei nicht ausliefert). Seite „Änderungen" zeigt sie an.
+  Geschrieben wird nur, was sich wirklich geändert hat (`zeile_aendern()`).
+- **Prüfungen nur für geänderte Felder** (PLZ, E-Mail, IBAN): ein alter,
+  unpassender Eintrag darf das Speichern anderer Angaben nie blockieren.
+- **Gleichzeitige Änderung**: Mitglieder-Formular trägt den `timestamp`
+  mit; hat sich die Zeile inzwischen geändert, wird nicht gespeichert.
+- Chip-Token ist NICHT änderbar (gehört der Kassen-Software in der Küche);
+  Guthaben werden nicht angefasst.
+- **Stromzähler**: Schlüssel ist `sort` (einziger eindeutiger Index).
+  Rechnung wie in den Daten des Nutzers vermutet: kWh = (neu − alt) ×
+  Faktor, Betrag = kWh × Preis. „Neue Ablesung" schiebt neu → alt und
+  kWh neu → kWh Vorjahr; „Korrektur" ersetzt nur den neuen Stand.
+  `tbl_stromverbrauch` und `tbl_stromzaehler_alt` (Auswertungen der alten
+  Oberfläche) werden NICHT mitgepflegt; die Mitgliedsseite summiert
+  deshalb direkt aus `tbl_stromzaehler`.
 - **Keine Zugangsdaten und keine echten Daten ins Repo** — es ist öffentlich.
   `einstellungen.php` erzeugt die Einrichtungsseite auf der DiskStation
   selbst (steht in `.gitignore`).
@@ -39,7 +59,7 @@
 ## Versionierung und Auslieferung
 
 Bei jeder neuen Fassung, ohne Nachfrage:
-- `FASSUNG` in `inc/start.php`, Patch +1.
+- `FASSUNG` in `inc/start.php`, Patch +1 (neue Funktion: Minor +1).
 - `./bauen.sh` ausführen → `vereinsverwaltung.zip` neu (mit committen).
   Der Nutzer lädt es über GitHub Pages:
   https://katonid.github.io/prae/vereinsverwaltung/vereinsverwaltung.zip
@@ -53,6 +73,10 @@ apt-get install -y mariadb-server; mkdir -p /run/mysqld; chown mysql /run/mysqld
 mysqld_safe &   # kurz warten
 mariadb -e "CREATE DATABASE kermel"; mariadb kermel < testdaten/struktur.sql
 python3 testdaten/testdaten-erzeugen.py | mariadb kermel
-mariadb -e "CREATE USER 'vereinsansicht'@'localhost' IDENTIFIED BY 'testpasswort'; GRANT SELECT ON kermel.* TO 'vereinsansicht'@'localhost'"
+mariadb -e "CREATE USER 'vereinsansicht'@'localhost' IDENTIFIED BY 'testpasswort'; GRANT SELECT, INSERT, UPDATE, DELETE ON kermel.* TO 'vereinsansicht'@'localhost'"
 php -S 127.0.0.1:8099   # im Ordner vereinsverwaltung/, dann Einrichtung durchklicken
 ```
+
+Falle beim Testen mit Playwright: `button[type=submit]` trifft zuerst den
+Knopf „Abmelden" im Kopf — Formular-Knöpfe immer mit `main …` ansprechen.
+Die Test-IBANs sind absichtlich ungültig (erfunden).
