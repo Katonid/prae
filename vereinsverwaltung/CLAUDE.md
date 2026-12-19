@@ -73,7 +73,10 @@
 - **Keine Zugangsdaten und keine echten Daten ins Repo** — es ist öffentlich.
   `einstellungen.php` erzeugt die Einrichtungsseite auf der DiskStation
   selbst (steht in `.gitignore`).
-- Anmeldung mit EINEM Zugangspasswort (Hash in `einstellungen.php`).
+- **Benutzerkonten seit 1.4.0** (Wunsch des Nutzers 12/2026: Vorstand soll
+  auch von außen zugreifen) — siehe Abschnitt „Benutzerkonten" unten.
+  Solange `vv_benutzer` fehlt oder leer ist, gilt noch das gemeinsame
+  Zugangspasswort (Hash in `einstellungen.php`).
 - Nur `mysqli`, ohne `get_result`/`fetch_all` (brauchen mysqlnd — nicht
   sicher in jedem Web-Station-Profil). Platzhalter ersetzt `abfrage()`
   selbst mit `real_escape_string`.
@@ -155,3 +158,38 @@ bewusst mit Weitergabe der Adressen (ohne Namen) an OpenStreetMap.
   Rest weiter.
 - `[hidden]` braucht `display: none !important` in style.css — `.knopf`
   überstimmt sonst das Attribut.
+
+## Benutzerkonten (seit 1.4.0)
+
+- Tabelle `vv_benutzer` (SQL in `benutzer_tabelle_sql()`, auf der
+  Einrichtungsseite und auf „Benutzer"). Logik in `inc/benutzer.php`.
+- Rollen und Rechte stehen NUR in `ROLLEN` (inc/benutzer.php); Rechte:
+  `aendern`, `bank`, `kasse`, `protokoll`, `benutzer`. Welche Seite welches
+  Recht braucht: `SEITEN_RECHT` (index.php) und `MENUE_RECHT` (layout.php)
+  — beide gleich halten. Links/Abschnitte auf Seiten mit `darf('…')`
+  ausblenden; der Schutz selbst sitzt in index.php (403).
+- Übergang: Tabelle fehlt/leer → gemeinsames Passwort, Band „Eigene
+  Benutzerkonten einrichten". Erstes Konto ist immer „Verwaltung", man ist
+  danach gleich damit angemeldet; ab dann gilt das gemeinsame Passwort
+  nicht mehr. `benutzer_anzahl()` verschluckt NUR Fehler 1146 (Tabelle
+  fehlt) — jeder andere DB-Fehler darf nie still auf das gemeinsame
+  Passwort zurückfallen.
+- Jede Anfrage lädt das Konto frisch: abgeschaltet oder Passwort neu
+  gesetzt (Fingerabdruck `passwort_stand` in der Sitzung) → sofort
+  abgemeldet. Startpasswort → `passwort_neu = 1` → jede Seite führt auf
+  `passwort`, bis ein eigenes gewählt ist.
+- 5 Fehlversuche → 15 Minuten gesperrt. **Sperre immer in SQL vergleichen**
+  (`BENUTZER_GESPERRT`), nie mit `strtotime()` in PHP: im Test lagen PHP
+  (Europe/Berlin) und MariaDB (UTC) eine Stunde auseinander, die Sperre
+  wirkte dadurch nicht. Zusätzlich setzt `db_verbinden()` seit 1.4.0
+  `SET time_zone` auf den Versatz von PHP.
+- Das letzte aktive Verwaltungs-Konto lässt sich weder herabstufen noch
+  abschalten; das eigene Konto nicht abschalten. Konten werden nie
+  gelöscht (Protokoll bleibt lesbar).
+- Protokoll-Einträge tragen `wer` (Anzeigename + Benutzername).
+- Passwörter: mindestens 10 Zeichen, nicht den Benutzernamen enthalten.
+  Testfalle: „Anna ihr langes Passwort" für Benutzer `anna` wird zu Recht
+  abgelehnt. Playwright: `main form button.knopf` (sonst „Drucken" im
+  Listenkopf) und `main a:has-text(…)` (der Name im Kopf ist auch ein Link).
+- Zugriff von außen: Empfehlung an den Nutzer ist VPN über die FRITZ!Box
+  (WireGuard), KEINE Portfreigabe für Web, phpMyAdmin oder MariaDB.

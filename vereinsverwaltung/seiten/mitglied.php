@@ -40,7 +40,7 @@ $token = trim((string)$m['token']);
   <span class="marke-nr">Nr. <?= e($m['mitgliedsnr']) ?></span>
   <?php if ($m['status']): ?><span class="etikett"><?= e($m['status']) ?></span><?php endif; ?>
   <?php if ($ehemalig): ?><span class="etikett warnung">ehemalig</span><?php endif; ?>
-  <?php if (!$ehemalig): ?><a class="knopf" href="<?= e(url(['seite' => 'mitglied_bearbeiten', 'nr' => $nr])) ?>">Bearbeiten</a><?php endif; ?>
+  <?php if (!$ehemalig && darf('aendern')): ?><a class="knopf" href="<?= e(url(['seite' => 'mitglied_bearbeiten', 'nr' => $nr])) ?>">Bearbeiten</a><?php endif; ?>
   <?php if (!$ehemalig && trim((string)$m['plz']) !== ''): ?><a class="knopf leicht" href="<?= e(url(['seite' => 'karte', 'nr' => $nr])) ?>">Auf der Karte</a><?php endif; ?>
 </div>
 
@@ -76,10 +76,11 @@ $token = trim((string)$m['token']);
         'Pacht' => e(ja_nein($m['pacht'])),
         'Arbeitspflicht' => e(ja_nein($m['arbeitspflicht'])),
         'Soll-Stunden' => e(stunden($m['soll'])),
-        'Chip (Token)' => e($token),
+        'Chip (Token)' => darf('kasse') ? e($token) : null,
     ]) ?>
   </section>
 
+  <?php if (darf('bank')): ?>
   <section class="karte">
     <h2>Bankverbindung</h2>
     <?php
@@ -100,6 +101,7 @@ $token = trim((string)$m['token']);
     ]);
     ?>
   </section>
+  <?php endif; ?>
 </div>
 
 <?php if (trim((string)$m['bemerkungen']) !== ''): ?>
@@ -174,7 +176,7 @@ $stromSumme = array_sum(array_map(fn($z) => (float)$z['betrag'], $zaehler));
         <td class="zahl"><?= e(zahl($z['zaehler_neu'])) ?><br><span class="leise"><?= e(datum($z['datum_neu'])) ?></span></td>
         <td class="zahl"><?= e(zahl($z['kwh_neu'])) ?> kWh</td><td class="zahl leise"><?= e(zahl($z['kwh_alt'])) ?> kWh</td>
         <td class="zahl"><?= euro($z['preis_kWh']) ?></td><td class="zahl"><?= euro($z['betrag']) ?>
-          <br><a class="leise" href="<?= e(url(['seite' => 'zaehler', 'zaehler' => $z['sort']])) ?>">bearbeiten</a></td></tr>
+          <?php if (darf('aendern')): ?><br><a class="leise" href="<?= e(url(['seite' => 'zaehler', 'zaehler' => $z['sort']])) ?>">bearbeiten</a><?php endif; ?></td></tr>
     <?php endforeach; ?>
     </tbody>
     <?php if (count($zaehler) > 1): ?><tfoot><tr><th colspan="7">Summe</th><th class="zahl"><?= euro($stromSumme) ?></th></tr></tfoot><?php endif; ?>
@@ -197,7 +199,7 @@ $pflicht = ja_nein($m['arbeitspflicht']) !== 'nein';
 ?>
 <section class="karte" id="arbeitsstunden">
   <div class="kartenkopf"><h2>Arbeitsstunden</h2>
-    <a class="knopf" href="<?= e(url(['seite' => 'arbeitsstunde', 'nr' => $nr])) ?>">+ Stunden eintragen</a></div>
+    <?php if (darf('aendern')): ?><a class="knopf" href="<?= e(url(['seite' => 'arbeitsstunde', 'nr' => $nr])) ?>">+ Stunden eintragen</a><?php endif; ?></div>
   <?php if ($jahre_liste): ?>
   <p class="jahre">
     <?php foreach ($jahre_liste as $j): ?>
@@ -221,7 +223,7 @@ $pflicht = ja_nein($m['arbeitspflicht']) !== 'nein';
       <tr><td><?= e(datum($a['datum'])) ?></td>
         <td><?= e(substr((string)$a['von_uhrzeit'], 0, 5)) ?><?= $a['bis_uhrzeit'] ? '–' . e(substr((string)$a['bis_uhrzeit'], 0, 5)) : '' ?></td>
         <td><?= e($a['objekt']) ?></td><td><?= e($a['taetigkeit']) ?></td><td class="zahl"><?= e(stunden($a['stunden'])) ?></td>
-        <td><a href="<?= e(url(['seite' => 'arbeitsstunde', 'id' => $a['id']])) ?>">ändern</a></td></tr>
+        <td><?php if (darf('aendern')): ?><a href="<?= e(url(['seite' => 'arbeitsstunde', 'id' => $a['id']])) ?>">ändern</a><?php endif; ?></td></tr>
     <?php endforeach; ?>
     </tbody>
   </table></div>
@@ -242,6 +244,7 @@ $pflicht = ja_nein($m['arbeitspflicht']) !== 'nein';
 
 <?php
 /* ---------- Kasse ---------- */
+if (darf('kasse')):
 $guthaben = $token !== '' ? (abfrage_still('SELECT * FROM tbl_guthaben WHERE token = ?', [$token])[0] ?? null) : null;
 $gesperrt = $token !== '' ? (bool)(abfrage_still('SELECT token FROM tbl_guthaben_gesperrt WHERE token = ?', [$token]) ?? []) : false;
 $kaeufe = $token !== '' ? (abfrage_still('SELECT anzahl, produktnr, preis, timestamp FROM tbl_umsatz WHERE token = ?
@@ -277,6 +280,7 @@ foreach (abfrage_still('SELECT produktnr, produkt FROM tbl_produkte') ?? [] as $
     <?php endif; ?>
   <?php endif; ?>
 </section>
+<?php endif; ?>
 
 <?php
 /* ---------- Fächer, Torsender, Beiträge, Prüfungen ---------- */

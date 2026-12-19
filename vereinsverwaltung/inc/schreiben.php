@@ -96,6 +96,7 @@ function protokollieren(string $art, string $tabelle, string $beschreibung, arra
     $zeit = date('Y-m-d H:i:s');
     $eintrag = json_encode([
         'zeit' => $zeit,
+        'wer' => function_exists('wer') ? wer() : '',
         'art' => $art,
         'tabelle' => $tabelle,
         'was' => $beschreibung,

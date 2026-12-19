@@ -6,7 +6,7 @@
 declare(strict_types=1);
 if (!defined('VV')) { http_response_code(403); exit; }
 
-const FASSUNG = '1.3.1';
+const FASSUNG = '1.4.0';
 const EINSTELLUNGEN_DATEI = __DIR__ . '/../einstellungen.php';
 
 error_reporting(E_ALL);
@@ -189,6 +189,8 @@ function db_verbinden(string $benutzer, string $passwort, string $datenbank, ?ar
         try {
             $db = new mysqli($w['host'], $benutzer, $passwort, $datenbank, $w['port'] ?: null, $w['socket'] ?: null);
             $db->set_charset('utf8mb4');
+            // NOW() der Datenbank = deutsche Zeit wie in PHP (sonst z. B. Sperrzeiten um 1 h verschoben)
+            try { $db->query("SET time_zone = '" . date('P') . "'"); } catch (mysqli_sql_exception $f) { }
             return [$db, $w];
         } catch (mysqli_sql_exception $f) {
             $letzter = $f;

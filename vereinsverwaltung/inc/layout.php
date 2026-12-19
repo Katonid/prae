@@ -11,7 +11,10 @@ const MENUE = [
     'kasse' => 'Kasse & Guthaben',
     'karte' => 'Karte',
     'aenderungen' => 'Änderungen',
+    'benutzer' => 'Benutzer',
 ];
+// Menüpunkte, die ein Recht brauchen (gleich wie SEITEN_RECHT in index.php)
+const MENUE_RECHT = ['kasse' => 'kasse', 'aenderungen' => 'protokoll', 'benutzer' => 'benutzer'];
 
 function seite_ausgeben(string $titel, string $inhalt, string $aktiv = '', bool $mitMenue = true): void
 {
@@ -34,15 +37,22 @@ function seite_ausgeben(string $titel, string $inhalt, string $aktiv = '', bool 
 <header class="kopf">
   <a class="marke" href="./">Vereinsverwaltung</a>
   <nav>
-    <?php foreach (MENUE as $schluessel => $name): ?>
+    <?php foreach (MENUE as $schluessel => $name): if (isset(MENUE_RECHT[$schluessel]) && !darf(MENUE_RECHT[$schluessel])) continue; ?>
       <a href="<?= e(url(['seite' => $schluessel])) ?>"<?= $schluessel === $aktiv ? ' class="aktiv" aria-current="page"' : '' ?>><?= e($name) ?></a>
     <?php endforeach; ?>
   </nav>
   <form method="post" action="<?= e(url(['seite' => 'abmelden'])) ?>" class="abmelden">
+    <?php $ich = aktueller_benutzer(); if ($ich && $ich['id']): ?>
+      <a class="ich" href="<?= e(url(['seite' => 'passwort'])) ?>" title="Angemeldet – hier das Passwort ändern"><?= e($ich['anzeigename']) ?></a>
+    <?php endif; ?>
     <?= formschutz_feld() ?>
     <button type="submit" class="knopf leicht">Abmelden</button>
   </form>
 </header>
+<?php if (!konten_aktiv() && $aktiv !== 'benutzer'): ?>
+<div class="hinweis band">Alle melden sich noch mit dem gemeinsamen Passwort an.
+  <a href="<?= e(url(['seite' => 'benutzer'])) ?>">Eigene Benutzerkonten einrichten →</a></div>
+<?php endif; ?>
 <?php endif; ?>
 <main>
 <?= $inhalt ?>
