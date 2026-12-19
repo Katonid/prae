@@ -176,3 +176,8 @@ pre.code { background: var(--grund); padding: .8rem; border-radius: 8px; overflo
 .klein { font-size: .85rem; }
 ul.spalten { columns: 18rem; padding-left: 1.1rem; }
 @media print { .karte-flaeche { height: 60vh; } }
+.leaflet-marker-icon.karte-punkt.ungefaehr { background: rgba(120,130,150,.85); border-style: dashed; }
+.karte-zeichen { display: inline-block; width: .8em; height: .8em; border-radius: 50%; background: #1f6feb; border: 2px solid #fff;
+  box-shadow: 0 0 0 1px rgba(0,0,0,.3); vertical-align: -.05em; }
+.karte-zeichen.ungefaehr { background: rgba(120,130,150,.85); }
+[hidden] { display: none !important; }

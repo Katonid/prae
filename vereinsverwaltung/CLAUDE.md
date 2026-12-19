@@ -115,3 +115,28 @@ Die Test-IBANs sind absichtlich ungültig (erfunden).
   („Duisburg-Süd" → Duisburg) → Mitte aller Einträge der PLZ → nur Ortsname
   (ohne PLZ). Wer nicht zu verorten ist, steht unter der Karte in der Liste.
 - `bauen.sh` muss den Ordner `karte` mitnehmen.
+
+### Genaue Verortung (seit 1.3.0, Wunsch des Nutzers 12/2026)
+
+Der Nutzer wollte ausdrücklich die genauen Wohnorte statt der PLZ-Mitte —
+bewusst mit Weitergabe der Adressen (ohne Namen) an OpenStreetMap.
+- Knopf „Jetzt genau verorten" auf der Karte: der **Browser** fragt
+  Nominatim (`nominatim.openstreetmap.org/search`, erst strukturiert
+  street/postalcode/city, dann frei `q=`), höchstens 1 Anfrage/Sekunde
+  (Nutzungsregeln), und schickt das Ergebnis per POST (`aktion=koordinate`,
+  Formschutz) an `?seite=karte`. Nie automatisch beim Seitenaufruf —
+  immer auf Knopfdruck. Nicht vom Server aus suchen: ob die DiskStation
+  ins Internet darf (curl/allow_url_fopen), ist unbekannt.
+- Gespeichert in der Tabelle `vv_koordinaten` (Schlüssel = sha1 der
+  Adresszeile in Kleinbuchstaben; SQL auf der Einrichtungs- und der
+  Kartenseite). `breite` NULL = „nicht gefunden" (wird nicht erneut
+  gesucht, außer über „Noch einmal suchen"). Geänderte Adresse → neuer
+  Schlüssel → wird wieder angeboten. Veraltete Einträge löscht die
+  Kartenseite selbst.
+- Treffer mehr als 30 km von der PLZ-Mitte entfernt gelten als Irrtum.
+- Nominatim lehnt bei zu vielen Anfragen ohne CORS-Kopf ab → im Browser
+  ein `TypeError` wie bei fehlendem Netz. Deshalb 5 s warten, einmal neu
+  versuchen, dann verständliche Meldung; erneutes Tippen macht mit dem
+  Rest weiter.
+- `[hidden]` braucht `display: none !important` in style.css — `.knopf`
+  überstimmt sonst das Attribut.
