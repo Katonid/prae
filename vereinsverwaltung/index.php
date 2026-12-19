@@ -43,6 +43,7 @@ $seiten = [
     'zaehler' => 'Stromzähler bearbeiten',
     'ablesung' => 'Zählerstände eintragen',
     'arbeitsstunde' => 'Arbeitsstunden eintragen',
+    'karte' => 'Karte',
     'aenderungen' => 'Änderungen',
 ];
 // Unterseiten leuchten im Menü beim zugehörigen Punkt

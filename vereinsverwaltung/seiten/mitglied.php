@@ -41,6 +41,7 @@ $token = trim((string)$m['token']);
   <?php if ($m['status']): ?><span class="etikett"><?= e($m['status']) ?></span><?php endif; ?>
   <?php if ($ehemalig): ?><span class="etikett warnung">ehemalig</span><?php endif; ?>
   <?php if (!$ehemalig): ?><a class="knopf" href="<?= e(url(['seite' => 'mitglied_bearbeiten', 'nr' => $nr])) ?>">Bearbeiten</a><?php endif; ?>
+  <?php if (!$ehemalig && trim((string)$m['plz']) !== ''): ?><a class="knopf leicht" href="<?= e(url(['seite' => 'karte', 'nr' => $nr])) ?>">Auf der Karte</a><?php endif; ?>
 </div>
 
 <div class="raster">

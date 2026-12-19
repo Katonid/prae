@@ -5,7 +5,7 @@ set -e
 cd "$(dirname "$0")"
 rm -rf _paket vereinsverwaltung.zip
 mkdir -p _paket/vereinsverwaltung
-cp -r index.php style.css inc seiten _paket/vereinsverwaltung/
+cp -r index.php style.css inc seiten karte _paket/vereinsverwaltung/
 rm -f _paket/vereinsverwaltung/einstellungen.php
 # Dateien bekommen bewusst das AKTUELLE Datum: PHP (OPcache) auf der DiskStation
 # erkennt geänderte Dateien nur am Änderungsdatum. Ein festes Datum ließ dort
