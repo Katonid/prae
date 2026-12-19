@@ -14,6 +14,7 @@ $werte = [
     'db_name' => trim((string)($_POST['db_name'] ?? 'kermel')),
 ];
 $fertigText = null;
+$dateiInhalt = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $zugang = (string)($_POST['zugang'] ?? '');
@@ -33,9 +34,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     'zugang_hash' => password_hash($zugang, PASSWORD_DEFAULT),
                 ], true) . ";\n";
             if (@file_put_contents(EINSTELLUNGEN_DATEI, $inhalt, LOCK_EX) === false) {
-                $fehler[] = 'Die Verbindung zur Datenbank klappt, aber die Datei „einstellungen.php" '
-                    . 'lässt sich nicht speichern. Der Web-Server darf in den Ordner nicht schreiben – '
-                    . 'siehe Hinweis unten.';
+                $dateiInhalt = $inhalt;
                 $fertigText = 'schreibrecht';
             } else {
                 @chmod(EINSTELLUNGEN_DATEI, 0640);
@@ -61,6 +60,7 @@ ob_start(); ?>
   <?php if (!class_exists('mysqli')) echo hinweis('In der Web Station ist die PHP-Erweiterung <b>mysqli</b> nicht eingeschaltet. '
       . 'Web Station → Skriptsprachen-Einstellungen → PHP-Profil bearbeiten → Erweiterungen → „mysqli" anhaken.', 'fehler'); ?>
 
+  <?php if ($fertigText !== 'schreibrecht'): ?>
   <form method="post" autocomplete="off">
     <?= formschutz_feld() ?>
     <fieldset>
@@ -86,16 +86,22 @@ ob_start(); ?>
     </fieldset>
     <button type="submit" class="knopf">Prüfen und speichern</button>
   </form>
+  <?php endif; ?>
 </div>
 
 <?php if ($fertigText === 'schreibrecht'): ?>
 <div class="karte">
-  <h2>Schreibrecht für den Ordner geben</h2>
+  <h2>Fast geschafft – Datei selbst ablegen</h2>
+  <p class="hinweis ok">Die Verbindung zur Datenbank klappt. Nur darf der Web-Server die Einstellungsdatei nicht
+     selbst in den Ordner schreiben. Das ist nicht schlimm – du legst sie einfach selbst ab:</p>
   <ol>
-    <li>DSM öffnen → <b>File Station</b> → Ordner <b>web</b>.</li>
-    <li>Den Ordner <b>vereinsverwaltung</b> antippen und halten → <b>Eigenschaften</b> → Reiter <b>Berechtigung</b>.</li>
-    <li><b>Erstellen</b> → Benutzer oder Gruppe: <b>http</b> → bei „Schreiben" alles anhaken → <b>Fertig</b> → <b>Speichern</b>.</li>
-    <li>Hier die Felder noch einmal ausfüllen und absenden.</li>
+    <li><a class="knopf" download="einstellungen.php"
+           href="data:application/octet-stream;base64,<?= base64_encode((string)$dateiInhalt) ?>">Einstellungsdatei herunterladen</a>
+        <br><span class="leise">Sie landet in der Dateien-App unter „Downloads" und heißt <b>einstellungen.php</b>.</span></li>
+    <li>DSM → <b>File Station</b> → Ordner <b>web</b> → Ordner <b>vereinsverwaltung</b> öffnen.</li>
+    <li><b>Hochladen</b> → <b>Hochladen – Überspringen</b> → die Datei <b>einstellungen.php</b> aus „Downloads" wählen.</li>
+    <li>Diese Seite neu laden – jetzt erscheint die Anmeldung mit deinem Zugangspasswort.</li>
+    <li>Danach die Datei in der Dateien-App unter „Downloads" löschen (sie enthält das Datenbank-Passwort).</li>
   </ol>
 </div>
 <?php endif; ?>
@@ -110,7 +116,12 @@ ob_start(); ?>
   <pre class="code">CREATE USER 'vereinsansicht'@'localhost' IDENTIFIED BY 'dein-passwort';
 CREATE USER 'vereinsansicht'@'127.0.0.1' IDENTIFIED BY 'dein-passwort';
 GRANT SELECT, INSERT, UPDATE, DELETE ON kermel.* TO 'vereinsansicht'@'localhost';
-GRANT SELECT, INSERT, UPDATE, DELETE ON kermel.* TO 'vereinsansicht'@'127.0.0.1';</pre>
+GRANT SELECT, INSERT, UPDATE, DELETE ON kermel.* TO 'vereinsansicht'@'127.0.0.1';
+CREATE TABLE IF NOT EXISTS kermel.vv_aenderungen (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  zeit DATETIME NOT NULL,
+  eintrag MEDIUMTEXT NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;</pre>
   <ol start="3">
     <li>Auf <b>OK</b> tippen. Danach oben bei „Datenbank-Benutzer" <b>vereinsansicht</b> und dieses Passwort eintragen.</li>
   </ol>

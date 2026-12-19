@@ -76,10 +76,26 @@ function strom_berechnen(int $alt, int $neu, float $faktor, float $preis): array
 
 /* ---------- Änderungsprotokoll ---------- */
 
-function protokollieren(string $art, string $tabelle, string $beschreibung, array $vorher, array $nachher): void
+/** SQL für die Protokolltabelle – einmal in phpMyAdmin auszuführen. */
+function protokoll_tabelle_sql(): string
 {
+    $d = einstellungen()['db_name'] ?? 'kermel';
+    return "CREATE TABLE IF NOT EXISTS $d.vv_aenderungen (\n"
+         . "  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,\n"
+         . "  zeit DATETIME NOT NULL,\n"
+         . "  eintrag MEDIUMTEXT NOT NULL\n"
+         . ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
+}
+
+/**
+ * Änderung festhalten. Zuerst in der Datenbank-Tabelle vv_aenderungen (braucht
+ * keine Ordnerrechte auf der DiskStation), sonst in der Datei aenderungen.php.
+ */
+function protokollieren(string $art, string $tabelle, string $beschreibung, array $vorher, array $nachher): bool
+{
+    $zeit = date('Y-m-d H:i:s');
     $eintrag = json_encode([
-        'zeit' => date('Y-m-d H:i:s'),
+        'zeit' => $zeit,
         'art' => $art,
         'tabelle' => $tabelle,
         'was' => $beschreibung,
@@ -87,24 +103,48 @@ function protokollieren(string $art, string $tabelle, string $beschreibung, arra
         'nachher' => $nachher,
         'link' => $GLOBALS['protokoll_link'] ?? null,
     ], JSON_UNESCAPED_UNICODE);
+    try {
+        abfrage('INSERT INTO vv_aenderungen (zeit, eintrag) VALUES (?, ?)', [$zeit, $eintrag]);
+        return true;
+    } catch (mysqli_sql_exception $f) {
+        // Tabelle fehlt (noch) → Datei versuchen
+    }
     $neu = !is_file(PROTOKOLL_DATEI);
-    $ok = @file_put_contents(PROTOKOLL_DATEI, ($neu ? PROTOKOLL_KOPF : '') . $eintrag . "\n", FILE_APPEND | LOCK_EX);
-    if ($ok === false) error_log('Vereinsverwaltung: Protokoll nicht schreibbar: ' . $eintrag);
+    if (@file_put_contents(PROTOKOLL_DATEI, ($neu ? PROTOKOLL_KOPF : '') . $eintrag . "\n", FILE_APPEND | LOCK_EX) !== false) {
+        return true;
+    }
+    error_log('Vereinsverwaltung: Protokoll nicht schreibbar: ' . $eintrag);
+    if (empty($GLOBALS['protokoll_warnung'])) {
+        $GLOBALS['protokoll_warnung'] = true;
+        meldung('Gespeichert – aber das Änderungsprotokoll konnte nicht geschrieben werden. Siehe Seite „Änderungen".', 'fehler');
+    }
+    return false;
 }
 
-/** Neueste Einträge zuerst. */
+/** Gibt es die Protokolltabelle in der Datenbank? */
+function protokoll_tabelle_da(): bool
+{
+    return abfrage_still('SELECT 1 FROM vv_aenderungen LIMIT 1') !== null;
+}
+
+/** Neueste Einträge zuerst – aus Tabelle und (ältere Fassung) Datei zusammen. */
 function protokoll_lesen(int $hoechstens = 300): array
 {
-    if (!is_file(PROTOKOLL_DATEI)) return [];
-    $zeilen = file(PROTOKOLL_DATEI, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
-    array_shift($zeilen); // PHP-Sperre
     $eintraege = [];
-    foreach (array_reverse($zeilen) as $z) {
-        $e = json_decode($z, true);
+    foreach (abfrage_still('SELECT eintrag FROM vv_aenderungen ORDER BY id DESC LIMIT ' . (int)$hoechstens) ?? [] as $z) {
+        $e = json_decode((string)$z['eintrag'], true);
         if (is_array($e)) $eintraege[] = $e;
-        if (count($eintraege) >= $hoechstens) break;
     }
-    return $eintraege;
+    if (is_file(PROTOKOLL_DATEI)) {
+        $zeilen = file(PROTOKOLL_DATEI, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [];
+        array_shift($zeilen); // PHP-Sperre
+        foreach (array_slice($zeilen, -$hoechstens) as $z) {
+            $e = json_decode($z, true);
+            if (is_array($e)) $eintraege[] = $e;
+        }
+    }
+    usort($eintraege, fn($a, $b) => strcmp((string)$b['zeit'], (string)$a['zeit']));
+    return array_slice($eintraege, 0, $hoechstens);
 }
 
 /* ---------- Rückmeldung nach dem Speichern ---------- */

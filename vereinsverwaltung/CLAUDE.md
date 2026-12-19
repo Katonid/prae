@@ -24,10 +24,18 @@
   (`arbeitsstunde`). DB-Benutzer `vereinsansicht` braucht dafür
   `SELECT, INSERT, UPDATE, DELETE` auf `kermel.*` (kein CREATE/DROP).
   Fehlt das Recht, zeigt die Seite den passenden GRANT-Text an.
-- **Jede Änderung wird protokolliert** in `aenderungen.php` (eine JSON-Zeile
-  je Änderung mit vorher/nachher; erste Zeile ist eine PHP-Sperre, damit
-  Nginx die Datei nicht ausliefert). Seite „Änderungen" zeigt sie an.
+- **Jede Änderung wird protokolliert** — seit 1.1.1 in der DB-Tabelle
+  `vv_aenderungen` (id, zeit, eintrag = JSON mit vorher/nachher), die der
+  Nutzer einmal per SQL in phpMyAdmin anlegt (SQL steht auf der
+  Einrichtungsseite und auf „Änderungen"). Fehlt sie, Ersatz: Datei
+  `aenderungen.php` (erste Zeile PHP-Sperre); geht auch das nicht, gibt es
+  eine Warnung, gespeichert wird trotzdem. Seite „Änderungen" liest beides.
   Geschrieben wird nur, was sich wirklich geändert hat (`zeile_aendern()`).
+- **Lehre 1.1.1: Die App darf nie Schreibrecht im Ordner voraussetzen.**
+  Auf der DiskStation des Nutzers ließ sich dem Benutzer `http` trotz
+  zweimaliger ACL-Freigabe in der File Station kein Schreibrecht geben.
+  Deshalb bietet die Einrichtung `einstellungen.php` als Download an
+  (data:-Verweis), der Nutzer lädt sie per File Station hoch.
 - **Prüfungen nur für geänderte Felder** (PLZ, E-Mail, IBAN): ein alter,
   unpassender Eintrag darf das Speichern anderer Angaben nie blockieren.
 - **Gleichzeitige Änderung**: Mitglieder-Formular trägt den `timestamp`
