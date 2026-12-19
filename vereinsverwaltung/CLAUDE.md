@@ -36,6 +36,10 @@
   zweimaliger ACL-Freigabe in der File Station kein Schreibrecht geben.
   Deshalb bietet die Einrichtung `einstellungen.php` als Download an
   (data:-Verweis), der Nutzer lädt sie per File Station hoch.
+- **Lehre 1.1.2: Zip-Dateien nie mit festem Datum bauen.** OPcache in der
+  Web Station prüft nur das Änderungsdatum; gleiches Datum → alte Fassung
+  läuft weiter, obwohl die neuen Dateien im Ordner liegen. Hängt es doch
+  einmal: Paket-Zentrum → „PHP 8.2" stoppen und wieder starten.
 - **Prüfungen nur für geänderte Felder** (PLZ, E-Mail, IBAN): ein alter,
   unpassender Eintrag darf das Speichern anderer Angaben nie blockieren.
 - **Gleichzeitige Änderung**: Mitglieder-Formular trägt den `timestamp`
