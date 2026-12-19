@@ -94,3 +94,24 @@ php -S 127.0.0.1:8099   # im Ordner vereinsverwaltung/, dann Einrichtung durchkl
 Falle beim Testen mit Playwright: `button[type=submit]` trifft zuerst den
 Knopf „Abmelden" im Kopf — Formular-Knöpfe immer mit `main …` ansprechen.
 Die Test-IBANs sind absichtlich ungültig (erfunden).
+
+## Karte (seit 1.2.0)
+
+- Seite `karte`: Wohnorte aller aktuellen Mitglieder (nicht der Ehemaligen)
+  auf einer Leaflet-Karte; ein Punkt je Ort mit Anzahl, Antippen zeigt die
+  Namen mit Verweis auf die Detailseite. `?nr=…` öffnet die Karte beim
+  Mitglied (Knopf „Auf der Karte" auf der Mitgliedsseite).
+- **Datenschutz-Entscheidung:** verortet wird nur über die Postleitzahl mit
+  der mitgelieferten Liste `karte/plz.tsv` — keine Adresse geht an einen
+  fremden Dienst. Genauigkeit daher Ortsmitte/PLZ-Gebiet, nicht Hausnummer.
+  Nur die Kartenkacheln kommen von tile.openstreetmap.org (der Browser
+  lädt sie; sie verraten nur den Kartenausschnitt). Die Seite sendet
+  sonst `no-referrer`; die Kachelebene setzt `strict-origin-when-cross-origin`,
+  weil OSM Anfragen ohne Referrer ablehnen kann.
+- `karte/plz.tsv` aus GeoNames (CC BY 4.0, Hinweis steht unter der Karte),
+  neu erzeugen mit `werkzeuge/plz-daten-erzeugen.py` (Anleitung im Skript).
+  Leaflet 1.9.4 liegt unter `karte/leaflet/` (BSD-Lizenz), nicht vom CDN.
+- Zuordnung: PLZ + gleicher Ortsname → PLZ + gleiches erstes Wort
+  („Duisburg-Süd" → Duisburg) → Mitte aller Einträge der PLZ → nur Ortsname
+  (ohne PLZ). Wer nicht zu verorten ist, steht unter der Karte in der Liste.
+- `bauen.sh` muss den Ordner `karte` mitnehmen.

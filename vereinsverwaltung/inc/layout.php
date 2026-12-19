@@ -9,6 +9,7 @@ const MENUE = [
     'strom' => 'Stromzähler',
     'arbeitsstunden' => 'Arbeitsstunden',
     'kasse' => 'Kasse & Guthaben',
+    'karte' => 'Karte',
     'aenderungen' => 'Änderungen',
 ];
 

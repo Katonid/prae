@@ -164,3 +164,15 @@ pre.code { background: var(--grund); padding: .8rem; border-radius: 8px; overflo
   .karte { break-inside: avoid; border-color: #bbb; }
   a { color: #000; }
 }
+
+/* Karte (1.2.0) */
+.karte-flaeche { height: 70vh; min-height: 320px; border: 1px solid var(--linie); border-radius: 12px; margin-bottom: .5rem; z-index: 0; }
+.leaflet-marker-icon.karte-punkt { background: #1f6feb; color: #fff; border: 2px solid #fff; border-radius: 50%; box-shadow: 0 1px 4px rgba(0,0,0,.45);
+  display: flex; align-items: center; justify-content: center; font: 600 13px/1 system-ui, sans-serif; }
+.karte-popup ul { margin: .4rem 0 0; padding-left: 1.1rem; max-height: 14rem; overflow: auto; }
+.karte-popup .leise { color: #666; }
+.karte-popup a { color: #0b57d0; }
+.leaflet-container a.leaflet-popup-close-button { color: #555; }
+.klein { font-size: .85rem; }
+ul.spalten { columns: 18rem; padding-left: 1.1rem; }
+@media print { .karte-flaeche { height: 60vh; } }
