@@ -374,6 +374,21 @@ enum Buchdatei {
     // `mappedIfSafe` liest dann ALLES in den Arbeitsspeicher — der Absturz
     // beim Prüfen nach dem Sichern und beim Einlesen. Zurück geht die
     // Gesamtlänge der Datei statt ihres Inhalts.
+    /// Liest eine Datei ÜBER DEN DATEIKOORDINATOR (ab 1.0.85). Liegt sie in
+    /// iCloud Drive und ist auf dem Gerät nur als Platzhalter da, holt iOS
+    /// sie dabei erst herunter; ein bloßes `FileHandle` scheiterte an ihr
+    /// („Die Datei ließ sich nicht öffnen."). Läuft abseits des Hauptfadens.
+    static func koordiniert<W>(_ ort: URL, _ arbeit: (URL) throws -> W) throws -> W {
+        var koordfehler: NSError?
+        var ergebnis: Result<W, Error>?
+        NSFileCoordinator().coordinate(readingItemAt: ort, options: [], error: &koordfehler) { echt in
+            ergebnis = Result { try arbeit(echt) }
+        }
+        if let koordfehler { throw koordfehler }
+        guard let ergebnis else { throw Fehler.kaputt("Die Datei ließ sich nicht öffnen.") }
+        return try ergebnis.get()
+    }
+
     private static func aufmachen(_ ort: URL) throws -> (Kopf, Int, Int) {
         guard let datei = try? FileHandle(forReadingFrom: ort) else {
             throw Fehler.kaputt("Die Datei ließ sich nicht öffnen.")
