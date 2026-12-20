@@ -137,6 +137,10 @@ struct BefehleView: View {
              "Knopf oben links (Symbol Seiten neben einer Leiste)",
              "seitenleiste miniaturen vorschau übersicht springen navigieren seite finden blättern schnell klein",
              "sidebar.squares.left", .tun { seitenleisteAn = !an })
+        dazu(k, "Buch mit anderen teilen (Speicherort, geteilter Ordner)",
+             "Buch schließen \u{2192} im Regal Buch gedrückt halten \u{2192} \u{201E}Speicherort\u{2026}\u{201C}; Ordner einbinden: Knopf oben links im Regal",
+             "teilen geteilt ordner speicherort icloud drive familie partner gemeinsam freigeben andere person apple-id",
+             "folder.badge.person.crop", .hinweis)
         if let id = block, werk.istLebensbuch {
             dazu(k, "Ab hier neu aufbauen (Fotos rücken auf)", "Foto oder Text antippen \u{2192} unten \u{201E}Ab hier neu aufbauen\u{201C}",
                  "aufrücken hochziehen lücke gelöscht nachrücken ab hier", "arrow.down.to.line.compact",

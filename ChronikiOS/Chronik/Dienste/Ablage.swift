@@ -13,8 +13,11 @@ enum Ablage {
     // ein Buch liegt, wären zwei Ablagen.
     static var wurzel: URL { Wolke.wurzel }
 
+    // JE BUCH (ab 1.0.88): Ein Buch kann in einem eingebundenen, mit
+    // anderen geteilten Ordner liegen (`Buchorte`). Gefragt wird deshalb
+    // nach dem Ort DIESES Buches, nicht nach der Ablage.
     static func datei(_ id: UUID) -> URL {
-        wurzel.appendingPathComponent("\(id.uuidString).json")
+        Buchorte.wurzel(fuer: id).appendingPathComponent("\(id.uuidString).json")
     }
 
     static func kodierer() -> JSONEncoder {
@@ -88,6 +91,14 @@ enum Ablage {
     static func laden(_ id: UUID) throws -> Reise {
         let ort = datei(id)
         Wolke.konflikteLoesen(ort)
+        // Ein Buch im geteilten Ordner kann die andere Person eben
+        // geändert haben — koordiniert gelesen, damit iCloud den neuesten
+        // Stand erst fertig herunterlädt (ab 1.0.88).
+        if Buchorte.ordner(fuer: id) != nil {
+            return try Buchdatei.koordiniert(ort) { echt in
+                try leser().decode(Reise.self, from: Data(contentsOf: echt))
+            }
+        }
         let daten = try Data(contentsOf: ort)
         return try leser().decode(Reise.self, from: daten)
     }
@@ -121,12 +132,35 @@ enum Ablage {
             }
             gefunden.append(reise)
         }
+        // DIE EINGEBUNDENEN ORDNER (ab 1.0.88). Ein Buch, das dort liegt,
+        // gilt vor einer gleichnamigen Datei in der eigenen Ablage — die
+        // kann nur ein Rest eines abgebrochenen Umzugs sein, und die
+        // Buchdatei im Ziel wird beim Umzug als LETZTES geschrieben.
+        Buchorte.durchsuchen()
+        var auswaerts: [Reise] = []
+        for ordner in Buchorte.alleOrdner {
+            for ort in Buchorte.buchdateien(in: ordner) {
+                Wolke.konflikteLoesen(ort)
+                guard let daten = try? Data(contentsOf: ort),
+                      let reise = try? leser().decode(Reise.self, from: daten)
+                else {
+                    kaputt += 1
+                    continue
+                }
+                auswaerts.append(reise)
+            }
+        }
+        let fremd = Set(auswaerts.map(\.id))
+        gefunden.removeAll { fremd.contains($0.id) }
+        gefunden += auswaerts
         return (gefunden.sorted { $0.geaendert > $1.geaendert }, kaputt)
     }
 
     static func loeschen(_ id: UUID) {
+        let ort = Buchorte.wurzel(fuer: id)
         try? FileManager.default.removeItem(at: datei(id))
         try? FileManager.default.removeItem(
-            at: wurzel.appendingPathComponent(id.uuidString, isDirectory: true))
+            at: ort.appendingPathComponent(id.uuidString, isDirectory: true))
+        Buchorte.zuordnen(id, nil)
     }
 }

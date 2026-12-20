@@ -1762,6 +1762,47 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
     (Textsatz) und ob das Zeichnen abseits des Hauptfadens neben der Bühne
     stört — der Verdacht „Wettlauf im Textsatz" (1.0.80) war beim PDF
     widerlegt (1.0.82: Adressraum). Ruckelt es, Tempo holen.
+- **Speicherort je Buch, geteilte Ordner (1.0.88,** Frage des Nutzers
+  12/2026, ob die App Bücher mit einer zweiten Apple-ID über iCloud teilen
+  kann — beide Geräte direkt aus Xcode, nicht TestFlight; dann: „Das mit
+  dem geteilten Ordner finde ich gut, aber … dass man für jedes Buch den
+  Speicherordner auswählen kann. Damit nicht jedes in der App angelegte Buch
+  automatisch geteilt wird."). Der App-Behälter in iCloud gehört EINER
+  Apple-ID; geteilt wird deshalb über einen in „Dateien" freigegebenen
+  iCloud-Drive-Ordner. CloudKit-Freigabe (`CKShare`) bewusst NICHT gebaut
+  (Umbau des Speicherformats, Bilder als Assets).
+  - `Dienste/Buchorte.swift`: eingebundene Ordner als Lesezeichen
+    (`buchordner-lesezeichen`, auf dem Mac mit Sicherheitsbereich, dafür
+    `com.apple.security.files.bookmarks.app-scope` in der Mac-Datei — ein
+    Sandkasten-Recht, keine Fähigkeit der App-Id). Welches Buch wo liegt,
+    wird NICHT gespeichert, sondern beim Lesen des Regals gefunden
+    (`durchsuchen`: `<UUID>.json` im Ordner, nicht geladene werden
+    angestoßen und das Regal fragt alle 3 s nach, höchstens 20×) — so sieht
+    die zweite Person die Bücher, sobald sie denselben Ordner einbindet. Im
+    Ordner liegt dieselbe Anordnung wie in der eigenen Ablage
+    (`<id>.json` + `<id>/` mit den Bildern).
+  - **Jeder Pfad zu einem Buch geht über `Buchorte.wurzel(fuer:)`**
+    (`Ablage.datei`, `Ablage.loeschen`, `Bildarchiv.ordner`), nie direkt
+    über `Wolke.wurzel`. Buch in einem Ordner wird koordiniert gelesen
+    (`Buchdatei.koordiniert`, lädt aus iCloud). Konfliktfassungen werden
+    auch in den Ordnern gesucht.
+  - Verschieben (`umziehen`): erst alles koordiniert kopieren (JSON
+    zuletzt), Anzahl prüfen, zuordnen, dann die Quelle löschen. Bricht es
+    ab, bleibt das Buch an der alten Stelle.
+  - Oberfläche `Views/SpeicherortView.swift`: Regal → Buch gedrückt halten
+    oder nach links wischen → „Speicherort…" (eigene Ablage / Ordner /
+    „Anderen Ordner wählen…"), Regal oben links „Geteilte Ordner" (einbinden,
+    „Nicht mehr einbinden" — Dateien bleiben), Anleitung zum Teilen. Beim
+    Anlegen eines Buches Auswahl „Speicherort" (Vorgabe eigene Ablage). Im
+    Regal steht bei Büchern im Ordner der Ordnername und wer zuletzt
+    geändert hat; wurde es in den letzten 10 min auf einem ANDEREN Gerät
+    gesichert, fragt das Öffnen nach. Löschen-Rückfrage sagt, dass es für
+    alle weg ist. Funktionssuche: „Buch mit anderen teilen".
+  - **Grenzen:** kein gleichzeitiges Bearbeiten (eine Fassung gewinnt, die
+    andere wird Konfliktfassung); Duplizieren legt in die eigene Ablage;
+    Vorschaudateien und Miniaturen bleiben je Gerät. **Nicht gemessen:**
+    auf einem Gerät — weder Einbinden eines fremden geteilten Ordners noch
+    Lesezeichen nach Neustart noch Umzug großer Bücher.
 - **Handarbeit zurücksetzen, je Abschnitt** (ab 1.0.20 nur umbenannt;
   Frage des Nutzers 11/2026: „dass es tatsächlich eine Funktion gibt,
   manuelle Verschiebungen quasi wieder zurückzusetzen … nicht nur global …
@@ -1812,7 +1853,7 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
   das des Reisebuchs, zwei Apps dürfen keinen Typ gemeinsam exportieren.
 - Versionierung: `MARKETING_VERSION`/`CURRENT_PROJECT_VERSION` je zweimal im
   pbxproj, je Arbeitseinheit Patch UND Build +1. Verlauf: 1.0.0 (1), 1.0.1 (2),
-  1.0.2 (3), 1.0.3 (4), 1.0.4 (5), 1.0.5 (6), 1.0.6 (7), 1.0.7 (8), 1.0.8 (9), 1.0.9 (10), 1.0.10 (11), 1.0.11 (12), 1.0.12 (13), 1.0.13 (14), 1.0.14 (15), 1.0.15 (16), 1.0.16 (17), 1.0.17 (18), 1.0.18 (19), 1.0.19 (20), 1.0.20 (21), 1.0.21 (22), 1.0.22 (23), 1.0.23 (24), 1.0.24 (25), 1.0.25 (26), 1.0.26 (27), 1.0.27 (28), 1.0.28 (29), 1.0.29 (30), 1.0.30 (31), 1.0.31 (32), 1.0.32 (33), 1.0.33 (34), 1.0.34 (35), 1.0.35 (36), 1.0.36 (37), 1.0.37 (38), 1.0.38 (39), 1.0.39 (40), 1.0.40 (41), 1.0.41 (42), 1.0.42 (43), 1.0.43 (44), 1.0.44 (45), 1.0.45 (46), 1.0.46 (47), 1.0.47 (48), 1.0.48 (49), 1.0.49 (50), 1.0.50 (51), 1.0.51 (52), 1.0.52 (53), 1.0.53 (54), 1.0.54 (55), 1.0.55 (56), 1.0.56 (57), 1.0.57 (58), 1.0.58 (59), 1.0.59 (60), 1.0.60 (61), 1.0.61 (62), 1.0.62 (63), 1.0.63 (64), 1.0.64 (65), 1.0.65 (66), 1.0.66 (67), 1.0.67 (68), 1.0.68 (69), 1.0.69 (70), 1.0.70 (71), 1.0.71 (72), 1.0.72 (73), 1.0.73 (74), 1.0.74 (75), 1.0.75 (76), 1.0.76 (77), 1.0.77 (78), 1.0.78 (79), 1.0.79 (80), 1.0.80 (81), 1.0.81 (82), 1.0.82 (83), 1.0.83 (84), 1.0.84 (85), 1.0.85 (86), 1.0.86 (87), 1.0.87 (88). `DEVELOPMENT_TEAM = F4989GSTWS`,
+  1.0.2 (3), 1.0.3 (4), 1.0.4 (5), 1.0.5 (6), 1.0.6 (7), 1.0.7 (8), 1.0.8 (9), 1.0.9 (10), 1.0.10 (11), 1.0.11 (12), 1.0.12 (13), 1.0.13 (14), 1.0.14 (15), 1.0.15 (16), 1.0.16 (17), 1.0.17 (18), 1.0.18 (19), 1.0.19 (20), 1.0.20 (21), 1.0.21 (22), 1.0.22 (23), 1.0.23 (24), 1.0.24 (25), 1.0.25 (26), 1.0.26 (27), 1.0.27 (28), 1.0.28 (29), 1.0.29 (30), 1.0.30 (31), 1.0.31 (32), 1.0.32 (33), 1.0.33 (34), 1.0.34 (35), 1.0.35 (36), 1.0.36 (37), 1.0.37 (38), 1.0.38 (39), 1.0.39 (40), 1.0.40 (41), 1.0.41 (42), 1.0.42 (43), 1.0.43 (44), 1.0.44 (45), 1.0.45 (46), 1.0.46 (47), 1.0.47 (48), 1.0.48 (49), 1.0.49 (50), 1.0.50 (51), 1.0.51 (52), 1.0.52 (53), 1.0.53 (54), 1.0.54 (55), 1.0.55 (56), 1.0.56 (57), 1.0.57 (58), 1.0.58 (59), 1.0.59 (60), 1.0.60 (61), 1.0.61 (62), 1.0.62 (63), 1.0.63 (64), 1.0.64 (65), 1.0.65 (66), 1.0.66 (67), 1.0.67 (68), 1.0.68 (69), 1.0.69 (70), 1.0.70 (71), 1.0.71 (72), 1.0.72 (73), 1.0.73 (74), 1.0.74 (75), 1.0.75 (76), 1.0.76 (77), 1.0.77 (78), 1.0.78 (79), 1.0.79 (80), 1.0.80 (81), 1.0.81 (82), 1.0.82 (83), 1.0.83 (84), 1.0.84 (85), 1.0.85 (86), 1.0.86 (87), 1.0.87 (88), 1.0.88 (89). `DEVELOPMENT_TEAM = F4989GSTWS`,
   `ITSAppUsesNonExemptEncryption = NO` (Info.plist UND Build-Einstellung).
   Mac Catalyst wie im Reisebuch.
 
@@ -2078,3 +2119,7 @@ allem, was das Reisebuch an Bearbeitung, Prüfung und PDF kann:
 - **1.0.87 (Build 88)**, 12/2026: Seitenleiste mit kleinen Seitenbildern
   links neben den Seiten, Tipp springt zur Seite, Kapitelnamen als
   Zwischenüberschrift. **Nicht gemessen:** auf einem Gerät.
+- **1.0.88 (Build 89)**, 12/2026: Speicherort je Buch — eigene Ablage oder
+  ein eingebundener (in „Dateien" geteilter) iCloud-Drive-Ordner; Bücher
+  verschieben, beim Anlegen wählen, Ordner einbinden. **Nicht gemessen:**
+  auf einem Gerät.

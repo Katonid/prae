@@ -26,6 +26,14 @@ struct RegalView: View {
     @State private var abbruch: (() -> Void)?
     // KAPITELWEISE (ab 1.0.13): Sicherungsdateien eines oder aller Bücher.
     @State private var sicherung: Sicherungswunsch?
+    // KAPITELWEISE (ab 1.0.88): Speicherort je Buch, geteilte Ordner.
+    @State private var speicherort: Ortswunsch?
+    @State private var womoeglichOffen: Reise?
+
+    struct Ortswunsch: Identifiable {
+        let id = UUID()
+        let reise: Reise?
+    }
 
     struct Sicherungswunsch: Identifiable {
         let id = UUID()
@@ -48,6 +56,14 @@ struct RegalView: View {
                         einstellungen = true
                     } label: {
                         Label("Einstellungen", systemImage: "gearshape")
+                    }
+                }
+                // KAPITELWEISE (ab 1.0.88): geteilte Ordner einbinden.
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        speicherort = Ortswunsch(reise: nil)
+                    } label: {
+                        Label("Geteilte Ordner", systemImage: "folder.badge.person.crop")
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
@@ -77,6 +93,10 @@ struct RegalView: View {
             .arbeitsanzeige(arbeit, titel: "Buchdatei", abbrechen: abbruch)
             .sheet(item: $sicherung) { wunsch in
                 Teilenblatt(gegenstaende: wunsch.orte)
+            }
+            .sheet(item: $speicherort) { wunsch in
+                SpeicherortView(reise: wunsch.reise)
+                    .environmentObject(regal)
             }
             // Eine hereingereichte Buchdatei — aus „Dateien", per AirDrop
             // oder über den Wähler in den Einstellungen. Die Frage steht
@@ -141,9 +161,10 @@ struct RegalView: View {
             // Wege nebeneinander (Alert ohne Vorlagen, Blatt mit) wären
             // zwei Fassungen derselben Sache und liefen auseinander.
             .sheet(isPresented: $anlegenOffen) {
-                NeueReiseBlatt(titel: $neuerTitel) { aussehen, druckerei in
+                NeueReiseBlatt(titel: $neuerTitel) { aussehen, druckerei, ordner in
                     let neu = regal.anlegen(titel: neuerTitel,
-                                            aussehen: aussehen, druckerei: druckerei)
+                                            aussehen: aussehen, druckerei: druckerei,
+                                            ordner: ordner)
                     regal.oeffnen(neu)
                 }
             }
@@ -174,6 +195,18 @@ struct RegalView: View {
             } message: {
                 Text(kopiert ?? "")
             }
+            .alert("Gerade woanders bearbeitet?", isPresented: .init(
+                get: { womoeglichOffen != nil },
+                set: { if !$0 { womoeglichOffen = nil } }
+            )) {
+                Button("Trotzdem öffnen") {
+                    if let reise = womoeglichOffen { regal.oeffnen(reise) }
+                    womoeglichOffen = nil
+                }
+                Button("Abbrechen", role: .cancel) { womoeglichOffen = nil }
+            } message: {
+                Text("\u{201E}\(womoeglichOffen?.anzeigename ?? "")\u{201C} wurde vor wenigen Minuten auf \u{201E}\(womoeglichOffen?.geaendertAuf ?? "")\u{201C} geändert. Arbeiten zwei Geräte gleichzeitig daran, setzt sich nur eine Fassung durch — die andere landet als Konfliktfassung in den Einstellungen.")
+            }
             .alert("Buch löschen?", isPresented: .init(
                 get: { zuLoeschen != nil },
                 set: { if !$0 { zuLoeschen = nil } }
@@ -184,7 +217,11 @@ struct RegalView: View {
                 }
                 Button("Abbrechen", role: .cancel) { zuLoeschen = nil }
             } message: {
-                Text("Alle Seiten, Texte und Fotos dieses Buches werden vom Gerät gelöscht. Das lässt sich nicht rückgängig machen.")
+                if let reise = zuLoeschen, let ordner = Buchorte.ordner(fuer: reise.id) {
+                    Text("Das Buch liegt im Ordner \u{201E}\(ordner.lastPathComponent)\u{201C}. Es wird mit allen Seiten, Texten und Fotos aus diesem Ordner gelöscht — auch für alle, mit denen der Ordner geteilt ist. Das lässt sich nicht rückgängig machen.")
+                } else {
+                    Text("Alle Seiten, Texte und Fotos dieses Buches werden vom Gerät gelöscht. Das lässt sich nicht rückgängig machen.")
+                }
             }
         }
         .fullScreenCover(item: $regal.offen) { werk in
@@ -409,7 +446,11 @@ struct RegalView: View {
             }
             ForEach(regal.reisen) { reise in
                 Button {
-                    regal.oeffnen(reise)
+                    if anderswoGeradeGeaendert(reise) {
+                        womoeglichOffen = reise
+                    } else {
+                        regal.oeffnen(reise)
+                    }
                 } label: {
                     ReiseZeile(reise: reise)
                 }
@@ -420,6 +461,8 @@ struct RegalView: View {
                         .tint(.accentColor)
                     Button("Umbenennen") { umbenennen(reise) }
                         .tint(.gray)
+                    Button("Speicherort") { speicherort = Ortswunsch(reise: reise) }
+                        .tint(.indigo)
                 }
                 .swipeActions(edge: .leading) {
                     Button("Sichern") { sichern([reise]) }
@@ -433,6 +476,9 @@ struct RegalView: View {
                         sichern([reise])
                     }
                     Button("Umbenennen", systemImage: "pencil") { umbenennen(reise) }
+                    Button("Speicherort\u{2026}", systemImage: "folder") {
+                        speicherort = Ortswunsch(reise: reise)
+                    }
                     Button("Duplizieren", systemImage: "plus.square.on.square") {
                         duplizieren(reise)
                     }
@@ -446,6 +492,17 @@ struct RegalView: View {
             }
         }
         .listStyle(.insetGrouped)
+        .refreshable { regal.neuLesen() }
+    }
+
+    /// KAPITELWEISE (ab 1.0.88): Ein Buch in einem geteilten Ordner, das
+    /// in den letzten zehn Minuten auf einem ANDEREN Gerät gesichert wurde,
+    /// ist dort womöglich noch offen.
+    private func anderswoGeradeGeaendert(_ reise: Reise) -> Bool {
+        guard Buchorte.ordner(fuer: reise.id) != nil,
+              let geraet = reise.geaendertAuf, !geraet.isEmpty,
+              geraet != Geraetename.eigener else { return false }
+        return Date().timeIntervalSince(reise.geaendert) < 600
     }
 
     /// Schreibt für jedes Buch eine `.kapitelweise`-Datei (das ganze Buch
@@ -513,6 +570,13 @@ private struct ReiseZeile: View {
                 Text(zusammenfassung)
                     .font(.caption)
                     .foregroundStyle(.tertiary)
+                // KAPITELWEISE (ab 1.0.88): Bücher in einem eingebundenen
+                // (geteilten) Ordner sagen es — und wer zuletzt daran war.
+                if let ordner = Buchorte.ordner(fuer: reise.id) {
+                    Label(ortszeile(ordner), systemImage: "folder.badge.person.crop")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
             }
             // Die Spalte nimmt die Breite, die übrig ist, statt sich einen
             // `Spacer` danebenzustellen: Eine `VStack` in einer `HStack`
@@ -524,6 +588,15 @@ private struct ReiseZeile: View {
                 .foregroundStyle(.tertiary)
         }
         .padding(.vertical, 4)
+    }
+
+    private func ortszeile(_ ordner: URL) -> String {
+        var text = "Ordner \u{201E}\(ordner.lastPathComponent)\u{201C}"
+        if let geraet = reise.geaendertAuf, !geraet.isEmpty {
+            let wann = reise.geaendert.formatted(.relative(presentation: .named))
+            text += " \u{00B7} zuletzt geändert auf \(geraet), \(wann)"
+        }
+        return text
     }
 
     private var zusammenfassung: String {
@@ -602,11 +675,15 @@ private struct Vorschaubild: View {
 // beim Deutschland-Ticket-Filter der Abfahrtstafel).
 private struct NeueReiseBlatt: View {
     @Binding var titel: String
-    let anlegen: (Vorlage?, Vorlage?) -> Void
+    let anlegen: (Vorlage?, Vorlage?, URL?) -> Void
     @Environment(\.dismiss) private var schliessen
     @State private var vorlagen: [Vorlage] = []
     @State private var aussehen: UUID?
     @State private var druckerei: UUID?
+    // KAPITELWEISE (ab 1.0.88): wohin das neue Buch kommt. Vorgabe ist die
+    // eigene Ablage — geteilt wird nur, was man bewusst in einen Ordner legt.
+    @State private var ordner: [URL] = []
+    @State private var ort: String = ""
 
     var body: some View {
         NavigationStack {
@@ -632,9 +709,23 @@ private struct NeueReiseBlatt: View {
                     }
                 }
 
+                if !ordner.isEmpty {
+                    Section {
+                        Picker("Speicherort", selection: $ort) {
+                            Text("Eigene Ablage").tag("")
+                            ForEach(ordner, id: \.path) { eintrag in
+                                Text(eintrag.lastPathComponent).tag(eintrag.path)
+                            }
+                        }
+                    } footer: {
+                        Text("Nur Bücher in einem geteilten Ordner sehen auch andere. Später ändern: im Regal Buch gedrückt halten \u{2192} \u{201E}Speicherort\u{2026}\u{201C}.")
+                    }
+                }
+
                 Section {
                     Button("Anlegen") {
-                        anlegen(vorlage(.aussehen, aussehen), vorlage(.druckerei, druckerei))
+                        anlegen(vorlage(.aussehen, aussehen), vorlage(.druckerei, druckerei),
+                                ordner.first { $0.path == ort })
                         schliessen()
                     }
                 }
@@ -650,6 +741,7 @@ private struct NeueReiseBlatt: View {
                 vorlagen = Vorlagenablage.alle()
                 aussehen = Vorlagenablage.vorgabe(.aussehen)?.id
                 druckerei = Vorlagenablage.vorgabe(.druckerei)?.id
+                ordner = Buchorte.alleOrdner
             }
         }
     }

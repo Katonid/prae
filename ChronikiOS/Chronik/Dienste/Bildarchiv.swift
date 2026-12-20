@@ -56,7 +56,8 @@ final class Bildarchiv {
     // `Wolke` — sonst läge das Buch in iCloud und seine Bilder auf dem
     // Gerät.
     func ordner(_ reise: UUID) -> URL {
-        let wurzel = Wolke.wurzel
+        // Je Buch (ab 1.0.88): neben DESSEN Buchdatei, auch im geteilten Ordner.
+        let wurzel = Buchorte.wurzel(fuer: reise)
             .appendingPathComponent(reise.uuidString, isDirectory: true)
             .appendingPathComponent("Bilder", isDirectory: true)
         try? dateien.createDirectory(at: wurzel, withIntermediateDirectories: true)
