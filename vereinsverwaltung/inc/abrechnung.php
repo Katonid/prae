@@ -20,6 +20,7 @@ const ABRECHNUNG_ARTEN = [
     // 'pacht', 'strom', 'arbeitsstunden' folgen
 ];
 const MAILS_JE_SCHRITT = 10;
+const ZUSATZ_HOECHSTENS = 1000; // Zeichen im ergänzenden Text eines Briefs
 
 function abrechnung_tabellen_sql(): string
 {
@@ -217,8 +218,9 @@ function lauf_werte_einfrieren(string $art): array
 {
     $werte = [];
     foreach (WERTE as $k => $d) {
-        if (in_array($d[0], ['verein', $art], true)) $werte[$k] = wert($k);
+        if (in_array($d[0], ['verein', 'bilder', $art], true)) $werte[$k] = wert($k);
     }
+    foreach (array_keys(BILDER) as $k) $werte[$k] = wert($k);
     return $werte;
 }
 
@@ -289,6 +291,7 @@ function pdf_laden(): void
     if (!class_exists('FPDF', false)) {
         if (!defined('FPDF_FONTPATH')) define('FPDF_FONTPATH', __DIR__ . '/../lib/fpdf/font/');
         require_once __DIR__ . '/../lib/fpdf/fpdf.php';
+        require_once __DIR__ . '/pdfbild.php';
     }
 }
 
@@ -346,7 +349,7 @@ function utf8_codepunkt(string $z): int
 function briefe_pdf(array $lauf, array $postenListe): string
 {
     pdf_laden();
-    $pdf = new FPDF('P', 'mm', 'A4');
+    $pdf = new VereinsPdf('P', 'mm', 'A4');
     $pdf->SetCreator(pdf_text('Vereinsverwaltung ' . FASSUNG));
     $pdf->SetTitle(pdf_text(ABRECHNUNG_ARTEN[$lauf['art']] . ' ' . $lauf['jahr']));
     $pdf->SetAutoPageBreak(true, 15);
@@ -357,7 +360,7 @@ function briefe_pdf(array $lauf, array $postenListe): string
 }
 
 /** Ein Brief im Aufbau der bisherigen Serienbriefe (Adressfeld nach DIN 5008 für Fensterumschläge). */
-function brief_seite(FPDF $pdf, array $lauf, array $p): void
+function brief_seite(VereinsPdf $pdf, array $lauf, array $p): void
 {
     $w = $lauf['daten']['werte'];
     $f = platzhalter($lauf, $p);
@@ -369,10 +372,23 @@ function brief_seite(FPDF $pdf, array $lauf, array $p): void
     foreach ([105, 148.5, 210] as $y) $pdf->Line(4, $y, $y === 148.5 ? 9 : 7, $y);
     $pdf->SetDrawColor(0);
 
+    // Logo: links oben oder rechts über dem Briefkopf (höchstens 30 mm hoch, damit das Adressfeld frei bleibt)
+    $logo = (string)($w['bild_logo'] ?? '');
+    $logoBreite = max(10, min(80, (int)($w['logo_breite'] ?? 35)));
+    $kopfOben = 12;
+    if ($logo !== '') {
+        if (($w['logo_ort'] ?? 'links') === 'rechts') {
+            $breite = $pdf->bildBreite($logo, $logoBreite, 30);
+            $kopfOben = 10 + $pdf->bild($logo, 190 - $breite, 10, $logoBreite, 30) + 3;
+        } else {
+            $pdf->bild($logo, 25, 10, $logoBreite, 30);
+        }
+    }
+
     // Briefkopf oben rechts
     $pdf->SetFont('Helvetica', 'B', 9);
     $zeilen = array_values(array_filter(array_map('trim', preg_split('/\R/', (string)($w['verein_briefkopf'] ?? ''))), 'strlen'));
-    $pdf->SetXY(125, 12);
+    $pdf->SetXY(125, $kopfOben);
     foreach ($zeilen as $i => $z) {
         if ($i === 1) $pdf->SetFont('Helvetica', '', 8);
         $pdf->SetX(125);
@@ -425,9 +441,22 @@ function brief_seite(FPDF $pdf, array $lauf, array $p): void
     $pdf->SetFont('Helvetica', '', 11);
     $schluss = $p['lastschrift'] ? ($w['beitrag_lastschrift'] ?? '') : ($w['beitrag_ueberweisung'] ?? '');
     $pdf->MultiCell(165, 5.5, $t(text_fuellen($schluss, $f)), 0, 'L');
+    // Ergänzender Text nur für dieses Mitglied (seit 1.6.0, Seite „Abrechnung" → „Text ergänzen")
+    $zusatz = trim((string)($p['zusatz'] ?? ''));
+    if ($zusatz !== '') {
+        $pdf->Ln(3);
+        $pdf->MultiCell(165, 5.5, $t(text_fuellen($zusatz, $f)), 0, 'L');
+    }
     $pdf->Ln(6);
     $pdf->MultiCell(165, 5.5, $t(text_fuellen($w['beitrag_gruss'] ?? '', $f)));
-    $pdf->Ln(12);
+    $unterschrift = (string)($w['bild_unterschrift'] ?? '');
+    if ($unterschrift !== '') {
+        $breite = max(10, min(80, (int)($w['unterschrift_breite'] ?? 45)));
+        $hoch = $pdf->bild($unterschrift, 25, $pdf->GetY() + 1, $breite, 20);
+        $pdf->SetY($pdf->GetY() + $hoch + 2);
+    } else {
+        $pdf->Ln(12);
+    }
     foreach ([$w['kassenwart_name'] ?? '', $w['kassenwart_rolle'] ?? ''] as $z) {
         if (trim($z) !== '') $pdf->Cell(165, 5.5, $t($z), 0, 1);
     }

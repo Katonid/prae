@@ -261,6 +261,28 @@ Vorgabe (Briefkopf, IBAN, Gläubiger-ID trägt der Nutzer selbst ein).
 - Protokoll-Verweis (`$GLOBALS['protokoll_link']`) ist immer ein **Array**
   für `url()`, kein fertiger Text (1.5.0 hatte Text → „Änderungen" brach ab;
   die Seite verträgt seit 1.5.1 beides).
+- **Logo und Unterschrift (seit 1.6.0)**: als `jpg;BASE64`/`png;BASE64` in
+  `vv_werte` (`bild_logo`, `bild_unterschrift`), hochgeladen auf `preise`.
+  Braucht `wert MEDIUMTEXT` – ältere Tabellen haben TEXT (64 KB); dann zeigt
+  die Seite das `ALTER TABLE` an (`werte_spalte_reicht()`). Beim Hochladen
+  wird das Bild probehalber in ein PDF gesetzt (FPDF kann z. B. kein
+  16-Bit-PNG). `VereinsPdf` (inc/pdfbild.php) liest Bilder aus dem Speicher
+  (`getimagesizefromstring`, `php://memory`) – keine Datei, keine
+  Erweiterung. Logo links oder rechts (dann rutscht der Briefkopf darunter),
+  höchstens 30 mm hoch; Unterschrift höchstens 20 mm. Bilder werden wie die
+  Texte im Lauf eingefroren.
+- **Ergänzender Text je Brief (seit 1.6.0)**: `zusatz` im JSON des Postens,
+  „Text ergänzen" in der Mitgliederliste des Laufs; nur solange die Mail an
+  das Mitglied nicht verschickt ist. Steht nach dem Abbuchungssatz.
+- `hinweis()` nimmt `<div>` statt `<p>`, sobald der Text `<pre>`/Listen
+  enthält – sonst reißt der Browser den Kasten auseinander (SQL stand
+  außerhalb der roten Meldung).
+- **Nach jedem Merge prüfen, ob GitHub Pages wirklich die neue Zip
+  ausliefert** (`unzip -p … inc/start.php | grep FASSUNG`). 1.5.1: der
+  Pages-Lauf scheiterte bei GitHub („Deployment failed, try again later"),
+  der Nutzer installierte zweimal die alte 1.5.0. Ein Neustart DESSELBEN
+  Laufs scheitert an doppeltem Artefakt → frischen Lauf anstoßen:
+  `gh api -X POST repos/Katonid/prae/actions/workflows/pages.yml/dispatches -f ref=main`.
 - Rechte: Seiten `abrechnung` und `preise` brauchen `kasse`.
 - Test im Container: `aiosmtpd` mit STARTTLS (selbst signiert) auf Port
   2587, PHP mit `-d openssl.cafile=…/cert.pem`. Falle: aiosmtpd antwortet

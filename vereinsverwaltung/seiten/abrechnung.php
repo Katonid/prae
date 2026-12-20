@@ -276,6 +276,24 @@ if (speichern_angefragt()) {
                 meldung($gut . ' E-Mails verschickt.' . ($rest ? ' Noch ' . $rest . ' offen – es geht automatisch weiter.' : ''));
                 if ($rest && $gut) weiter(['seite' => 'abrechnung', 'lauf' => $laufId, 'weiter_senden' => 1], 'versand');
             }
+        } elseif ($aktion === 'zusatz') {
+            $id = (int)eingabe('posten');
+            $text = str_replace("\r\n", "\n", trim((string)($_POST['zusatz'] ?? '')));
+            $p = array_values(array_filter(lauf_posten($laufId), fn($p) => $p['id'] === $id))[0] ?? null;
+            if (!$p) throw new RuntimeException('Diesen Brief gibt es in diesem Lauf nicht.');
+            if ($p['mail_gesendet'] !== null) throw new RuntimeException('Die E-Mail an dieses Mitglied ist schon verschickt – der Brief lässt sich nicht mehr ändern.');
+            if (mb_strlen($text) > ZUSATZ_HOECHSTENS) throw new RuntimeException('Der Text ist zu lang (höchstens ' . ZUSATZ_HOECHSTENS . ' Zeichen).');
+            $vorher = trim((string)($p['zusatz'] ?? ''));
+            if ($vorher !== $text) {
+                $daten = json_decode((string)(abfrage('SELECT daten FROM vv_abrechnung_posten WHERE id = ? AND lauf = ?', [$id, $laufId])[0]['daten'] ?? '{}'), true) ?: [];
+                $daten['zusatz'] = $text;
+                abfrage('UPDATE vv_abrechnung_posten SET daten = ? WHERE id = ? AND lauf = ? AND mail_gesendet IS NULL',
+                    [json_encode($daten, JSON_UNESCAPED_UNICODE), $id, $laufId]);
+                protokollieren('geändert', 'vv_abrechnung_posten', 'Lauf ' . $laufId . ': Brief an ' . trim($p['name'] . ', ' . $p['vorname'], ', '),
+                    ['Ergänzender Text' => $vorher], ['Ergänzender Text' => $text]);
+                meldung($text === '' ? 'Ergänzender Text entfernt.' : 'Ergänzender Text gespeichert – er steht jetzt im Brief an ' . e(trim($p['vorname'] . ' ' . $p['name'])) . '.');
+            }
+            weiter(['seite' => 'abrechnung', 'lauf' => $laufId], 'brief-' . $id);
         } elseif ($aktion === 'zu_brief') {
             $id = (int)eingabe('posten');
             $n = ausfuehren("UPDATE vv_abrechnung_posten SET versand = 'brief' WHERE id = ? AND lauf = ? AND mail_gesendet IS NULL", [$id, $laufId]);
@@ -454,8 +472,25 @@ $ueberweisung = array_values(array_filter($posten, fn($p) => !$p['lastschrift'])
               <?= $p['mail_gesendet'] ? '<span class="etikett gut">verschickt</span>' : ($p['mail_fehler'] ? '<span class="etikett warnung">Fehler</span>' : '') ?>
             <?php else: ?><span class="etikett">Brief</span><?php endif; ?></td>
         <td><?= $p['lastschrift'] ? ($p['erst'] ? 'Erstlastschrift' : 'Lastschrift') : '<span class="etikett warnung">Überweisung</span>' ?></td>
-        <td><a href="<?= e(url(['seite' => 'abrechnung', 'lauf' => $laufId, 'brief' => $p['id']])) ?>" target="_blank" rel="noopener">Brief</a></td>
+        <td class="aktionen"><a href="<?= e(url(['seite' => 'abrechnung', 'lauf' => $laufId, 'brief' => $p['id']])) ?>" target="_blank" rel="noopener">Brief</a>
+          <?php if (!$verworfen && $p['mail_gesendet'] === null): ?>
+            · <a href="<?= e(url(['seite' => 'abrechnung', 'lauf' => $laufId, 'ergaenzen' => $p['id']])) ?>#brief-<?= e($p['id']) ?>"><?= trim((string)($p['zusatz'] ?? '')) !== '' ? 'Text ändern' : 'Text ergänzen' ?></a>
+          <?php endif; ?>
+          <?php if (trim((string)($p['zusatz'] ?? '')) !== ''): ?> <span class="etikett">ergänzt</span><?php endif; ?></td>
       </tr>
+      <?php if ((int)($_GET['ergaenzen'] ?? 0) === $p['id'] && !$verworfen && $p['mail_gesendet'] === null): ?>
+      <tr id="brief-<?= e($p['id']) ?>" class="ergaenzen"><td colspan="5">
+        <form method="post" class="bearbeiten">
+          <?= formschutz_feld() ?><input type="hidden" name="aktion" value="zusatz"><input type="hidden" name="posten" value="<?= e($p['id']) ?>">
+          <label class="ganz">Ergänzender Text im Brief an <?= e(trim($p['vorname'] . ' ' . $p['name'])) ?>
+            <textarea name="zusatz" rows="4" maxlength="<?= ZUSATZ_HOECHSTENS ?>" autofocus><?= e($p['zusatz'] ?? '') ?></textarea>
+            <span class="leise">Steht nach dem Satz zur Abbuchung und vor dem Gruß – nur in diesem einen Brief. Platzhalter wie {vorname} gehen auch.
+              Leer speichern entfernt den Text.</span></label>
+          <div class="knoepfe links"><button type="submit" class="knopf">Speichern</button>
+            <a class="knopf leicht" href="<?= e(url(['seite' => 'abrechnung', 'lauf' => $laufId])) ?>">Abbrechen</a></div>
+        </form>
+      </td></tr>
+      <?php endif; ?>
     <?php endforeach; ?>
     </tbody>
   </table></div>

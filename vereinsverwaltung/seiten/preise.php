@@ -23,10 +23,45 @@ $geld_lesen = function (string $feld): ?string {
     return rtrim(rtrim(number_format($z, 4, '.', ''), '0'), '.');
 };
 
+// Zu große Datei: PHP verwirft dann das ganze Formular (auch den Formschutz) – verständlich melden
+if ($_SERVER['REQUEST_METHOD'] === 'POST' && !$_POST && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+    meldung('Das Bild ist zu groß für den Server (erlaubt: ' . e((string)ini_get('post_max_size')) . '). Bitte ein kleineres Bild nehmen.', 'fehler');
+    weiter(['seite' => 'preise'], 'bilder-hochladen');
+}
+
 if (speichern_angefragt()) {
     $fehler = [];
     $neu = [];
     $gruppe = eingabe('gruppe');
+
+    // Logo / Unterschrift hochladen oder entfernen
+    if ($gruppe === 'bild') {
+        $k = eingabe('bild');
+        if (isset(BILDER[$k])) {
+            try {
+                if (eingabe('aktion') === 'entfernen') {
+                    wert_setzen($k, '');
+                    protokollieren('geändert', 'vv_werte', BILDER[$k] . ' entfernt', [BILDER[$k] => 'Bild'], [BILDER[$k] => '']);
+                    meldung(e(BILDER[$k]) . ' entfernt.');
+                } else {
+                    $wert = bild_annehmen($_FILES['datei'] ?? []);
+                    if (!werte_spalte_reicht(strlen($wert))) {
+                        throw new RuntimeException('Für Bilder ist die Tabelle noch zu klein. Bitte einmal in phpMyAdmin (Reiter <b>SQL</b>) ausführen und danach noch einmal hochladen:'
+                            . '<pre class="code">' . e(werte_groesser_sql()) . '</pre>');
+                    }
+                    wert_setzen($k, $wert);
+                    protokollieren('geändert', 'vv_werte', BILDER[$k] . ' hochgeladen', [], [BILDER[$k] => 'neues Bild (' . round(strlen($wert) * 3 / 4 / 1024) . ' KB)']);
+                    meldung(e(BILDER[$k]) . ' gespeichert. Ab jetzt erscheint das Bild in allen neu angelegten Abrechnungen.');
+                }
+            } catch (RuntimeException $f) {
+                // Meldungen aus bild_annehmen() sind Text; die SQL-Meldung oben enthält bewusst HTML
+                meldung(str_contains($f->getMessage(), '<pre') ? $f->getMessage() : e($f->getMessage()), 'fehler');
+            } catch (mysqli_sql_exception $f) {
+                meldung(schreibfehler_text($f), 'fehler');
+            }
+        }
+        weiter(['seite' => 'preise'], 'bilder-hochladen');
+    }
     foreach (WERTE as $k => [$g, $titel, $art]) {
         if ($g !== $gruppe) continue;
         if ($art === 'passwort') {
@@ -39,6 +74,10 @@ if (speichern_angefragt()) {
             if ($w === null) { $fehler[] = '„' . $titel . '" ist kein gültiger Betrag.'; continue; }
         } elseif ($art === 'zahl' && $w !== '' && (!preg_match('/^\d+$/', $w) || (int)$w < 1 || (int)$w > 65535)) {
             $fehler[] = '„' . $titel . '" muss eine ganze Zahl sein.'; continue;
+        } elseif ($g === 'bilder' && $art === 'zahl' && ($w === '' || (int)$w < 10 || (int)$w > 80)) {
+            $fehler[] = '„' . $titel . '" muss zwischen 10 und 80 liegen.'; continue;
+        } elseif (str_starts_with($art, 'auswahl:') && !in_array($w, explode('|', substr($art, 8)), true)) {
+            $fehler[] = '„' . $titel . '" ist keine der möglichen Angaben.'; continue;
         } elseif ($art === 'email' && $w !== '' && !filter_var($w, FILTER_VALIDATE_EMAIL)) {
             $fehler[] = '„' . $titel . '" ist keine gültige E-Mail-Adresse.'; continue;
         } elseif ($k === 'verein_iban' && $w !== '') {
@@ -168,6 +207,10 @@ function wert_feld(string $k): string
         return '<label>' . e($titel) . '<input type="password" name="' . e($k) . '" autocomplete="new-password" placeholder="'
             . ($gesetzt ? 'gespeichert – leer lassen, um es zu behalten' : 'noch nicht eingetragen') . '">' . $hilfe . '</label>';
     }
+    if (str_starts_with($art, 'auswahl:')) {
+        $moeglich = explode('|', substr($art, 8));
+        return auswahl($k, $titel, $w, array_combine($moeglich, $moeglich)) . $hilfe;
+    }
     if ($art === 'zahl') {
         return '<label>' . e($titel) . '<input type="text" inputmode="numeric" name="' . e($k) . '" value="' . e($w) . '">' . $hilfe . '</label>';
     }
@@ -221,5 +264,34 @@ $uebertragen = '<label class="schalter"><input type="checkbox" name="strom_ueber
 </nav>
 <?= gruppe_formular('preise', $beitraege, $uebertragen) ?>
 <?= gruppe_formular('verein') ?>
+<div class="karte" id="bilder-hochladen">
+  <h2>Logo und Unterschrift</h2>
+  <p class="leise">JPEG oder PNG, höchstens 2 MB. Die Bilder werden in der Datenbank gespeichert und erscheinen in allen Briefen
+    neu angelegter Abrechnungen. Für die Unterschrift: auf weißem Papier unterschreiben, abfotografieren oder einscannen und eng zuschneiden.</p>
+  <div class="bilder-raster">
+  <?php foreach (BILDER as $k => $name): [$typ, $daten] = bild_zerlegen(wert($k)); ?>
+    <div class="bild-feld">
+      <h3><?= e($name) ?></h3>
+      <?php if ($daten !== ''): ?>
+        <img src="data:image/<?= $typ === 'png' ? 'png' : 'jpeg' ?>;base64,<?= base64_encode($daten) ?>" alt="<?= e($name) ?>" class="bild-vorschau">
+      <?php else: ?>
+        <p class="leise">Noch kein Bild.</p>
+      <?php endif; ?>
+      <form method="post" enctype="multipart/form-data" class="bearbeiten">
+        <?= formschutz_feld() ?><input type="hidden" name="gruppe" value="bild"><input type="hidden" name="bild" value="<?= e($k) ?>">
+        <label><?= $daten !== '' ? 'Anderes Bild wählen' : 'Bild wählen' ?><input type="file" name="datei" accept="image/jpeg,image/png"></label>
+        <div class="knoepfe links"><button type="submit" class="knopf">Hochladen</button></div>
+      </form>
+      <?php if ($daten !== ''): ?>
+      <form method="post">
+        <?= formschutz_feld() ?><input type="hidden" name="gruppe" value="bild"><input type="hidden" name="bild" value="<?= e($k) ?>"><input type="hidden" name="aktion" value="entfernen">
+        <button type="submit" class="knopf leicht klein">Bild entfernen</button>
+      </form>
+      <?php endif; ?>
+    </div>
+  <?php endforeach; ?>
+  </div>
+</div>
+<?= gruppe_formular('bilder') ?>
 <?= gruppe_formular('versand', '<p class="leise">Die Zugangsdaten des IONOS-Postfachs bleiben in der Datenbank des Vereins; sie stehen in keiner Datei der App.</p>') ?>
 <?= gruppe_formular('beitraege', '<p class="leise">Platzhalter, die beim Erstellen ersetzt werden: ' . e(PLATZHALTER_HILFE) . '</p>') ?>
