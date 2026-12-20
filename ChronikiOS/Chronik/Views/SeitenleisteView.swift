@@ -154,6 +154,7 @@ struct SeitenleisteView: View {
 // eigenes Objekt mit EINER Verbindung, die so lange lebt wie die Leiste —
 // ein `onReceive` mit einer im Körper gebauten Kette würde bei jedem
 // Zeichnen neu verbunden, und die Entprellung finge immer wieder von vorn an.
+@MainActor
 final class Leistenwache: ObservableObject {
     @Published private(set) var zaehler = 0
     private var verbindung: AnyCancellable?
