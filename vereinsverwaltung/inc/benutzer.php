@@ -20,7 +20,7 @@ const ROLLEN = [
         'Wie „Nur ansehen", sieht dazu die Bankdaten und darf Mitgliederdaten, Zählerstände und Arbeitsstunden ändern.',
         ['aendern', 'bank']],
     'kasse' => ['Kasse',
-        'Wie „Bearbeiten", sieht dazu Kasse & Guthaben.',
+        'Wie „Bearbeiten", sieht dazu Kasse & Guthaben und macht die Abrechnungen (Preise, Briefe, E-Mails, Lastschrift).',
         ['aendern', 'bank', 'kasse']],
     'verwaltung' => ['Verwaltung',
         'Darf alles – auch das Änderungsprotokoll sehen und Benutzerkonten verwalten.',

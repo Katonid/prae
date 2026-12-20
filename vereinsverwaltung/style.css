@@ -188,3 +188,21 @@ ul.spalten { columns: 18rem; padding-left: 1.1rem; }
 .rollen td:first-child { white-space: nowrap; font-weight: 600; }
 .startpasswort { font: 600 1.2rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .05em; user-select: all; }
 .etikett.gut { background: var(--gruen-hell); color: var(--gruen); }
+
+/* 1.5.0: Preise & Abrechnung */
+.bearbeiten label.ganz { grid-column: 1 / -1; }
+.bearbeiten label .leise { display: block; font-size: .82rem; margin-top: .2rem; font-weight: normal; }
+.mit-einheit { display: flex; align-items: center; gap: .4rem; }
+.bearbeiten .mit-einheit input { margin-top: .25rem; }
+.bearbeiten label.schalter { white-space: normal; align-items: flex-start; margin: .5rem 0; }
+.bearbeiten label.schalter input { margin-top: .25rem; width: auto; display: inline-block; }
+.bearbeiten h3 { margin: 1rem 0 .3rem; font-size: 1rem; }
+.sprungmarken { display: flex; flex-wrap: wrap; gap: .4rem 1rem; margin: .4rem 0 1rem; }
+.knoepfe.links { display: flex; flex-wrap: wrap; gap: .5rem; justify-content: flex-start; }
+.schritt h2 { margin-top: 0; }
+.schritt form + form { margin-top: 1rem; padding-top: 1rem; border-top: 1px solid var(--linie); }
+.warnliste { margin: .3rem 0 1rem; padding-left: 1.2rem; }
+.warnliste li { margin: .15rem 0; }
+button[disabled] { opacity: .5; cursor: not-allowed; }
+form.eingebettet { display: inline; margin-left: .4rem; }
+.knopf.klein { padding: .15rem .55rem; font-size: .85rem; }

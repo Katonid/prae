@@ -23,6 +23,9 @@ require __DIR__ . '/inc/benutzer.php';
 require __DIR__ . '/inc/anmeldung.php';
 require __DIR__ . '/inc/layout.php';
 require __DIR__ . '/inc/schreiben.php';
+require __DIR__ . '/inc/werte.php';
+require __DIR__ . '/inc/abrechnung.php';
+require __DIR__ . '/inc/postausgang.php';
 
 sitzung_starten();
 
@@ -66,6 +69,8 @@ $seiten = [
     'ablesung' => 'Zählerstände eintragen',
     'arbeitsstunde' => 'Arbeitsstunden eintragen',
     'karte' => 'Karte',
+    'abrechnung' => 'Abrechnung',
+    'preise' => 'Preise & Vereinsdaten',
     'aenderungen' => 'Änderungen',
     'benutzer' => 'Benutzer',
     'passwort' => 'Passwort ändern',
@@ -73,7 +78,7 @@ $seiten = [
 // Welche Seite welches Recht braucht (inc/benutzer.php → ROLLEN)
 const SEITEN_RECHT = [
     'mitglied_bearbeiten' => 'aendern', 'zaehler' => 'aendern', 'ablesung' => 'aendern', 'arbeitsstunde' => 'aendern',
-    'kasse' => 'kasse', 'aenderungen' => 'protokoll', 'benutzer' => 'benutzer',
+    'kasse' => 'kasse', 'abrechnung' => 'kasse', 'preise' => 'kasse', 'aenderungen' => 'protokoll', 'benutzer' => 'benutzer',
 ];
 if (!isset($seiten[$seite])) $seite = 'mitglieder';
 // Startpasswort muss zuerst durch ein eigenes ersetzt werden

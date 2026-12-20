@@ -157,6 +157,36 @@ CREATE TABLE IF NOT EXISTS kermel.vv_benutzer (
   gesperrt_bis DATETIME NULL,
   letzte_anmeldung DATETIME NULL,
   angelegt DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS kermel.vv_werte (
+  schluessel VARCHAR(150) NOT NULL PRIMARY KEY,
+  wert TEXT NOT NULL,
+  geaendert DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS kermel.vv_abrechnung (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  art VARCHAR(20) NOT NULL,
+  jahr INT NOT NULL,
+  briefdatum DATE NOT NULL,
+  abbuchung DATE NOT NULL,
+  angelegt DATETIME NOT NULL,
+  angelegt_von VARCHAR(150) NOT NULL DEFAULT '',
+  daten MEDIUMTEXT NOT NULL,
+  probe_gesendet DATETIME NULL,
+  sepa_erstellt DATETIME NULL,
+  erst_erledigt DATETIME NULL,
+  verworfen DATETIME NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS kermel.vv_abrechnung_posten (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  lauf INT NOT NULL,
+  mitgliedsnr VARCHAR(10) NOT NULL,
+  summe DECIMAL(10,2) NOT NULL,
+  versand VARCHAR(10) NOT NULL,
+  mail_gesendet DATETIME NULL,
+  mail_fehler VARCHAR(255) NULL,
+  daten MEDIUMTEXT NOT NULL,
+  INDEX (lauf)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;</pre>
   <ol start="3">
     <li>Auf <b>OK</b> tippen. Danach oben bei „Datenbank-Benutzer" <b>vereinsansicht</b> und dieses Passwort eintragen.</li>
