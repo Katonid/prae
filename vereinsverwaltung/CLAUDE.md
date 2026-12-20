@@ -351,3 +351,28 @@ Wunsch des Nutzers 12/2026: Rundmails an einen auswählbaren Kreis, statt
 - Test: `rundmail.js` im Notizordner (Stundengrenze 4, kaputt@example.org
   wird vom Testserver abgelehnt). Im Test-Skript keine Mails löschen (rm
   wird geblockt) – neue Dateien gegen eine gemerkte Liste vergleichen.
+
+## Vorführdatenbank „vereinsdemo" (12/2026)
+
+Wunsch des Nutzers: eine Datei zum Einlesen, um dem Vorstand die App mit
+erfundenen Daten zu zeigen. `testdaten/vorfuehrung-erzeugen.py` erzeugt SQL,
+`bauen.sh` packt es als `vorfuehrdaten.zip` (phpMyAdmin liest Zip direkt;
+Download über Pages: …/vereinsverwaltung/vorfuehrdaten.zip).
+- Legt die **eigene** Datenbank `vereinsdemo` an (DROP + CREATE aller
+  Tabellen: struktur.sql + alle vv_-Tabellen, deren SQL per php aus der App
+  geholt wird – passt so immer zur Fassung). `kermel`/`verein` bleiben
+  unberührt. Erneutes Einlesen = Vorführung zurückgesetzt.
+- 20 Mitglieder (0101–0120) in 11 Haushalten: Familien mit Kindern, Paare
+  (eins mit gemeinsamer Adresse, eins unverheiratet), Singles, Ehrenmitglied,
+  passiv mit Briefpost, ermäßigt, Jugend, ohne IBAN (Überweisung), neue
+  Mitglieder mit Erstlastschrift; ein Ehemaliger. Parzellen A01–A09 mit
+  Strom, Bootsplatz, freie Plätze, Fächer, Torsender, Arbeitsstunden voll/
+  teilweise/gar nicht, Küchenverkäufe.
+- Alles erfunden: example.org, BLZ 12345678 (gültige Prüfziffer, keine
+  Bank), Gläubiger-ID der Bundesbank-Beispiel, Verein „Musterhafen",
+  Mailversand nicht eingerichtet. Am Ende GRANT für `vereinsansicht` an
+  localhost und 127.0.0.1 – fehlt einer der beiden Benutzer, meldet
+  phpMyAdmin dort einen Fehler, die Daten sind dann aber schon drin.
+- Vorführen mit einer **zweiten App-Kopie** (eigener Ordner im `web`,
+  Einrichtung mit Datenbank `vereinsdemo`), damit die echte Einrichtung
+  bleibt, wie sie ist.

@@ -15,3 +15,14 @@ touch_jetzt
 (cd _paket && zip -qrX ../vereinsverwaltung.zip vereinsverwaltung)
 rm -rf _paket
 unzip -l vereinsverwaltung.zip
+
+# Vorführdatenbank „vereinsdemo" (20 erfundene Mitglieder) – phpMyAdmin liest
+# die Zip unter „Importieren" direkt ein. Neu bauen, damit die Tabellen der
+# App (vv_…) immer zur aktuellen Fassung passen.
+rm -rf _demo vorfuehrdaten.zip
+mkdir _demo
+python3 testdaten/vorfuehrung-erzeugen.py > _demo/vorfuehrung.sql
+find _demo -exec touch {} +
+(cd _demo && zip -qX ../vorfuehrdaten.zip vorfuehrung.sql)
+rm -rf _demo
+unzip -l vorfuehrdaten.zip
