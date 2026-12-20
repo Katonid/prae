@@ -73,6 +73,11 @@ final class Formatwerkzeug: NSObject, UIFontPickerViewControllerDelegate {
 
     func zeigen(_ text: String, in feld: UITextView) {
         let auswahl = feld.selectedRange
+        // Ab 1.0.84: Was iOS ohne Merkmale einsetzt (Diktat der Tastatur,
+        // Autokorrektur), bekommt sonst die Vorgabeschrift von UIKit statt
+        // der Buchschrift. Vor `attributedText` setzen — danach überschriebe
+        // es die Schrift jedes Laufs.
+        feld.font = anzeige.uiFont
         feld.attributedText = anzeigen(text)
         feld.typingAttributes = tippwerte
         letzter = text
@@ -221,7 +226,7 @@ final class Formatwerkzeug: NSObject, UIFontPickerViewControllerDelegate {
                                                                fett: m.contains(.traitBold),
                                                                kursiv: m.contains(.traitItalic)), range: teil)
             }
-            if let name = familie.familienname {
+            if let name = self.merkname(familie) {
                 text.addAttribute(.kwSchrift, value: name, range: bereich)
             } else {
                 text.removeAttribute(.kwSchrift, range: bereich)
@@ -231,8 +236,19 @@ final class Formatwerkzeug: NSObject, UIFontPickerViewControllerDelegate {
             let m = f.fontDescriptor.symbolicTraits
             werte[.font] = familie.uiFont(groesse: Double(f.pointSize), fett: m.contains(.traitBold),
                                           kursiv: m.contains(.traitItalic))
-            werte[.kwSchrift] = familie.familienname
+            werte[.kwSchrift] = self.merkname(familie)
         }
+    }
+
+    /// Der Name, unter dem eine GEWÄHLTE Schrift gemerkt wird. Ab 1.0.84
+    /// zählt eine abweichende Familie nur mit diesem Merkmal (sonst gilt sie
+    /// als von iOS eingesetzt, `Auszeichnung.auszeichnen`) — deshalb tragen
+    /// auch die Systemschnitte (ohne `familienname`) ihren Familiennamen,
+    /// sofern er von der Grundschrift abweicht.
+    private func merkname(_ familie: Schriftfamilie) -> String? {
+        if let name = familie.familienname { return name }
+        let neu = familie.uiFont(groesse: anzeige.groesse, fett: false, kursiv: false).familyName
+        return neu == anzeige.uiFont.familyName ? nil : neu
     }
 
     /// Wendet eine Änderung auf die Auswahl an — oder, ohne Auswahl, auf

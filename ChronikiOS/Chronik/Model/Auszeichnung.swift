@@ -272,6 +272,32 @@ enum Auszeichnung {
                 }
                 return
             }
+            // Eine FREMDE Schrift (ab 1.0.84, gemeldet 12/2026: „16. Februar
+            // 2009" eingesprochen, „Februar" stand danach in einer anderen
+            // Schrift und Größe auf der Seite). Jede Schrift, die die Leiste
+            // setzt, trägt `kwSchrift` (`familieSetzen`, `gesetzt`). Ein Lauf
+            // in einer anderen Familie OHNE dieses Merkmal hat iOS selbst
+            // eingesetzt — Diktat der Tastatur, Autokorrektur, Vorschlag,
+            // Einfügen —, nicht der Mensch. Dann zählen Familie, Größe und
+            // Schnitt dieser Schrift nicht; nur die eigenen Merkmale und die
+            // Unterstreichung. Sonst würde daraus `[schrift=…][gr=…]`.
+            // (Verglichen auch mit der Grundschrift in DIESER Größe — eine
+            // Systemschrift kann je Größe einen anderen Familiennamen melden.)
+            if let schrift = werte[.font] as? UIFont, werte[.kwSchrift] == nil,
+               schrift.familyName != grund.familyName,
+               schrift.familyName != grund.withSize(schrift.pointSize).familyName {
+                if let linie = werte[.underlineStyle] as? Int, linie != 0 { f.unterstrichen = 1 }
+                if (werte[.kwFett] as? Bool) == true, !grundFett { f.fett = 1 }
+                if (werte[.kwKursiv] as? Bool) == true, !grundKursiv { f.kursiv = 1 }
+                if f.istLeer { ergebnis += stueck } else {
+                    let teile = stueck.components(separatedBy: "\n")
+                    for (n, teil) in teile.enumerated() {
+                        if n > 0 { ergebnis += "\n" }
+                        if !teil.isEmpty { ergebnis += oeffnen(f) + teil + schliessen(f) }
+                    }
+                }
+                return
+            }
             if let schrift = werte[.font] as? UIFont {
                 let merkmale = schrift.fontDescriptor.symbolicTraits
                 // Erst das eigene Merkmal (ab 1.0.26), dann die Schrift.
