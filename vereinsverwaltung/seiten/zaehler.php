@@ -21,7 +21,7 @@ if (speichern_angefragt()) {
     ];
     if ($neu['platznr'] === '' || mb_strlen($neu['platznr']) > 10) $fehler[] = 'Bitte einen Platz angeben (höchstens 10 Zeichen).';
     if (mb_strlen($neu['zaehlernr']) > 10) $fehler[] = 'Die Zählernummer ist zu lang (höchstens 10 Zeichen).';
-    if ($neu['stromhaus'] !== null && !ctype_digit($neu['stromhaus'])) $fehler[] = 'Stromhaus muss eine Zahl sein.';
+    if ($neu['stromhaus'] !== null && !preg_match('/^\d+$/', (string)$neu['stromhaus'])) $fehler[] = 'Stromhaus muss eine Zahl sein.';
 
     $zahlen = [];
     foreach (['zaehler_alt' => 'Stand alt', 'zaehler_neu' => 'Stand neu', 'kwh_alt' => 'Verbrauch Vorjahr'] as $feld => $titel) {

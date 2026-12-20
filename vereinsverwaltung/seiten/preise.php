@@ -37,7 +37,7 @@ if (speichern_angefragt()) {
         if ($art === 'geld') {
             $w = $geld_lesen($k);
             if ($w === null) { $fehler[] = '„' . $titel . '" ist kein gültiger Betrag.'; continue; }
-        } elseif ($art === 'zahl' && $w !== '' && (!ctype_digit($w) || (int)$w < 1 || (int)$w > 65535)) {
+        } elseif ($art === 'zahl' && $w !== '' && (!preg_match('/^\d+$/', $w) || (int)$w < 1 || (int)$w > 65535)) {
             $fehler[] = '„' . $titel . '" muss eine ganze Zahl sein.'; continue;
         } elseif ($art === 'email' && $w !== '' && !filter_var($w, FILTER_VALIDATE_EMAIL)) {
             $fehler[] = '„' . $titel . '" ist keine gültige E-Mail-Adresse.'; continue;
