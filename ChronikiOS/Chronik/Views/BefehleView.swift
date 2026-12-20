@@ -23,6 +23,7 @@ struct BefehleView: View {
     var oeffnen: (ReiseView.Blatt) -> Void
 
     @State private var suche = ""
+    @AppStorage("seitenleiste") private var seitenleisteAn = true
     @Environment(\.dismiss) private var schliessen
 
     enum Tat {
@@ -131,6 +132,11 @@ struct BefehleView: View {
 
         // Kapitel und Neu verteilen
         let k = "Kapitel und Neu verteilen"
+        let an = seitenleisteAn
+        dazu(k, an ? "Seitenleiste ausblenden" : "Seitenleiste mit kleinen Seitenbildern einblenden",
+             "Knopf oben links (Symbol Seiten neben einer Leiste)",
+             "seitenleiste miniaturen vorschau übersicht springen navigieren seite finden blättern schnell klein",
+             "sidebar.squares.left", .tun { seitenleisteAn = !an })
         if let id = block, werk.istLebensbuch {
             dazu(k, "Ab hier neu aufbauen (Fotos rücken auf)", "Foto oder Text antippen \u{2192} unten \u{201E}Ab hier neu aufbauen\u{201C}",
                  "aufrücken hochziehen lücke gelöscht nachrücken ab hier", "arrow.down.to.line.compact",

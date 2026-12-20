@@ -859,6 +859,22 @@ enum Buchausgabe {
         // Kante, dann steht die Rückseite auf dem Kopf. Welche Einstellung
         // gilt, weiß nur der Mensch davor.
         var rueckseitenDrehen: Bool = false
+        // NUR FÜR DIE SEITENLEISTE (ab 1.0.87): Fotos kommen aus den
+        // Vorschaudateien (1600 px, schnell) statt aus dem Original. Für
+        // ein Miniaturbild von 150 pt Breite wäre jedes Original ein
+        // ganzes HEIC-Entpacken umsonst.
+        var vorschau: Bool = false
+    }
+
+    /// Holt ein Bild für `zeichneSeite` — aus dem Original für PDF und
+    /// Druck, aus der Vorschaudatei für die Miniaturen der Seitenleiste.
+    static func ausgabebild(_ datei: String, reise: Reise, kante: Int,
+                            auftrag: Auftrag) -> UIImage?
+    {
+        if auftrag.vorschau {
+            return Bildarchiv.shared.vorschau(datei, reise: reise.id, kante: min(kante, 1600))
+        }
+        return Bildarchiv.shared.fuerAusgabe(datei, reise: reise.id, kante: kante)
     }
 
     static func pdf(_ reise: Reise, auftrag: Auftrag = Auftrag(),
@@ -1756,7 +1772,7 @@ enum Buchausgabe {
                     hoechstens: auftrag.bildkante, dpi: auftrag.zieldpi)
                 spur("Hintergrundbild \(foto.datei) (\(zahl(foto.breite)) \u{00D7} \(zahl(foto.hoehe)) px) "
                     + "auf Kante \(kante) laden")
-                grundbild = Bildarchiv.shared.fuerAusgabe(foto.datei, reise: reise.id, kante: kante)
+                grundbild = ausgabebild(foto.datei, reise: reise, kante: kante, auftrag: auftrag)
                 spur("Hintergrundbild \(foto.datei) zeichnen ("
                     + (grundbild.map { "\(zahl(Double($0.size.width))) \u{00D7} \(zahl(Double($0.size.height)))" } ?? "nicht lesbar") + ")")
             }
@@ -1790,8 +1806,8 @@ enum Buchausgabe {
             if let zeichenbild = ort.bild {
                 var bild = zeichen[zeichenbild.datei]
                 if bild == nil {
-                    bild = Bildarchiv.shared.fuerAusgabe(zeichenbild.datei, reise: reise.id,
-                                                         kante: auftrag.bildkante)
+                    bild = ausgabebild(zeichenbild.datei, reise: reise,
+                                       kante: auftrag.bildkante, auftrag: auftrag)
                 }
                 if let bild {
                     // KEIN JPEG für das Wasserzeichen: Es lebt von seinem
@@ -1891,7 +1907,7 @@ enum Buchausgabe {
                         + "\(zahl(foto.breite)) \u{00D7} \(zahl(foto.hoehe)) px) auf Kante \(kante) laden")
                 }
                 if let foto = reise.foto(id),
-                   let bild = Bildarchiv.shared.fuerAusgabe(foto.datei, reise: reise.id, kante: kante)
+                   let bild = ausgabebild(foto.datei, reise: reise, kante: kante, auftrag: auftrag)
                 {
                     spur("Block \(nummer + 1) von \(sortiert.count): Foto \(foto.datei) zeichnen ("
                         + "\(zahl(Double(bild.size.width))) \u{00D7} \(zahl(Double(bild.size.height))), "
