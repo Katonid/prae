@@ -28,6 +28,9 @@ struct ReiseView: View {
     // Einzelseiten oder Doppelseiten. `@AppStorage` gehört in eine VIEW
     // und nie ins `Reisewerk` — der Wrapper ist eine `DynamicProperty`.
     @AppStorage("doppelseiten") private var doppelseiten = false
+    // Die Seitenleiste mit kleinen Seitenbildern (ab 1.0.87). Vorgabe AN:
+    // Sie ist die einzige Sprungmarke in einem Buch mit nur einem Kapitel.
+    @AppStorage("seitenleiste") private var seitenleisteAn = true
     // Der Maßstab beim Aufsetzen der Zweifingergeste. Gerechnet wird vom
     // Anfangswert aus: `magnification` ist die GESAMTE Bewegung seit dem
     // Aufsetzen, und wer sie aufaddiert, beschleunigt mit jedem Bildpunkt
@@ -282,7 +285,16 @@ struct ReiseView: View {
         NavigationSplitView(columnVisibility: $spalten) {
             TagListeView(werk: werk, blatt: $blatt)
         } detail: {
-            buehne
+            // Die Seitenleiste STEHT NEBEN der Bühne, nicht über ihr: Die
+            // Bühne misst ihr Sichtfeld selbst (`raum.size`) und rechnet
+            // Zoom und Mitte damit — so stimmt beides ohne Umrechnung.
+            HStack(spacing: 0) {
+                if seitenleisteAn {
+                    SeitenleisteView(werk: werk)
+                    Divider()
+                }
+                buehne
+            }
         }
         .navigationSplitViewStyle(.balanced)
         // KAPITELWEISE (ab 1.0.6, Frage des Nutzers: „Das von mir
@@ -577,6 +589,7 @@ struct ReiseView: View {
                 // rollte die Bühne an den ANFANG des Kapitels — für den
                 // Menschen davor ein Sprung auf eine Nachbarseite.
                 tagVonDerBuehne = neu
+                werk.buehnenwahlZeit = Date()
                 werk.gewaehlterTag = neu
             }
             // Einzelseiten und Doppelseiten zählen ihre Reihen VERSCHIEDEN
@@ -870,7 +883,10 @@ struct ReiseView: View {
         guard let seite = werk.sprungZuSeite else { return }
         werk.sprungZuSeite = nil
         guard let kennung = kennung(fuerSeite: seite) else { return }
-        werk.letzterGriff = "Sprung zu einer Seite (Befund/Foto zeigen)"
+        werk.letzterGriff = "Sprung zu einer Seite ("
+            + (werk.sprungquelle ?? "Befund/Foto zeigen") + ")"
+        werk.sprungquelle = nil
+        gewollterSprungMelden()
         rollnummer += 1
         rollwunsch = Rollwunsch(kennung: kennung, anker: .top, nummer: rollnummer)
     }
@@ -880,9 +896,23 @@ struct ReiseView: View {
         // Blatt) — nie die, die die Bühne selbst getroffen hat (ab 1.0.60).
         guard let tag = werk.kapitelsprung ?? werk.gewaehlterTag, tag != tagImBlick,
               let kennung = ersteKennung(fuer: tag) else { return }
-        werk.letzterGriff = "Sprung an den Kapitelanfang (Kapitelwahl)"
+        werk.letzterGriff = "Sprung an den Kapitelanfang ("
+            + (werk.sprungquelle ?? "Kapitelwahl") + ")"
+        werk.sprungquelle = nil
+        gewollterSprungMelden()
         rollnummer += 1
         rollwunsch = Rollwunsch(kennung: kennung, anker: .top, nummer: rollnummer)
+    }
+
+    // JEDES ROLLEN, DAS DIE APP SELBST AUSLÖST, steht in Tempo (ab 1.0.86).
+    // Bis 1.0.85 zählte die Sprungwache es als „Nachstellen nach Zoom"
+    // (`Zweifingerlupe.erwartetBis`) — ein Sprung an den Kapitelanfang war
+    // in keinem Befund als solcher zu sehen.
+    private static var gewollteSpruenge = 0
+    private func gewollterSprungMelden() {
+        Self.gewollteSpruenge += 1
+        Tempomesser.melde("Gewollter Sprung", dauer: 0,
+                          zusatz: "\(Self.gewollteSpruenge)× · zuletzt: \(werk.letzterGriff ?? "?")")
     }
 
     // Die Liste selbst steht seit 1.0.16 im `Reisewerk` — sie wird an
@@ -1366,6 +1396,15 @@ struct ReiseView: View {
             .disabled(!werk.kannZurueck)
         }
 
+        // Seitenleiste ein/aus (ab 1.0.87).
+        ToolbarItem(placement: .topBarLeading) {
+            Button {
+                seitenleisteAn.toggle()
+            } label: {
+                Label(seitenleisteAn ? "Seitenleiste ausblenden" : "Seitenleiste einblenden",
+                      systemImage: "sidebar.squares.left")
+            }
+        }
         // Die Funktionssuche (ab 1.0.28): eine Lupe vor den Menüs.
         ToolbarItem(placement: .topBarTrailing) {
             Button {

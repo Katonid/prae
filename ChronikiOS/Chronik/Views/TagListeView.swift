@@ -71,8 +71,23 @@ struct TagListeView: View {
     private var auswahl: Binding<UUID?> {
         // Ein Tipp in der Liste ist eine AUSDRÜCKLICHE Wahl — nur sie rollt
         // die Bühne (ab 1.0.61, `Reisewerk.kapitelsprung`).
+        //
+        // ECHO IST KEIN TIPP (ab 1.0.86, gemeldet 12/2026 vom Mac: „springt
+        // ständig zurück zur Titelseite … Ich bin jetzt auf der 3., 4. oder
+        // 5. Seite und verändere etwas"). Auf dem Mac steht diese Liste
+        // dauernd neben der Bühne, und die Bühne setzt `gewaehlterTag`
+        // beim Blättern selbst (auch auf die Titelseite, die hier eine
+        // eigene Zeile hat). Meldet die Liste diese Wahl zurück — gleich
+        // oder verspätet, nachdem die Bühne schon weiter ist —, rollte das
+        // als „Kapitelwahl" an den Anfang: bei der Titelseite an die
+        // Titelseite. Ursache aus dem Quelltext geschlossen, nicht gemessen.
+        // Deshalb rollt nur eine Wahl, die vom bisherigen Stand abweicht und
+        // nicht kurz nach einer Wahl der Bühne kommt.
         Binding(get: { werk.gewaehlterTag }, set: { neu in
+            guard neu != werk.gewaehlterTag else { return }
             werk.gewaehlterTag = neu
+            guard Date().timeIntervalSince(werk.buehnenwahlZeit) > 1.0 else { return }
+            werk.sprungquelle = "Tipp in der Kapitelliste"
             werk.kapitelsprung = neu
         })
     }

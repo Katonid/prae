@@ -22,6 +22,13 @@ final class Reisewerk: ObservableObject, Identifiable {
     // an den Kapitelanfang (Kapitelwahl)". Jetzt rollt nur, wer hier etwas
     // hineinschreibt: die Kapitelliste und ein neu angelegtes Kapitel.
     @Published var kapitelsprung: UUID?
+    // Woher der Kapitelsprung kam (ab 1.0.86) — steht in Tempo unter
+    // „Gewollter Sprung". Nicht veröffentlicht.
+    var sprungquelle: String?
+    // Wann die BÜHNE zuletzt das gewählte Kapitel gesetzt hat (ab 1.0.86).
+    // Eine Auswahl, die die Kapitelliste kurz danach meldet, ist ein Echo
+    // dieser Änderung, kein Tipp — siehe `TagListeView.auswahl`.
+    var buehnenwahlZeit = Date.distantPast
     @Published var gewaehlterBlock: UUID?
     // AUF WELCHER SEITE ETWAS EINGESETZT WIRD (ab 1.0.61).
     //
@@ -546,6 +553,7 @@ final class Reisewerk: ObservableObject, Identifiable {
         let stelle = reise.tagIndex(fuer: datum)
         neuAnordnen(reise.tage[stelle].id, erzwingen: true)
         gewaehlterTag = reise.tage.first { $0.datum == datum }?.id
+        sprungquelle = "neues Kapitel angelegt"
         kapitelsprung = gewaehlterTag
     }
 
