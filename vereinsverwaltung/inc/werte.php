@@ -48,6 +48,10 @@ const WERTE = [
     'smtp_benutzer' => ['versand', 'Benutzername', 'text', 'kasse@sun-witten.de', 'Bei IONOS die vollständige E-Mail-Adresse.'],
     'smtp_passwort' => ['versand', 'Passwort des Postfachs', 'passwort', '', 'Wird nur gespeichert, nie wieder angezeigt.'],
     'testadresse' => ['versand', 'Adresse für Probe-E-Mails', 'email', '', 'Hierhin gehen alle Probe-Mails, bevor echt verschickt wird.'],
+    'rundmail_pause' => ['versand', 'Rundmail: Pause zwischen zwei E-Mails (Sekunden)', 'zahl', '5',
+        'Zwischen 1 und 600. Ein paar Sekunden Abstand schonen das Postfach und die Empfänger-Server.'],
+    'rundmail_je_stunde' => ['versand', 'Rundmail: höchstens so viele E-Mails pro Stunde', 'zahl', '100',
+        'Mailanbieter begrenzen, wie viele E-Mails man pro Stunde schicken darf (bei IONOS je nach Tarif). Ist die Grenze erreicht, wartet der Versand und macht danach von allein weiter.'],
 
     'beitrag_betreff' => ['beitraege', 'Betreff des Briefs', 'text',
         'Abbuchung des Mitgliedsbeitrags sowie der Mieten für Fächer und Torsender', ''],

@@ -20,11 +20,11 @@ const ROLLEN = [
         'Wie „Nur ansehen", sieht dazu die Bankdaten und darf Mitgliederdaten, Zählerstände und Arbeitsstunden ändern.',
         ['aendern', 'bank']],
     'kasse' => ['Kasse',
-        'Wie „Bearbeiten", sieht dazu Kasse & Guthaben und macht die Abrechnungen (Preise, Briefe, E-Mails, Lastschrift).',
-        ['aendern', 'bank', 'kasse']],
+        'Wie „Bearbeiten", sieht dazu Kasse & Guthaben, macht die Abrechnungen (Preise, Briefe, E-Mails, Lastschrift) und verschickt Rundmails.',
+        ['aendern', 'bank', 'kasse', 'rundmail']],
     'verwaltung' => ['Verwaltung',
         'Darf alles – auch das Änderungsprotokoll sehen und Benutzerkonten verwalten.',
-        ['aendern', 'bank', 'kasse', 'protokoll', 'benutzer']],
+        ['aendern', 'bank', 'kasse', 'rundmail', 'protokoll', 'benutzer']],
 ];
 
 const FEHLVERSUCHE_BIS_SPERRE = 5;

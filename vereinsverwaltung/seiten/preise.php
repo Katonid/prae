@@ -74,6 +74,10 @@ if (speichern_angefragt()) {
             if ($w === null) { $fehler[] = '„' . $titel . '" ist kein gültiger Betrag.'; continue; }
         } elseif ($art === 'zahl' && $w !== '' && (!preg_match('/^\d+$/', $w) || (int)$w < 1 || (int)$w > 65535)) {
             $fehler[] = '„' . $titel . '" muss eine ganze Zahl sein.'; continue;
+        } elseif ($k === 'rundmail_pause' && ($w === '' || (int)$w < 1 || (int)$w > 600)) {
+            $fehler[] = '„' . $titel . '" muss zwischen 1 und 600 liegen.'; continue;
+        } elseif ($k === 'rundmail_je_stunde' && ($w === '' || (int)$w < 1 || (int)$w > 5000)) {
+            $fehler[] = '„' . $titel . '" muss zwischen 1 und 5000 liegen.'; continue;
         } elseif ($g === 'bilder' && $art === 'zahl' && ($w === '' || (int)$w < 10 || (int)$w > 80)) {
             $fehler[] = '„' . $titel . '" muss zwischen 10 und 80 liegen.'; continue;
         } elseif (str_starts_with($art, 'auswahl:') && !in_array($w, explode('|', substr($art, 8)), true)) {

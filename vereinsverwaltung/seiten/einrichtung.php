@@ -187,7 +187,8 @@ CREATE TABLE IF NOT EXISTS kermel.vv_abrechnung_posten (
   mail_fehler VARCHAR(255) NULL,
   daten MEDIUMTEXT NOT NULL,
   INDEX (lauf)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;</pre>
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+<?= e(str_replace(einstellungen()['db_name'] ?? 'kermel', 'kermel', rundmail_tabellen_sql())) ?></pre>
   <ol start="3">
     <li>Auf <b>OK</b> tippen. Danach oben bei „Datenbank-Benutzer" <b>vereinsansicht</b> und dieses Passwort eintragen.</li>
   </ol>

@@ -303,3 +303,40 @@ Vorgabe (Briefkopf, IBAN, Gläubiger-ID trägt der Nutzer selbst ein).
   „an anderer Stelle berechnet" – später klären), Ablage der PDFs in den
   Mitgliedsordnern (`/home/verwaltung/0010_Mitglieder/<nr>/`, Dateiname
   `<datum>__<nr>__Beitragsabrechnung.pdf`, wie `brief_dateiname()`).
+
+## Rundmail (seit 1.8.0)
+
+Wunsch des Nutzers 12/2026: Rundmails an einen auswählbaren Kreis, statt
+„Supermailer". Seite `rundmail`, Logik `inc/rundmail.php`, Recht `rundmail`
+(Rollen Kasse und Verwaltung).
+- Tabellen `vv_rundmail` (Entwurf: Betreff, Text, Absender-Name,
+  „Antworten an", Auswahl als JSON, Anhang als Base64 in MEDIUMTEXT – die
+  App schreibt keine Dateien) und `vv_rundmail_empfaenger` (beim Speichern
+  des Entwurfs ermittelt; `aktiv` = angehakt). SQL auf der Seite selbst und
+  auf der Einrichtungsseite.
+- Auswahl: aktuelle/ehemalige/beide Mitglieder, Status (aus beiden
+  Tabellen), „nur mit Pacht", Kinder nur auf Wunsch. **Gleiche Adresse =
+  eine Mail** (Paare): `vorname` „Hans und Erika" für den Platzhalter,
+  `anzeige` „Hans Beispiel, Erika Muster" für die Liste. Ohne gültige
+  Adresse → eigene Liste (Briefpost).
+- Ablauf: Entwurf → Empfänger abwählen → Probe an `testadresse` →
+  Versand. Ein Schritt arbeitet höchstens `RUNDMAIL_SEKUNDEN_JE_SCHRITT`
+  (20 s), `sleep(rundmail_pause)` zwischen zwei Mails, dann lädt die Seite
+  per JS mit Countdown neu („Anhalten"-Verweis). Stundengrenze
+  `rundmail_je_stunde` über alle Rundmails (`gesendet` der letzten Stunde);
+  erreicht → Seite wartet bis zur nächsten freien Minute. `GET_LOCK`
+  verhindert doppelten Versand aus zwei Fenstern. 3 Fehler in Folge →
+  Halt; Fehlgeschlagene „noch einmal versuchen".
+- Nach Versandbeginn nichts mehr änderbar; „Als Vorlage nehmen" (ohne
+  Anhang). Verwerfen nur vor dem Versand.
+- `Postausgang::senden()` hat seit 1.8.0 `$optionen` (name, antwort_an →
+  Reply-To), Anhänge mit Dateiart nach Endung (`dateiart()`, ohne fileinfo),
+  Umlaute im Dateinamen umgeschrieben. **Zeilenumbrüche**: vor
+  `quoted_printable_encode` auf CRLF bringen – mit bloßem LF wurde der
+  ganze Text zu einer Zeile mit `=0A` (betraf auch die Abrechnungsmails).
+- Ehrlich gesagt an den Nutzer: Spam-Einstufung hängt vor allem an SPF/DKIM/
+  DMARC der Domain bei IONOS und am Versand über deren Server – nicht an der
+  Pause. Die Pause schont vor allem die Versandgrenze des Anbieters.
+- Test: `rundmail.js` im Notizordner (Stundengrenze 4, kaputt@example.org
+  wird vom Testserver abgelehnt). Im Test-Skript keine Mails löschen (rm
+  wird geblockt) – neue Dateien gegen eine gemerkte Liste vergleichen.

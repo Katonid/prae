@@ -11,12 +11,13 @@ const MENUE = [
     'kasse' => 'Kasse & Guthaben',
     'karte' => 'Karte',
     'abrechnung' => 'Abrechnung',
+    'rundmail' => 'Rundmail',
     'preise' => 'Preise',
     'aenderungen' => 'Änderungen',
     'benutzer' => 'Benutzer',
 ];
 // Menüpunkte, die ein Recht brauchen (gleich wie SEITEN_RECHT in index.php)
-const MENUE_RECHT = ['kasse' => 'kasse', 'abrechnung' => 'kasse', 'preise' => 'kasse', 'aenderungen' => 'protokoll', 'benutzer' => 'benutzer'];
+const MENUE_RECHT = ['kasse' => 'kasse', 'abrechnung' => 'kasse', 'rundmail' => 'rundmail', 'preise' => 'kasse', 'aenderungen' => 'protokoll', 'benutzer' => 'benutzer'];
 
 function seite_ausgeben(string $titel, string $inhalt, string $aktiv = '', bool $mitMenue = true): void
 {

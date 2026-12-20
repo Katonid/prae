@@ -224,3 +224,13 @@ form.eingebettet { display: inline; margin-left: .4rem; }
 td.aktionen { white-space: nowrap; }
 div.hinweis { margin: 1em 0; }
 .hinweis pre.code { margin: .6rem 0 0; }
+
+/* Rundmail (1.8.0) */
+.rundmail-formular h2 { margin-top: 1.4rem; }
+.rundmail-formular label { display: block; margin: 0 0 .8rem; }
+.rundmail-formular label.schalter { display: inline-flex; margin: 0; }
+.rundmail-formular h2:first-of-type { margin-top: 0; }
+.auswahl-zeile { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; margin: .3rem 0 .6rem; }
+.auswahl-zeile .schalter { margin: 0; }
+pre.mailtext { white-space: pre-wrap; font: inherit; line-height: 1.5; margin: .8rem 0 0; padding: .8rem 1rem; border-radius: 8px; background: var(--grund); }
+tr.leise td { color: var(--leise); }
