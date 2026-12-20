@@ -83,8 +83,9 @@ final class Postausgang
     /**
      * Eine Nachricht verschicken.
      * @param array<array{0:string,1:string}> $anhaenge [Dateiname, Inhalt]
+     * @param array{name?:string,antwort_an?:string} $optionen eigener Absendername, Antwort-Adresse (Rundmail)
      */
-    public function senden(string $an, string $betreff, string $text, array $anhaenge = []): void
+    public function senden(string $an, string $betreff, string $text, array $anhaenge = [], array $optionen = []): void
     {
         if (!filter_var($an, FILTER_VALIDATE_EMAIL)) throw new PostFehler('Keine gültige E-Mail-Adresse: ' . $an);
         $this->verbinden();
@@ -92,7 +93,8 @@ final class Postausgang
         $this->befehl('MAIL FROM:<' . $von . '>', 250);
         $this->befehl('RCPT TO:<' . $an . '>', [250, 251]);
         $this->befehl('DATA', 354);
-        $nachricht = self::nachricht($von, trim(wert('absender_name')), $an, $betreff, $text, $anhaenge);
+        $vonName = trim((string)($optionen['name'] ?? '')) ?: trim(wert('absender_name'));
+        $nachricht = self::nachricht($von, $vonName, $an, $betreff, $text, $anhaenge, trim((string)($optionen['antwort_an'] ?? '')));
         // Zeilen, die mit einem Punkt beginnen, verdoppeln (sonst hält der Server sie für das Ende)
         $nachricht = preg_replace('/^\./m', '..', $nachricht);
         fwrite($this->verbindung, $nachricht . "\r\n.\r\n");
@@ -114,7 +116,7 @@ final class Postausgang
     }
 
     /** Fertige Nachricht (Kopf + Inhalt) im MIME-Format. */
-    public static function nachricht(string $von, string $vonName, string $an, string $betreff, string $text, array $anhaenge): string
+    public static function nachricht(string $von, string $vonName, string $an, string $betreff, string $text, array $anhaenge, string $antwortAn = ''): string
     {
         $grenze = 'vv-' . bin2hex(random_bytes(12));
         $domain = substr(strrchr($von, '@') ?: '@verein.invalid', 1);
@@ -126,8 +128,9 @@ final class Postausgang
             'Message-ID: <' . bin2hex(random_bytes(16)) . '@' . $domain . '>',
             'MIME-Version: 1.0',
         ];
+        if ($antwortAn !== '' && filter_var($antwortAn, FILTER_VALIDATE_EMAIL)) $kopf[] = 'Reply-To: <' . $antwortAn . '>';
         $textTeil = "Content-Type: text/plain; charset=UTF-8\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n"
-            . quoted_printable_encode(str_replace(["\r\n", "\r"], "\n", $text));
+            . quoted_printable_encode(str_replace("\n", "\r\n", str_replace(["\r\n", "\r"], "\n", $text)));
         $textTeil = preg_replace("/(?<!\r)\n/", "\r\n", $textTeil);
         if (!$anhaenge) {
             return implode("\r\n", $kopf) . "\r\n" . $textTeil;
@@ -135,14 +138,27 @@ final class Postausgang
         $kopf[] = 'Content-Type: multipart/mixed; boundary="' . $grenze . '"';
         $teile = implode("\r\n", $kopf) . "\r\n\r\nDies ist eine Nachricht im MIME-Format.\r\n\r\n--" . $grenze . "\r\n" . $textTeil . "\r\n";
         foreach ($anhaenge as [$name, $inhalt]) {
+            $name = strtr($name, ['ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'Ä' => 'Ae', 'Ö' => 'Oe', 'Ü' => 'Ue', 'ß' => 'ss', ' ' => '_']);
             $name = preg_replace('/[^A-Za-z0-9._-]/', '_', $name);
             $teile .= '--' . $grenze . "\r\n"
-                . 'Content-Type: application/pdf; name="' . $name . "\"\r\n"
+                . 'Content-Type: ' . self::dateiart($name) . '; name="' . $name . "\"\r\n"
                 . "Content-Transfer-Encoding: base64\r\n"
                 . 'Content-Disposition: attachment; filename="' . $name . "\"\r\n\r\n"
                 . rtrim(chunk_split(base64_encode($inhalt), 76, "\r\n")) . "\r\n";
         }
         return $teile . '--' . $grenze . '--';
+    }
+
+    /** Art eines Anhangs nach der Endung (ohne fileinfo – die Erweiterung ist nicht überall da). */
+    public static function dateiart(string $name): string
+    {
+        return [
+            'pdf' => 'application/pdf', 'jpg' => 'image/jpeg', 'jpeg' => 'image/jpeg', 'png' => 'image/png',
+            'txt' => 'text/plain', 'csv' => 'text/csv',
+            'doc' => 'application/msword', 'docx' => 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'xls' => 'application/vnd.ms-excel', 'xlsx' => 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'odt' => 'application/vnd.oasis.opendocument.text', 'ods' => 'application/vnd.oasis.opendocument.spreadsheet',
+        ][strtolower(pathinfo($name, PATHINFO_EXTENSION))] ?? 'application/octet-stream';
     }
 
     /** Umlaute im Kopf (Betreff, Name) nach RFC 2047. */
