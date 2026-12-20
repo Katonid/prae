@@ -144,6 +144,19 @@ CREATE TABLE IF NOT EXISTS kermel.vv_koordinaten (
   breite DECIMAL(9,6) NULL,
   laenge DECIMAL(9,6) NULL,
   zeit DATETIME NOT NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+CREATE TABLE IF NOT EXISTS kermel.vv_benutzer (
+  id INT NOT NULL AUTO_INCREMENT PRIMARY KEY,
+  benutzername VARCHAR(30) NOT NULL UNIQUE,
+  anzeigename VARCHAR(100) NOT NULL,
+  rolle VARCHAR(20) NOT NULL,
+  passwort_hash VARCHAR(255) NOT NULL,
+  passwort_neu TINYINT(1) NOT NULL DEFAULT 1,
+  aktiv TINYINT(1) NOT NULL DEFAULT 1,
+  fehlversuche INT NOT NULL DEFAULT 0,
+  gesperrt_bis DATETIME NULL,
+  letzte_anmeldung DATETIME NULL,
+  angelegt DATETIME NOT NULL
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;</pre>
   <ol start="3">
     <li>Auf <b>OK</b> tippen. Danach oben bei „Datenbank-Benutzer" <b>vereinsansicht</b> und dieses Passwort eintragen.</li>

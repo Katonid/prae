@@ -94,6 +94,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aktion'] ?? '') === 'koord
         exit;
     };
     if (!formschutz_ok()) $antwort(403, ['fehler' => 'Die Seite war zu lange offen – bitte neu laden.']);
+    if (!darf('aendern')) $antwort(403, ['fehler' => 'Dafür hat dein Konto keine Berechtigung.']);
     $schluessel = (string)($_POST['schluessel'] ?? '');
     $treffer = null;
     if (preg_match('/^[0-9a-f]{40}$/', $schluessel)) {
@@ -121,7 +122,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST' && ($_POST['aktion'] ?? '') === 'koord
 }
 
 /* Nicht gefundene Adressen noch einmal suchen lassen */
-if (speichern_angefragt() && ($_POST['aktion'] ?? '') === 'nochmal') {
+if (darf('aendern') && speichern_angefragt() && ($_POST['aktion'] ?? '') === 'nochmal') {
     ausfuehren('DELETE FROM vv_koordinaten WHERE breite IS NULL');
     meldung('Die nicht gefundenen Adressen werden beim nächsten „Jetzt genau verorten" noch einmal gesucht.');
     weiter(['seite' => 'karte']);
@@ -233,7 +234,7 @@ echo listenkopf('Karte', $verortet . ' von ' . count($liste) . ' Mitgliedern'
   <p>Einmal in phpMyAdmin ausführen (Startseite → Reiter „SQL" → einfügen → „OK"), dann diese Seite neu laden:</p>
   <pre class="code"><?= e(koordinaten_sql()) ?></pre>
 </div>
-<?php elseif ($offen): ?>
+<?php elseif ($offen && darf('aendern')): ?>
 <div class="hinweis" id="verorten">
   <p><b><?= count($offen) === 1 ? 'Eine Adresse ist' : count($offen) . ' Adressen sind' ?> erst ungefähr eingezeichnet</b> (Mitte des Orts).
     Für die genaue Lage werden Straße, PLZ und Ort – <b>ohne Namen</b> – an die Adresssuche von OpenStreetMap geschickt.
@@ -256,8 +257,8 @@ echo listenkopf('Karte', $verortet . ' von ' . count($liste) . ' Mitgliedern'
 <section class="karte">
   <div class="kartenkopf">
     <h2>Adresse nicht gefunden (<?= count($nichtGefunden) ?>)</h2>
-    <form method="post"><?= formschutz_feld() ?><input type="hidden" name="aktion" value="nochmal">
-      <button class="knopf leicht">Noch einmal suchen</button></form>
+    <?php if (darf('aendern')): ?><form method="post"><?= formschutz_feld() ?><input type="hidden" name="aktion" value="nochmal">
+      <button class="knopf leicht">Noch einmal suchen</button></form><?php endif; ?>
   </div>
   <p class="leise">Diese Mitglieder stehen nur ungefähr auf der Karte. Meist hilft es, die Schreibweise der Straße
     über „Bearbeiten" zu korrigieren – dann wird die Adresse beim nächsten „Jetzt genau verorten" neu gesucht.</p>

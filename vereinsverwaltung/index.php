@@ -19,6 +19,7 @@ if (function_exists('opcache_reset') && empty($_GET['neu_geladen'])
         exit;
     }
 }
+require __DIR__ . '/inc/benutzer.php';
 require __DIR__ . '/inc/anmeldung.php';
 require __DIR__ . '/inc/layout.php';
 require __DIR__ . '/inc/schreiben.php';
@@ -39,8 +40,17 @@ if ($seite === 'abmelden' && $_SERVER['REQUEST_METHOD'] === 'POST' && formschutz
     exit;
 }
 
-if (!angemeldet()) {
-    require __DIR__ . '/seiten/anmelden.php';
+// Anmeldung prüfen – braucht seit 1.4.0 die Datenbank (Benutzerkonten)
+try {
+    if (!angemeldet()) {
+        require __DIR__ . '/seiten/anmelden.php';
+        exit;
+    }
+} catch (Throwable $f) {
+    error_log('Vereinsverwaltung: ' . $f);
+    $text = ($f instanceof DatenbankFehler || $f instanceof mysqli_sql_exception)
+        ? DatenbankFehler::erklaeren($f) : 'Unerwarteter Fehler: ' . $f->getMessage();
+    seite_ausgeben('Fehler', '<h1>Das hat nicht geklappt</h1>' . hinweis(e($text), 'fehler'), '', false);
     exit;
 }
 
@@ -57,16 +67,30 @@ $seiten = [
     'arbeitsstunde' => 'Arbeitsstunden eintragen',
     'karte' => 'Karte',
     'aenderungen' => 'Änderungen',
+    'benutzer' => 'Benutzer',
+    'passwort' => 'Passwort ändern',
 ];
+// Welche Seite welches Recht braucht (inc/benutzer.php → ROLLEN)
+const SEITEN_RECHT = [
+    'mitglied_bearbeiten' => 'aendern', 'zaehler' => 'aendern', 'ablesung' => 'aendern', 'arbeitsstunde' => 'aendern',
+    'kasse' => 'kasse', 'aenderungen' => 'protokoll', 'benutzer' => 'benutzer',
+];
+if (!isset($seiten[$seite])) $seite = 'mitglieder';
+// Startpasswort muss zuerst durch ein eigenes ersetzt werden
+if ((int)(aktueller_benutzer()['passwort_neu'] ?? 0) === 1) $seite = 'passwort';
 // Unterseiten leuchten im Menü beim zugehörigen Punkt
 $menuepunkt = ['mitglied' => 'mitglieder', 'mitglied_bearbeiten' => 'mitglieder', 'arbeitsstunde' => 'mitglieder',
                'zaehler' => 'strom', 'ablesung' => 'strom'][$seite] ?? $seite;
-if (!isset($seiten[$seite])) $seite = 'mitglieder';
 
 $titel = $seiten[$seite];
 ob_start();
 try {
-    require __DIR__ . '/seiten/' . $seite . '.php';
+    if (isset(SEITEN_RECHT[$seite]) && !darf(SEITEN_RECHT[$seite])) {
+        http_response_code(403);
+        echo '<h1>' . e($titel) . '</h1>' . hinweis('Dafür hat dein Konto keine Berechtigung. Die Verwaltung kann die Rolle ändern.', 'fehler');
+    } else {
+        require __DIR__ . '/seiten/' . $seite . '.php';
+    }
 } catch (Throwable $f) {
     ob_clean();
     error_log('Vereinsverwaltung: ' . $f);

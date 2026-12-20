@@ -64,7 +64,8 @@ textarea { font: inherit; padding: .45rem .6rem; border: 1px solid var(--linie);
 .kopf nav a { padding: .4rem .7rem; border-radius: 8px; color: var(--text); }
 .kopf nav a:hover { background: var(--grund); text-decoration: none; }
 .kopf nav a.aktiv { background: var(--akzent-hell); color: var(--akzent); font-weight: 600; }
-.abmelden { margin: 0; }
+.abmelden { margin: 0; display: flex; align-items: center; gap: .6rem; }
+.abmelden .ich { color: var(--leise); font-size: .9rem; max-width: 12rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* Knöpfe und Formulare */
 .knopf {
@@ -181,3 +182,9 @@ ul.spalten { columns: 18rem; padding-left: 1.1rem; }
   box-shadow: 0 0 0 1px rgba(0,0,0,.3); vertical-align: -.05em; }
 .karte-zeichen.ungefaehr { background: rgba(120,130,150,.85); }
 [hidden] { display: none !important; }
+
+/* Benutzerkonten (1.4.0) */
+.hinweis.band { margin: 0; border-radius: 0; text-align: center; }
+.rollen td:first-child { white-space: nowrap; font-weight: 600; }
+.startpasswort { font: 600 1.2rem/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .05em; user-select: all; }
+.etikett.gut { background: var(--gruen-hell); color: var(--gruen); }
