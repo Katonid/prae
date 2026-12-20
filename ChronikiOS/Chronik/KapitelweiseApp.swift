@@ -123,7 +123,23 @@ final class Regal: ObservableObject {
                           zusatz: "\(ergebnis.reisen.count) Bücher")
         reisen = ergebnis.reisen
         unlesbar = ergebnis.unlesbar
+        // Bücher in einem geteilten Ordner, die iCloud noch herunterlädt
+        // (ab 1.0.88): Für diesen Ordner gibt es keine Meldung von iCloud
+        // wie für den eigenen Behälter — also selbst noch einmal nachsehen,
+        // ein paar Mal, bis sie da sind.
+        if Buchorte.ausstehend > 0, offen == nil, nachfragen < 20 {
+            nachfragen += 1
+            nachschlag?.cancel()
+            nachschlag = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(3))
+                guard !Task.isCancelled, self?.offen == nil else { return }
+                self?.neuLesen()
+            }
+        } else if Buchorte.ausstehend == 0 {
+            nachfragen = 0
+        }
     }
+    private var nachfragen = 0
 
     // Nach einem Wechsel der Ablage: neu lesen UND zu horchen anfangen.
     // Ohne das Zweite liefe der Abgleich erst nach dem nächsten Start —
@@ -187,6 +203,12 @@ final class Regal: ObservableObject {
     // Seiten gesetzt, und darin steckt der Satz mit CoreText.
     func oeffnen(_ reise: Reise) {
         let anfang = Date()
+        // IM GETEILTEN ORDNER FRISCH LESEN (ab 1.0.88): Die andere Person
+        // kann das Buch seit dem letzten Blick ins Regal geändert haben.
+        var reise = reise
+        if Buchorte.ordner(fuer: reise.id) != nil, let frisch = try? Ablage.laden(reise.id) {
+            reise = frisch
+        }
         let werk = Reisewerk(reise: reise)
         werk.fehlendeSeitenNachholen()
         offen = werk
@@ -210,9 +232,12 @@ final class Regal: ObservableObject {
     @discardableResult
     func anlegen(titel: String,
                  aussehen: Vorlage? = nil,
-                 druckerei: Vorlage? = nil) -> Reise
+                 druckerei: Vorlage? = nil,
+                 ordner: URL? = nil) -> Reise
     {
         var neu = Reise()
+        // Speicherort je Buch (ab 1.0.88): vor dem ersten Sichern festlegen.
+        Buchorte.zuordnen(neu.id, ordner)
         neu.titel = titel.isEmpty ? "Meine Reise" : titel
         if let aussehen { aussehen.werte.anwenden(.aussehen, auf: &neu) }
         if let druckerei {

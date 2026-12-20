@@ -349,8 +349,13 @@ enum Wolke {
     }
 
     static func konfliktdateien() -> [URL] {
-        (try? FileManager.default.contentsOfDirectory(at: wurzel, includingPropertiesForKeys: nil))?
-            .filter { $0.lastPathComponent.contains(konfliktmarke) }
-            .sorted { $0.lastPathComponent < $1.lastPathComponent } ?? []
+        // Auch die eingebundenen, geteilten Ordner (ab 1.0.88): Dort
+        // entstehen Konflikte am ehesten — zwei Menschen, ein Buch.
+        ([wurzel] + Buchorte.alleOrdner).flatMap { ordner in
+            (try? FileManager.default.contentsOfDirectory(at: ordner,
+                                                          includingPropertiesForKeys: nil)) ?? []
+        }
+        .filter { $0.lastPathComponent.contains(konfliktmarke) }
+        .sorted { $0.lastPathComponent < $1.lastPathComponent }
     }
 }

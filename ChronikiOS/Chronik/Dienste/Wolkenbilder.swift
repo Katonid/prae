@@ -137,7 +137,8 @@ enum Wolkenbilder {
     // Bild, das wirklich fort ist — deshalb `try?` und keine Meldung.
     @discardableResult
     static func anstossen(reise: UUID, dateien namen: [String]) -> Int {
-        guard Wolke.stand == .an else { return 0 }
+        // Auch ein Buch im geteilten Ordner liegt in iCloud (ab 1.0.88).
+        guard Wolke.stand == .an || Buchorte.ordner(fuer: reise) != nil else { return 0 }
         let verwalter = FileManager.default
         let ordner = Bildarchiv.shared.ordner(reise)
         var angestossen = 0
