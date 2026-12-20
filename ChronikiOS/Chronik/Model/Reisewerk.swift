@@ -3141,6 +3141,20 @@ final class Reisewerk: ObservableObject, Identifiable {
         spurAktualisieren(tagID)
     }
 
+    // KAPITELWEISE (ab 1.0.83): viele Fotos auf einmal aus der Ablage in ein
+    // Kapitel — EIN Rückgängig-Schritt statt einer je Foto, und in genau der
+    // übergebenen Reihenfolge angehängt. Fotos ohne Aufnahmezeit stehen im
+    // Satz in der Reihenfolge von `tag.fotos` (`zeitfolge`, „ohne Zeit ans
+    // Ende, sonst stabil") — so bleibt die Folge der Dateinamen erhalten.
+    func fotosZuTag(_ fotoIDs: [UUID], tag tagID: UUID) {
+        guard let t = tagIndex(tagID), !fotoIDs.isEmpty else { return }
+        merken()
+        let menge = Set(fotoIDs)
+        for stelle in reise.tage.indices { reise.tage[stelle].fotos.removeAll { menge.contains($0) } }
+        reise.tage[t].fotos.append(contentsOf: fotoIDs)
+        spurAktualisieren(tagID)
+    }
+
     func fotoEntfernen(_ fotoID: UUID) {
         merken()
         for stelle in reise.tage.indices { reise.tage[stelle].fotos.removeAll { $0 == fotoID } }

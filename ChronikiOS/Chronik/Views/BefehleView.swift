@@ -118,6 +118,8 @@ struct BefehleView: View {
              .tun { Task { await werk.aufnahmedatenAbgleichen() } })
         dazu(f, "Fotoablage: gelöschte Fotos zurückholen", "Plusmenü \u{2192} Fotoablage",
              "gelöscht zurückholen ohne kapitel ablage wiederherstellen", "tray", .blatt(.ablage))
+        dazu(f, "Fotos ohne Kapitel alle auf einmal zuordnen (nach Dateinamen)", "Plusmenü \u{2192} Fotoablage \u{2192} Kapitel wählen \u{2192} Alle Fotos zuordnen",
+             "alle auswählen ohne zeitstempel ordner dateiname nummer reihenfolge zuordnen ablage", "checklist", .blatt(.ablage))
         dazu(f, "Doppelte Fotos suchen", "Mehr \u{2192} Doppelte Fotos suchen",
              "doppelt dubletten zweimal", "square.on.square", .blatt(.duplikate))
         dazu(f, "Bildunterschrift", "Foto antippen \u{2192} unten \u{201E}Bildunterschrift\u{201C}",
