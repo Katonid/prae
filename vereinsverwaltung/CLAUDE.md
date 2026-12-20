@@ -303,6 +303,17 @@ Vorgabe (Briefkopf, IBAN, Gläubiger-ID trägt der Nutzer selbst ein).
   „an anderer Stelle berechnet" – später klären), Ablage der PDFs in den
   Mitgliedsordnern (`/home/verwaltung/0010_Mitglieder/<nr>/`, Dateiname
   `<datum>__<nr>__Beitragsabrechnung.pdf`, wie `brief_dateiname()`).
+- **Zugesagt, noch offen (Nutzer 12/2026, „erst später")**: Briefe im Layout
+  des alten Vereins-Serienbriefs nachbauen. Der Nutzer schickt das Muster
+  (PDF oder .odt) und das Logo; die **Unterschrift NICHT** an Claude, nur
+  geschwärzt – das echte Bild lädt er in der App hoch. Dazu ein Abschnitt
+  „Vorstand" unter „Preise & Vereinsdaten" (je Amt ein Feld: 1./2. Vorsitz,
+  Kassenwart/in, Schriftführer/in … nach dem echten Briefkopf) und
+  Platzhalter wie `{vorsitz_1}` in Briefkopf, Fußzeile, Gruß und Rundmail,
+  damit ein Vorstandswechsel nur ein Feld ist. Alte Läufe behalten die
+  damaligen Namen/Unterschrift (eingefroren). Ins Repo nur das Layout, keine
+  Vereinsdaten. Schrift: Helvetica (≈ Arial); andere nur mit Schriftdatei
+  und passender Lizenz.
 
 ## Rundmail (seit 1.8.0)
 
