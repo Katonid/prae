@@ -81,20 +81,32 @@ struct RegalView: View {
             // Eine hereingereichte Buchdatei — aus „Dateien", per AirDrop
             // oder über den Wähler in den Einstellungen. Die Frage steht
             // hier und nur hier.
-            .onChange(of: regal.angeboteneDatei) { _, ort in
-                guard let ort else { return }
+            .onChange(of: regal.dateiangebot) { _, _ in
+                guard let ort = regal.angeboteneDatei else { return }
+                angebot = nil
                 // Auch das Nachsehen liest eine Datei, die in iCloud liegen
                 // kann — über die Wolke wartet der erste Zugriff, bis sie
-                // geholt ist.
+                // geholt ist (`Buchdatei.koordiniert`, ab 1.0.85).
                 Task { @MainActor in
+                    // ERST WARTEN, BIS NICHTS MEHR SCHLIESST (ab 1.0.85).
+                    // Der Wähler kommt aus den Einstellungen, und die
+                    // schließen sich im selben Augenblick; ebenso ein offenes
+                    // Buch. Eine Frage, die SwiftUI zeigen soll, während ein
+                    // Blatt noch abgeht, verwirft es ohne Meldung.
+                    try? await Task.sleep(for: .milliseconds(700))
                     arbeit = Buchdatei.Fortschritt(text: "Datei wird gelesen\u{2026}")
-                    defer { arbeit = nil }
                     do {
-                        angebot = try await mitZugriffAbseits(ort) {
-                            try Buchdatei.pruefen(ort)
+                        let befund = try await mitZugriffAbseits(ort) {
+                            try Buchdatei.koordiniert(ort) { try Buchdatei.pruefen($0) }
                         }
+                        arbeit = nil
+                        try? await Task.sleep(for: .milliseconds(150))
+                        angebot = befund
                     } catch {
-                        einlesefehler = error.localizedDescription
+                        arbeit = nil
+                        try? await Task.sleep(for: .milliseconds(150))
+                        einlesefehler = "Die Datei \u{201E}\(ort.lastPathComponent)\u{201C} lie\u{00DF} sich nicht lesen: "
+                            + error.localizedDescription
                         aufraeumen()
                     }
                 }
@@ -237,7 +249,9 @@ struct RegalView: View {
         let kiste = Kiste<Void>()
         let lauf = Task.detached(priority: .userInitiated) {
             kiste.ergebnis = Result {
-                _ = try Buchdatei.einlesen(ort, alsKopie: alsKopie) { melder.melde($0) }
+                _ = try Buchdatei.koordiniert(ort) { echt in
+                    try Buchdatei.einlesen(echt, alsKopie: alsKopie) { melder.melde($0) }
+                }
             }
         }
         abbruch = { lauf.cancel() }

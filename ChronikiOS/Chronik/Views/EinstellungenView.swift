@@ -44,7 +44,7 @@ struct EinstellungenView: View {
                     // und dort kommt auch an, was von außen hereingereicht
                     // wird. Ein Kasten über einem Blatt wäre obendrein
                     // unsichtbar (die Lehre aus Schulalarm 1.0.26).
-                    regal.angeboteneDatei = erste
+                    regal.dateiAnbieten(erste)
                     schliessen()
                 }
                 .ignoresSafeArea()

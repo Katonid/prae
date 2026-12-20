@@ -32,7 +32,7 @@ struct KapitelweiseApp: App {
                     // per AirDrop schickt. Gefragt wird trotzdem: Ein
                     // Einlesen, das gleich losschreibt, könnte ein Buch
                     // überschreiben, das der Nutzer noch braucht.
-                    regal.angeboteneDatei = ort
+                    regal.dateiAnbieten(ort)
                 }
                 .onChange(of: lage) { _, neu in
                     // Zurück aus dem Hintergrund: Auf dem anderen Gerät kann
@@ -57,6 +57,24 @@ final class Regal: ObservableObject {
     // danach steht an EINER Stelle (im Regal): Ein zweiter Kasten mit
     // derselben Frage liefe irgendwann auseinander.
     @Published var angeboteneDatei: URL?
+    // Zählt JEDES Angebot (ab 1.0.85). Das Regal hört auf diese Zahl, nicht
+    // auf die Adresse: Kam dieselbe Datei ein zweites Mal (gleiche Adresse,
+    // weil der erste Versuch nie aufgeräumt wurde), änderte sich nichts,
+    // und es geschah — nichts.
+    @Published var dateiangebot = 0
+
+    /// Eine Buchdatei von außen annehmen (ab 1.0.85, gemeldet 12/2026: „Wenn
+    /// ich im Finder auf die Datei doppeltippe, passiert nichts. Wenn ich in
+    /// der App auf Datei einlesen gehe, kann ich sie auswählen und
+    /// bestätigen, aber danach passiert auch nichts."). Die Frage steht im
+    /// Regal; über einem offenen Buch (Vollbild darüber) kann SwiftUI sie
+    /// nicht zeigen und verwirft sie stillschweigend. Deshalb wird ein
+    /// offenes Buch vorher gesichert und geschlossen.
+    func dateiAnbieten(_ ort: URL) {
+        if offen != nil { schliessen() }
+        angeboteneDatei = ort
+        dateiangebot += 1
+    }
     // WAS BEIM LETZTEN MAL LIEGEN GEBLIEBEN IST (ab 1.0.100).
     //
     // `Absturzspur` legt vor jedem Schritt eine winzige Datei an und räumt
