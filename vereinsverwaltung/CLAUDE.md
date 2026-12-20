@@ -1,5 +1,12 @@
 # Projekt Vereinsverwaltung (PHP, läuft auf der DiskStation des Nutzers)
 
+> **Stand 12/2026:** Der eigentliche Vereinsserver ist **keine DiskStation**,
+> sondern ein Linux-PC, der rund um die Uhr läuft (Zugriff bisher nur aus dem
+> Vereinsheim). Getestet hat der Nutzer bisher auf seiner DiskStation mit der
+> Datenbank `kermel`; auf dem Vereinsserver heißt sie **`verein`** (die alten
+> Shell-Skripte nutzen diesen Namen). Umstellung auf `verein` erst, wenn alles
+> läuft – Wunsch des Nutzers: „das soll man später machen".
+
 > Die übergreifenden Regeln (PR-Rhythmus, Sprache) stehen in der
 > `CLAUDE.md` im Wurzelverzeichnis und gelten hier genauso.
 
@@ -193,3 +200,60 @@ bewusst mit Weitergabe der Adressen (ohne Namen) an OpenStreetMap.
   Listenkopf) und `main a:has-text(…)` (der Name im Kopf ist auch ein Link).
 - Zugriff von außen: Empfehlung an den Nutzer ist VPN über die FRITZ!Box
   (WireGuard), KEINE Portfreigabe für Web, phpMyAdmin oder MariaDB.
+
+## Abrechnung (seit 1.5.0)
+
+Ersetzt die Shell-Skripte unter `bin/010_beitraege` … `040_arbeitsstunden`
+des Vereins (LibreOffice-Serienbrief, mailx, handgeschriebenes SEPA-XML).
+Der Nutzer hat die Skripte hochgeladen; sie enthalten echte Daten und das
+SMTP-Passwort → **nichts daraus ins Repo**, auch keine Vereinsdaten als
+Vorgabe (Briefkopf, IBAN, Gläubiger-ID trägt der Nutzer selbst ein).
+
+- **Zentrale Werte** (Wunsch des Nutzers: „alles einstellbar"): Seite
+  `preise`, Tabelle `vv_werte` (schluessel/wert), Logik `inc/werte.php`.
+  Feste Werte in `WERTE` (Gruppe, Titel, Art, Vorgabe, Erklärung).
+  Beitrag **je Mitgliedsstatus** (`beitrag:<status>`), Jahrespacht **je
+  Objektart** (`pacht:<objekt>`) – beide Listen kommen aus der DB. Leerer
+  Beitrag = Status wird nicht abgerechnet; Personenstand „Kind" zahlt nie
+  (wie bisher). Stand 12/2026: Fächer/Torsender 12 €, Strom 0,50 €/kWh,
+  Fehlstunde 25 €; die alten Beiträge (234/143/65/12) gelten NICHT mehr.
+  Strompreis und Pacht lassen sich per Häkchen in `tbl_stromzaehler`
+  (Betrag neu gerechnet) bzw. `tbl_stellplaetze.jahrespacht` übertragen.
+  Nach einem Eingabefehler bleiben die Eingaben im Formular (Sitzung) –
+  vorher waren sie weg, am iPad sehr ärgerlich.
+- **Lauf** = eingefrorene Momentaufnahme (`vv_abrechnung` +
+  `vv_abrechnung_posten`, JSON in `daten`): Beträge, Anschrift, Bankdaten,
+  Texte. Spätere Preisänderungen ändern einen Lauf nie. Ein nicht
+  verworfener Lauf je Art und Jahr (`FOR UPDATE`). Verwerfen nur, solange
+  keine Mail raus und Erstlastschrift nicht erledigt ist.
+- **Alte Tabellen bleiben unberührt** (`tbl_beitraege`, `tbl_abbuchung` …),
+  damit das alte Verfahren ein Jahr parallel laufen kann. Einzige Änderung
+  an Mitgliedern: „Erstlastschrift erledigt" (nur Mitglieder dieses Laufs,
+  per `zeile_aendern` protokolliert) – mit Warnung wegen Parallelbetrieb.
+- Partner: fehlt das Mandat, aber ein anderes Mitglied hat dieselbe IBAN
+  mit Mandat → dessen Mandat (wie qry_02). Lastschriften je IBAN+Mandat
+  zusammengefasst (wie bisher je IBAN). Ohne gültige IBAN/Mandat/
+  Mandatsdatum → Brief bittet um Überweisung.
+- **PDF**: FPDF 1.86 unter `lib/fpdf/` (nur fpdf.php + Helvetica; Lizenz
+  frei), Text nach Windows-1252. Adressfeld DIN 5008, Falzmarken. Briefe
+  werden bei jedem Abruf neu erzeugt – die App schreibt keine Dateien
+  (Lehre 1.1.1). `bauen.sh` muss `lib` mitnehmen.
+- **E-Mail**: eigener SMTP-Client `inc/postausgang.php` (mail() kann sich
+  nicht anmelden). 587 = STARTTLS, 465 = SSL, Zertifikat wird geprüft;
+  ohne Verschlüsselung wird nie angemeldet (außer Test auf localhost).
+  Erst Probe-Mails (3 Stück an `testadresse`), dann echter Versand in
+  Schritten zu `MAILS_JE_SCHRITT`, die Seite macht per JS weiter.
+  Unzustellbar → „Stattdessen als Brief". Passwort steht in `vv_werte`,
+  nie im Formular, nie im Protokoll.
+- **SEPA** pain.008.001.02, FRST und RCUR als getrennte Dateien. Gegen das
+  offizielle XSD geprüft (`xmllint --schema`, Schema von iso20022.org).
+  Zeichen auf SEPA-Zeichensatz gekürzt; fehlende BIC → `NOTPROVIDED`.
+- Rechte: Seiten `abrechnung` und `preise` brauchen `kasse`.
+- Test im Container: `aiosmtpd` mit STARTTLS (selbst signiert) auf Port
+  2587, PHP mit `-d openssl.cafile=…/cert.pem`. Falle: aiosmtpd antwortet
+  bei falschem Passwort nur mit `AuthResult(success=False, handled=False)`,
+  sonst hängt die Verbindung 30 s.
+- Noch offen: Pacht, Strom, Arbeitsstunden (Stunden werden laut Nutzer
+  „an anderer Stelle berechnet" – später klären), Ablage der PDFs in den
+  Mitgliedsordnern (`/home/verwaltung/0010_Mitglieder/<nr>/`, Dateiname
+  `<datum>__<nr>__Beitragsabrechnung.pdf`, wie `brief_dateiname()`).
