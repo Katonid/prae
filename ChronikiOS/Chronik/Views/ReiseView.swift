@@ -577,6 +577,7 @@ struct ReiseView: View {
                 // rollte die Bühne an den ANFANG des Kapitels — für den
                 // Menschen davor ein Sprung auf eine Nachbarseite.
                 tagVonDerBuehne = neu
+                werk.buehnenwahlZeit = Date()
                 werk.gewaehlterTag = neu
             }
             // Einzelseiten und Doppelseiten zählen ihre Reihen VERSCHIEDEN
@@ -871,6 +872,7 @@ struct ReiseView: View {
         werk.sprungZuSeite = nil
         guard let kennung = kennung(fuerSeite: seite) else { return }
         werk.letzterGriff = "Sprung zu einer Seite (Befund/Foto zeigen)"
+        gewollterSprungMelden()
         rollnummer += 1
         rollwunsch = Rollwunsch(kennung: kennung, anker: .top, nummer: rollnummer)
     }
@@ -880,9 +882,23 @@ struct ReiseView: View {
         // Blatt) — nie die, die die Bühne selbst getroffen hat (ab 1.0.60).
         guard let tag = werk.kapitelsprung ?? werk.gewaehlterTag, tag != tagImBlick,
               let kennung = ersteKennung(fuer: tag) else { return }
-        werk.letzterGriff = "Sprung an den Kapitelanfang (Kapitelwahl)"
+        werk.letzterGriff = "Sprung an den Kapitelanfang ("
+            + (werk.sprungquelle ?? "Kapitelwahl") + ")"
+        werk.sprungquelle = nil
+        gewollterSprungMelden()
         rollnummer += 1
         rollwunsch = Rollwunsch(kennung: kennung, anker: .top, nummer: rollnummer)
+    }
+
+    // JEDES ROLLEN, DAS DIE APP SELBST AUSLÖST, steht in Tempo (ab 1.0.86).
+    // Bis 1.0.85 zählte die Sprungwache es als „Nachstellen nach Zoom"
+    // (`Zweifingerlupe.erwartetBis`) — ein Sprung an den Kapitelanfang war
+    // in keinem Befund als solcher zu sehen.
+    private static var gewollteSpruenge = 0
+    private func gewollterSprungMelden() {
+        Self.gewollteSpruenge += 1
+        Tempomesser.melde("Gewollter Sprung", dauer: 0,
+                          zusatz: "\(Self.gewollteSpruenge)× · zuletzt: \(werk.letzterGriff ?? "?")")
     }
 
     // Die Liste selbst steht seit 1.0.16 im `Reisewerk` — sie wird an
