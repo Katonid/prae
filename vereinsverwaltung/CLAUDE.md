@@ -248,6 +248,19 @@ Vorgabe (Briefkopf, IBAN, Gläubiger-ID trägt der Nutzer selbst ein).
 - **SEPA** pain.008.001.02, FRST und RCUR als getrennte Dateien. Gegen das
   offizielle XSD geprüft (`xmllint --schema`, Schema von iso20022.org).
   Zeichen auf SEPA-Zeichensatz gekürzt; fehlende BIC → `NOTPROVIDED`.
+- **Lehre 1.5.1: Keine PHP-Erweiterung voraussetzen außer mysqli und
+  mbstring.** 1.5.0 brach auf der DiskStation mit „Call to undefined function
+  iconv()" ab – im Container war iconv da. Seitdem ohne `iconv`,
+  `XMLWriter` und `ctype_*` (eigene Umwandlung nach Windows-1252/SEPA-
+  Zeichensatz, SEPA als Text mit `SepaText`). `openssl` braucht der
+  Mailversand; fehlt es, sagt die App, wo man es einschaltet. **Vor jeder
+  Fassung testen mit**
+  `php -n -d extension=mysqlnd -d extension=mysqli -d extension=mbstring -S 127.0.0.1:8099`
+  (nur fest eingebaute Erweiterungen + mysqli + mbstring) und danach im
+  Serverprotokoll nach „Error" suchen.
+- Protokoll-Verweis (`$GLOBALS['protokoll_link']`) ist immer ein **Array**
+  für `url()`, kein fertiger Text (1.5.0 hatte Text → „Änderungen" brach ab;
+  die Seite verträgt seit 1.5.1 beides).
 - Rechte: Seiten `abrechnung` und `preise` brauchen `kasse`.
 - Test im Container: `aiosmtpd` mit STARTTLS (selbst signiert) auf Port
   2587, PHP mit `-d openssl.cafile=…/cert.pem`. Falle: aiosmtpd antwortet

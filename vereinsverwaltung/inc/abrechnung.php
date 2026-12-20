@@ -292,12 +292,54 @@ function pdf_laden(): void
     }
 }
 
-/** UTF-8 → Zeichensatz der PDF-Schriften (Windows-1252, mit €). */
+/**
+ * Buchstaben, die es in Windows-1252 nicht gibt (z. B. ş, ć, ł), auf den
+ * Grundbuchstaben zurückführen. Ohne iconv – die Erweiterung ist nicht in
+ * jeder PHP-Ausstattung eingeschaltet (Lehre 1.5.1, DiskStation des Nutzers).
+ */
+const ZEICHEN_ERSATZ = [
+    'Ā' => 'A', 'ā' => 'a', 'Ă' => 'A', 'ă' => 'a', 'Ą' => 'A', 'ą' => 'a', 'Ć' => 'C', 'ć' => 'c', 'Č' => 'C', 'č' => 'c',
+    'Ď' => 'D', 'ď' => 'd', 'Đ' => 'D', 'đ' => 'd', 'Ē' => 'E', 'ē' => 'e', 'Ė' => 'E', 'ė' => 'e', 'Ę' => 'E', 'ę' => 'e',
+    'Ě' => 'E', 'ě' => 'e', 'Ğ' => 'G', 'ğ' => 'g', 'Ī' => 'I', 'ī' => 'i', 'Į' => 'I', 'į' => 'i', 'İ' => 'I', 'ı' => 'i',
+    'Ķ' => 'K', 'ķ' => 'k', 'Ĺ' => 'L', 'ĺ' => 'l', 'Ļ' => 'L', 'ļ' => 'l', 'Ľ' => 'L', 'ľ' => 'l', 'Ł' => 'L', 'ł' => 'l',
+    'Ń' => 'N', 'ń' => 'n', 'Ņ' => 'N', 'ņ' => 'n', 'Ň' => 'N', 'ň' => 'n', 'Ō' => 'O', 'ō' => 'o', 'Ő' => 'O', 'ő' => 'o',
+    'Ŕ' => 'R', 'ŕ' => 'r', 'Ř' => 'R', 'ř' => 'r', 'Ś' => 'S', 'ś' => 's', 'Ş' => 'S', 'ş' => 's', 'Ș' => 'S', 'ș' => 's',
+    'Ţ' => 'T', 'ţ' => 't', 'Ț' => 'T', 'ț' => 't', 'Ť' => 'T', 'ť' => 't', 'Ū' => 'U', 'ū' => 'u', 'Ů' => 'U', 'ů' => 'u',
+    'Ű' => 'U', 'ű' => 'u', 'Ų' => 'U', 'ų' => 'u', 'Ź' => 'Z', 'ź' => 'z', 'Ż' => 'Z', 'ż' => 'z',
+    "\u{2013}" => '-', "\u{2014}" => '-', "\u{2212}" => '-', "\u{201E}" => '"', "\u{201C}" => '"', "\u{201D}" => '"',
+    "\u{201A}" => "'", "\u{2018}" => "'", "\u{2019}" => "'", "\u{2026}" => '...', "\u{00A0}" => ' ', "\u{202F}" => ' ', "\u{2009}" => ' ',
+];
+
+/** Sonderzeichen von Windows-1252 im Bereich 0x80–0x9F (Unicode → Byte). */
+const CP1252_SONDER = [0x20AC => 0x80, 0x201A => 0x82, 0x0192 => 0x83, 0x201E => 0x84, 0x2026 => 0x85, 0x2020 => 0x86,
+    0x2021 => 0x87, 0x02C6 => 0x88, 0x2030 => 0x89, 0x0160 => 0x8A, 0x2039 => 0x8B, 0x0152 => 0x8C, 0x017D => 0x8E,
+    0x2018 => 0x91, 0x2019 => 0x92, 0x201C => 0x93, 0x201D => 0x94, 0x2022 => 0x95, 0x2013 => 0x96, 0x2014 => 0x97,
+    0x02DC => 0x98, 0x2122 => 0x99, 0x0161 => 0x9A, 0x203A => 0x9B, 0x0153 => 0x9C, 0x017E => 0x9E, 0x0178 => 0x9F];
+
+/** UTF-8 → Zeichensatz der PDF-Schriften (Windows-1252, mit €) – ohne Erweiterungen. */
 function pdf_text(string $s): string
 {
-    $s = str_replace(["\u{2013}", "\u{2014}", "\u{201E}", "\u{201C}", "\u{201D}", "\u{2019}", "\u{00A0}"], ['-', '-', '"', '"', '"', "'", ' '], $s);
-    $aus = @iconv('UTF-8', 'Windows-1252//TRANSLIT', $s);
-    return $aus === false ? mb_convert_encoding($s, 'Windows-1252', 'UTF-8') : $aus;
+    $s = strtr($s, ZEICHEN_ERSATZ);
+    $aus = '';
+    foreach (preg_split('//u', $s, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $z) {
+        $c = utf8_codepunkt($z);
+        if ($c < 0x80 || ($c >= 0xA0 && $c <= 0xFF)) $aus .= chr($c);
+        elseif (isset(CP1252_SONDER[$c])) $aus .= chr(CP1252_SONDER[$c]);
+        else $aus .= '?';
+    }
+    return $aus;
+}
+
+/** Nummer eines einzelnen UTF-8-Zeichens. */
+function utf8_codepunkt(string $z): int
+{
+    $b = array_values(unpack('C*', $z));
+    return match (true) {
+        $b[0] < 0x80 => $b[0],
+        $b[0] < 0xE0 => (($b[0] & 0x1F) << 6) | ($b[1] & 0x3F),
+        $b[0] < 0xF0 => (($b[0] & 0x0F) << 12) | (($b[1] & 0x3F) << 6) | ($b[2] & 0x3F),
+        default => (($b[0] & 0x07) << 18) | (($b[1] & 0x3F) << 12) | (($b[2] & 0x3F) << 6) | ($b[3] & 0x3F),
+    };
 }
 
 /** Briefe als ein PDF (eine Seite je Brief). */
@@ -399,13 +441,19 @@ function brief_dateiname(array $lauf, array $p): string
 
 /* ---------- SEPA-Lastschrift (pain.008.001.02) ---------- */
 
-/** Nur Zeichen, die alle Banken im SEPA-Verfahren annehmen. */
+/** Nur Zeichen, die alle Banken im SEPA-Verfahren annehmen (ohne iconv). */
 function sepa_text(string $s, int $laenge): string
 {
-    $s = strtr($s, ['Ä' => 'Ae', 'Ö' => 'Oe', 'Ü' => 'Ue', 'ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'ß' => 'ss', '&' => '+']);
-    $s = (string)@iconv('UTF-8', 'ASCII//TRANSLIT', $s);
+    $s = strtr($s, ['Ä' => 'Ae', 'Ö' => 'Oe', 'Ü' => 'Ue', 'ä' => 'ae', 'ö' => 'oe', 'ü' => 'ue', 'ß' => 'ss', '&' => '+',
+        'À' => 'A', 'Á' => 'A', 'Â' => 'A', 'Ã' => 'A', 'Å' => 'A', 'Æ' => 'AE', 'Ç' => 'C', 'È' => 'E', 'É' => 'E', 'Ê' => 'E', 'Ë' => 'E',
+        'Ì' => 'I', 'Í' => 'I', 'Î' => 'I', 'Ï' => 'I', 'Ñ' => 'N', 'Ò' => 'O', 'Ó' => 'O', 'Ô' => 'O', 'Õ' => 'O', 'Ø' => 'O',
+        'Ù' => 'U', 'Ú' => 'U', 'Û' => 'U', 'Ý' => 'Y', 'à' => 'a', 'á' => 'a', 'â' => 'a', 'ã' => 'a', 'å' => 'a', 'æ' => 'ae',
+        'ç' => 'c', 'è' => 'e', 'é' => 'e', 'ê' => 'e', 'ë' => 'e', 'ì' => 'i', 'í' => 'i', 'î' => 'i', 'ï' => 'i', 'ñ' => 'n',
+        'ò' => 'o', 'ó' => 'o', 'ô' => 'o', 'õ' => 'o', 'ø' => 'o', 'ù' => 'u', 'ú' => 'u', 'û' => 'u', 'ý' => 'y', 'ÿ' => 'y',
+        'Œ' => 'OE', 'œ' => 'oe', 'Š' => 'S', 'š' => 's', 'Ž' => 'Z', 'ž' => 'z', 'Ÿ' => 'Y']);
+    $s = strtr($s, ZEICHEN_ERSATZ);
     $s = preg_replace("/[^A-Za-z0-9 \\/\\-?:().,'+]/", '', $s);
-    return mb_substr(trim(preg_replace('/\s+/', ' ', $s)), 0, $laenge);
+    return substr(trim(preg_replace('/\s+/', ' ', $s)), 0, $laenge);
 }
 
 /**
@@ -438,84 +486,87 @@ function sepa_xml(array $lauf, string $folge, array $abbuchungen): string
     $w = $lauf['daten']['werte'];
     $jetzt = new DateTimeImmutable();
     $msgId = sepa_text('VV-' . $lauf['id'] . '-' . $folge . '-' . $jetzt->format('YmdHis'), 35);
-    $anzahl = count($abbuchungen);
+    $anzahl = (string)count($abbuchungen);
     $summe = number_format(array_sum(array_column($abbuchungen, 'summe')), 2, '.', '');
     $name = sepa_text($w['verein_name'] ?? '', 70);
 
-    $x = new XMLWriter();
-    $x->openMemory();
-    $x->setIndent(true);
-    $x->setIndentString('  ');
-    $x->startDocument('1.0', 'UTF-8');
-    $x->startElement('Document');
-    $x->writeAttribute('xmlns', 'urn:iso:std:iso:20022:tech:xsd:pain.008.001.02');
-    $x->writeAttribute('xmlns:xsi', 'http://www.w3.org/2001/XMLSchema-instance');
-    $x->writeAttribute('xsi:schemaLocation', 'urn:iso:std:iso:20022:tech:xsd:pain.008.001.02 pain.008.001.02.xsd');
-    $x->startElement('CstmrDrctDbtInitn');
+    // Als Text zusammengesetzt statt mit XMLWriter – die Erweiterung fehlt in manchen PHP-Ausstattungen.
+    $x = new SepaText();
+    $x->zeile('<?xml version="1.0" encoding="UTF-8"?>');
+    $x->auf('Document xmlns="urn:iso:std:iso:20022:tech:xsd:pain.008.001.02" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"'
+        . ' xsi:schemaLocation="urn:iso:std:iso:20022:tech:xsd:pain.008.001.02 pain.008.001.02.xsd"', 'Document');
+    $x->auf('CstmrDrctDbtInitn');
 
-    $x->startElement('GrpHdr');
-    $x->writeElement('MsgId', $msgId);
-    $x->writeElement('CreDtTm', $jetzt->format('Y-m-d\TH:i:s'));
-    $x->writeElement('NbOfTxs', (string)$anzahl);
-    $x->writeElement('CtrlSum', $summe);
-    $x->startElement('InitgPty'); $x->writeElement('Nm', $name); $x->endElement();
-    $x->endElement();
+    $x->auf('GrpHdr');
+    $x->wert('MsgId', $msgId);
+    $x->wert('CreDtTm', $jetzt->format('Y-m-d\TH:i:s'));
+    $x->wert('NbOfTxs', $anzahl);
+    $x->wert('CtrlSum', $summe);
+    $x->auf('InitgPty'); $x->wert('Nm', $name); $x->zu();
+    $x->zu();
 
-    $x->startElement('PmtInf');
-    $x->writeElement('PmtInfId', sepa_text($msgId . '-1', 35));
-    $x->writeElement('PmtMtd', 'DD');
-    $x->writeElement('BtchBookg', 'true');
-    $x->writeElement('NbOfTxs', (string)$anzahl);
-    $x->writeElement('CtrlSum', $summe);
-    $x->startElement('PmtTpInf');
-    $x->startElement('SvcLvl'); $x->writeElement('Cd', 'SEPA'); $x->endElement();
-    $x->startElement('LclInstrm'); $x->writeElement('Cd', 'CORE'); $x->endElement();
-    $x->writeElement('SeqTp', $folge);
-    $x->endElement();
-    $x->writeElement('ReqdColltnDt', (string)$lauf['abbuchung']);
-    $x->startElement('Cdtr'); $x->writeElement('Nm', $name); $x->endElement();
-    $x->startElement('CdtrAcct'); $x->startElement('Id');
-    $x->writeElement('IBAN', strtoupper(preg_replace('/\s+/', '', $w['verein_iban'] ?? ''))); $x->endElement(); $x->endElement();
-    $x->startElement('CdtrAgt'); $x->startElement('FinInstnId');
-    sepa_bic($x, $w['verein_bic'] ?? '');
-    $x->endElement(); $x->endElement();
-    $x->writeElement('ChrgBr', 'SLEV');
-    $x->startElement('CdtrSchmeId'); $x->startElement('Id'); $x->startElement('PrvtId'); $x->startElement('Othr');
-    $x->writeElement('Id', strtoupper(preg_replace('/\s+/', '', $w['glaeubiger_id'] ?? '')));
-    $x->startElement('SchmeNm'); $x->writeElement('Prtry', 'SEPA'); $x->endElement();
-    $x->endElement(); $x->endElement(); $x->endElement(); $x->endElement();
+    $x->auf('PmtInf');
+    $x->wert('PmtInfId', sepa_text($msgId . '-1', 35));
+    $x->wert('PmtMtd', 'DD');
+    $x->wert('BtchBookg', 'true');
+    $x->wert('NbOfTxs', $anzahl);
+    $x->wert('CtrlSum', $summe);
+    $x->auf('PmtTpInf');
+    $x->auf('SvcLvl'); $x->wert('Cd', 'SEPA'); $x->zu();
+    $x->auf('LclInstrm'); $x->wert('Cd', 'CORE'); $x->zu();
+    $x->wert('SeqTp', $folge);
+    $x->zu();
+    $x->wert('ReqdColltnDt', (string)$lauf['abbuchung']);
+    $x->auf('Cdtr'); $x->wert('Nm', $name); $x->zu();
+    $x->auf('CdtrAcct'); $x->auf('Id'); $x->wert('IBAN', strtoupper(preg_replace('/\s+/', '', $w['verein_iban'] ?? ''))); $x->zu(); $x->zu();
+    $x->auf('CdtrAgt'); $x->auf('FinInstnId'); sepa_bic($x, $w['verein_bic'] ?? ''); $x->zu(); $x->zu();
+    $x->wert('ChrgBr', 'SLEV');
+    $x->auf('CdtrSchmeId'); $x->auf('Id'); $x->auf('PrvtId'); $x->auf('Othr');
+    $x->wert('Id', strtoupper(preg_replace('/\s+/', '', $w['glaeubiger_id'] ?? '')));
+    $x->auf('SchmeNm'); $x->wert('Prtry', 'SEPA'); $x->zu();
+    $x->zu(); $x->zu(); $x->zu(); $x->zu();
 
     foreach ($abbuchungen as $a) {
         $f = ['jahr' => $lauf['jahr'], 'mandat' => $a['mandat'], 'glaeubiger_id' => $w['glaeubiger_id'] ?? '',
               'mitgliedsnr' => implode(', ', $a['mitglieder']), 'abbuchung' => datum($lauf['abbuchung'])];
-        $x->startElement('DrctDbtTxInf');
-        $x->startElement('PmtId'); $x->writeElement('EndToEndId', sepa_text($lauf['jahr'] . '-' . $a['mandat'], 35)); $x->endElement();
-        $x->startElement('InstdAmt'); $x->writeAttribute('Ccy', 'EUR'); $x->text(number_format($a['summe'], 2, '.', '')); $x->endElement();
-        $x->startElement('DrctDbtTx'); $x->startElement('MndtRltdInf');
-        $x->writeElement('MndtId', sepa_text($a['mandat'], 35));
-        $x->writeElement('DtOfSgntr', $a['mandat_datum']);
-        $x->writeElement('AmdmntInd', 'false');
-        $x->endElement(); $x->endElement();
-        $x->startElement('DbtrAgt'); $x->startElement('FinInstnId'); sepa_bic($x, $a['bic']); $x->endElement(); $x->endElement();
-        $x->startElement('Dbtr'); $x->writeElement('Nm', sepa_text($a['inhaber'], 70)); $x->endElement();
-        $x->startElement('DbtrAcct'); $x->startElement('Id'); $x->writeElement('IBAN', $a['iban']); $x->endElement(); $x->endElement();
-        $x->startElement('RmtInf'); $x->writeElement('Ustrd', sepa_text(text_fuellen($w['beitrag_verwendung'] ?? '', $f), 140)); $x->endElement();
-        $x->endElement();
+        $x->auf('DrctDbtTxInf');
+        $x->auf('PmtId'); $x->wert('EndToEndId', sepa_text($lauf['jahr'] . '-' . $a['mandat'], 35)); $x->zu();
+        $x->zeile('<InstdAmt Ccy="EUR">' . number_format($a['summe'], 2, '.', '') . '</InstdAmt>');
+        $x->auf('DrctDbtTx'); $x->auf('MndtRltdInf');
+        $x->wert('MndtId', sepa_text($a['mandat'], 35));
+        $x->wert('DtOfSgntr', $a['mandat_datum']);
+        $x->wert('AmdmntInd', 'false');
+        $x->zu(); $x->zu();
+        $x->auf('DbtrAgt'); $x->auf('FinInstnId'); sepa_bic($x, $a['bic']); $x->zu(); $x->zu();
+        $x->auf('Dbtr'); $x->wert('Nm', sepa_text($a['inhaber'], 70)); $x->zu();
+        $x->auf('DbtrAcct'); $x->auf('Id'); $x->wert('IBAN', $a['iban']); $x->zu(); $x->zu();
+        $x->auf('RmtInf'); $x->wert('Ustrd', sepa_text(text_fuellen($w['beitrag_verwendung'] ?? '', $f), 140)); $x->zu();
+        $x->zu();
     }
-    $x->endElement(); // PmtInf
-    $x->endElement(); // CstmrDrctDbtInitn
-    $x->endElement(); // Document
-    $x->endDocument();
-    return $x->outputMemory();
+    $x->zu(); $x->zu(); $x->zu(); // PmtInf, CstmrDrctDbtInitn, Document
+    return $x->text();
+}
+
+/** Kleiner XML-Schreiber: eingerückt, Werte maskiert. */
+final class SepaText
+{
+    private string $text = '';
+    private array $offen = [];
+
+    public function zeile(string $z): void { $this->text .= str_repeat('  ', count($this->offen)) . $z . "\n"; }
+    public function auf(string $kopf, ?string $name = null): void { $this->zeile('<' . $kopf . '>'); $this->offen[] = $name ?? $kopf; }
+    public function zu(): void { $name = array_pop($this->offen); $this->zeile('</' . $name . '>'); }
+    public function wert(string $name, string $wert): void { $this->zeile('<' . $name . '>' . htmlspecialchars($wert, ENT_XML1 | ENT_QUOTES, 'UTF-8') . '</' . $name . '>'); }
+    public function text(): string { return $this->text; }
 }
 
 /** BIC eintragen – fehlt sie, „NOTPROVIDED" (bei deutschen IBANs erlaubt). */
-function sepa_bic(XMLWriter $x, string $bic): void
+function sepa_bic(SepaText $x, string $bic): void
 {
     $bic = strtoupper(preg_replace('/\s+/', '', $bic));
     if (preg_match('/^[A-Z]{6}[A-Z0-9]{2}([A-Z0-9]{3})?$/', $bic)) {
-        $x->writeElement('BIC', $bic);
+        $x->wert('BIC', $bic);
     } else {
-        $x->startElement('Othr'); $x->writeElement('Id', 'NOTPROVIDED'); $x->endElement();
+        $x->auf('Othr'); $x->wert('Id', 'NOTPROVIDED'); $x->zu();
     }
 }

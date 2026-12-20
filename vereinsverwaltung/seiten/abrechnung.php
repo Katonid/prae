@@ -202,7 +202,7 @@ if (!$lauf) {
     echo '<h1>Abrechnung</h1>' . hinweis('Diesen Lauf gibt es nicht.', 'fehler');
     return;
 }
-$GLOBALS['protokoll_link'] = url(['seite' => 'abrechnung', 'lauf' => $laufId]);
+$GLOBALS['protokoll_link'] = ['seite' => 'abrechnung', 'lauf' => $laufId];
 $verworfen = $lauf['verworfen'] !== null;
 
 // ---- Dateien ----
@@ -298,7 +298,7 @@ if (speichern_angefragt()) {
                 foreach (array_keys($nummern) as $nr) {
                     $m = abfrage('SELECT mitgliedsnr, name, vorname, erstlastschrift FROM tbl_mitglieder WHERE mitgliedsnr = ?', [(string)$nr])[0] ?? null;
                     if (!$m || !erstlastschrift_ja($m['erstlastschrift'])) continue;
-                    $GLOBALS['protokoll_link'] = url(['seite' => 'mitglied', 'nr' => $m['mitgliedsnr']]);
+                    $GLOBALS['protokoll_link'] = ['seite' => 'mitglied', 'nr' => $m['mitgliedsnr']];
                     $n += zeile_aendern('tbl_mitglieder', ['mitgliedsnr' => $m['mitgliedsnr']], $m, ['erstlastschrift' => 'nein'],
                         'Erstlastschrift erledigt (Lauf ' . $laufId . '): ' . trim($m['name'] . ', ' . $m['vorname'], ', '));
                 }

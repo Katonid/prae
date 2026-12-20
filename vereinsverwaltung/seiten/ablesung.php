@@ -26,7 +26,7 @@ if (speichern_angefragt()) {
     foreach ($zaehler as $z) {
         $eingabe = trim(str_replace(['.', ' '], '', (string)($staende[$z['sort']] ?? '')));
         if ($eingabe === '') continue;
-        if (!ctype_digit($eingabe)) { $zeilenFehler[$z['sort']] = 'keine ganze Zahl'; continue; }
+        if (!preg_match('/^\d+$/', $eingabe)) { $zeilenFehler[$z['sort']] = 'keine ganze Zahl'; continue; }
         $stand = (int)$eingabe;
         $bezug = $art === 'neu' ? (int)$z['zaehler_neu'] : (int)$z['zaehler_alt'];
         if ($stand < $bezug) { $zeilenFehler[$z['sort']] = 'kleiner als ' . zahl($bezug) . ' – Zähler getauscht? Dann einzeln bearbeiten.'; continue; }

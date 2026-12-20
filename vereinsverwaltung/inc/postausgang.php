@@ -43,6 +43,10 @@ final class Postausgang
     public function verbinden(): void
     {
         if ($this->verbindung) return;
+        if (!extension_loaded('openssl')) {
+            throw new PostFehler('Für den verschlüsselten Versand fehlt in PHP die Erweiterung „openssl". DiskStation: Web Station → '
+                . 'Skriptsprachen-Einstellungen → PHP-Profil bearbeiten → Erweiterungen → „openssl" anhaken → Speichern.');
+        }
         $ssl = $this->port === 465;
         $kontext = stream_context_create(['ssl' => ['verify_peer' => true, 'verify_peer_name' => true, 'peer_name' => $this->server]]);
         $ziel = ($ssl ? 'ssl://' : 'tcp://') . $this->server . ':' . $this->port;
