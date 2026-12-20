@@ -109,5 +109,7 @@ function felder(array $paare): string
 
 function hinweis(string $text, string $art = 'info'): string
 {
-    return '<p class="hinweis ' . e($art) . '">' . $text . '</p>';
+    // <pre>, Listen usw. dürfen nicht in <p> stehen – der Browser risse den Kasten sonst auseinander
+    $tag = preg_match('/<(pre|ul|ol|div|table|p)[\s>]/i', $text) ? 'div' : 'p';
+    return '<' . $tag . ' class="hinweis ' . e($art) . '">' . $text . '</' . $tag . '>';
 }

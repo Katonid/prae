@@ -17,7 +17,7 @@ const WERT_PACHT = 'pacht:';       // + Objektart aus tbl_stellplaetze
 
 /**
  * Alle festen Werte: Schlüssel => [Gruppe, Beschriftung, Art, Vorgabe, Erklärung].
- * Art: geld | zahl (ganze Zahl) | text | email | lang (mehrzeilig) | passwort
+ * Art: geld | zahl (ganze Zahl) | text | email | lang (mehrzeilig) | passwort | auswahl:a|b
  * Vereinsdaten haben bewusst KEINE Vorgabe – das Repository ist öffentlich.
  */
 const WERTE = [
@@ -36,6 +36,10 @@ const WERTE = [
     'glaeubiger_id' => ['verein', 'Gläubiger-Identifikationsnummer', 'text', '', 'Beginnt mit DE und enthält „ZZZ", steht auf jedem SEPA-Mandat.'],
     'kassenwart_name' => ['verein', 'Unterschrift: Name', 'text', '', 'z. B. der Name des Kassenwarts.'],
     'kassenwart_rolle' => ['verein', 'Unterschrift: Aufgabe', 'text', 'Kassenwart', ''],
+
+    'logo_ort' => ['bilder', 'Logo steht', 'auswahl:links|rechts', 'links', 'Links oben oder rechts oben über dem Briefkopf.'],
+    'logo_breite' => ['bilder', 'Breite des Logos (mm)', 'zahl', '35', 'Zwischen 10 und 80 mm. Ist es zu hoch, wird es auf 30 mm Höhe verkleinert.'],
+    'unterschrift_breite' => ['bilder', 'Breite der Unterschrift (mm)', 'zahl', '45', 'Zwischen 10 und 80 mm, höchstens 20 mm hoch.'],
 
     'absender_adresse' => ['versand', 'Absender-Adresse', 'email', 'kasse@sun-witten.de', 'Von dieser Adresse kommen die E-Mails.'],
     'absender_name' => ['versand', 'Absender-Name', 'text', '', 'Steht im Postfach der Mitglieder als Absender, z. B. „Kasse SuN Witten".'],
@@ -67,6 +71,7 @@ const WERTE = [
 const WERTE_GRUPPEN = [
     'preise' => 'Preise',
     'verein' => 'Vereinsdaten für Briefe und Lastschrift',
+    'bilder' => 'Größe und Lage von Logo und Unterschrift',
     'versand' => 'E-Mail-Versand (IONOS)',
     'beitraege' => 'Texte der Beitragsabrechnung',
 ];
@@ -78,7 +83,7 @@ function werte_tabelle_sql(): string
     $d = einstellungen()['db_name'] ?? 'kermel';
     return "CREATE TABLE IF NOT EXISTS $d.vv_werte (\n"
          . "  schluessel VARCHAR(150) NOT NULL PRIMARY KEY,\n"
-         . "  wert TEXT NOT NULL,\n"
+         . "  wert MEDIUMTEXT NOT NULL,\n"
          . "  geaendert DATETIME NOT NULL\n"
          . ") ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;";
 }
@@ -175,4 +180,74 @@ function datum_lang($wert): string
     if (!$d) return '';
     $monate = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
     return $d->format('j') . '. ' . $monate[(int)$d->format('n') - 1] . ' ' . $d->format('Y');
+}
+
+/* ---------- Logo und Unterschrift (seit 1.6.0) ---------- */
+
+/** Bilder für die Briefe: Schlüssel in vv_werte => Bezeichnung. Gespeichert als „jpg;BASE64" / „png;BASE64". */
+const BILDER = [
+    'bild_logo' => 'Vereinslogo',
+    'bild_unterschrift' => 'Unterschrift',
+];
+const BILD_HOECHSTENS_BYTES = 2_000_000;
+
+/** @return array{0:string,1:string} [Typ, Bilddaten] – leer, wenn nichts gespeichert ist */
+function bild_zerlegen(string $gespeichert): array
+{
+    if (!preg_match('/^(jpg|png);(.+)$/s', $gespeichert, $t)) return ['', ''];
+    $daten = base64_decode($t[2], true);
+    return $daten === false ? ['', ''] : [$t[1], $daten];
+}
+
+/** SQL, falls vv_werte noch mit TEXT (64 KB) angelegt ist – reicht für Bilder nicht. */
+function werte_groesser_sql(): string
+{
+    $d = einstellungen()['db_name'] ?? 'kermel';
+    return "ALTER TABLE $d.vv_werte MODIFY wert MEDIUMTEXT NOT NULL;";
+}
+
+/** Passt ein Wert dieser Länge in die Spalte? (TEXT: 65.535 Bytes) */
+function werte_spalte_reicht(int $laenge): bool
+{
+    if ($laenge <= 65535) return true;
+    $typ = strtolower((string)(abfrage_still("SHOW COLUMNS FROM vv_werte LIKE 'wert'")[0]['Type'] ?? ''));
+    return $typ !== 'text' && $typ !== '';
+}
+
+/**
+ * Hochgeladenes Bild prüfen. Liefert den Wert zum Speichern oder wirft eine
+ * RuntimeException mit verständlicher Meldung.
+ */
+function bild_annehmen(array $datei): string
+{
+    $fehler = (int)($datei['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($fehler === UPLOAD_ERR_NO_FILE) throw new RuntimeException('Bitte zuerst ein Bild auswählen.');
+    if ($fehler === UPLOAD_ERR_INI_SIZE || $fehler === UPLOAD_ERR_FORM_SIZE) {
+        throw new RuntimeException('Das Bild ist zu groß für den Server (erlaubt: ' . ini_get('upload_max_filesize') . '). Bitte ein kleineres Bild nehmen.');
+    }
+    if ($fehler !== UPLOAD_ERR_OK || !is_uploaded_file((string)$datei['tmp_name'])) {
+        throw new RuntimeException('Das Hochladen hat nicht geklappt (Fehler ' . $fehler . '). Bitte noch einmal versuchen.');
+    }
+    $daten = (string)file_get_contents((string)$datei['tmp_name']);
+    if (strlen($daten) > BILD_HOECHSTENS_BYTES) {
+        throw new RuntimeException('Das Bild ist größer als 2 MB. Für Logo und Unterschrift reicht ein kleineres Bild völlig (z. B. 800 Pixel breit).');
+    }
+    $a = @getimagesizefromstring($daten);
+    $typ = match ($a[2] ?? 0) { IMAGETYPE_JPEG => 'jpg', IMAGETYPE_PNG => 'png', default => '' };
+    if ($typ === '') {
+        throw new RuntimeException('Bitte ein Bild im Format JPEG (.jpg) oder PNG (.png) nehmen. HEIC-Fotos vom iPad vorher als JPEG sichern.');
+    }
+    $wert = $typ . ';' . base64_encode($daten);
+    // Probehalber in ein PDF setzen – so fällt ein Format, das FPDF nicht kann, gleich hier auf
+    pdf_laden();
+    try {
+        $pdf = new VereinsPdf('P', 'mm', 'A4');
+        $pdf->AddPage();
+        $pdf->bild($wert, 10, 10, 40);
+        $pdf->Output('S');
+    } catch (Throwable $f) {
+        throw new RuntimeException('Dieses Bild lässt sich nicht in den Brief setzen (' . $f->getMessage() . '). '
+            . ($typ === 'png' ? 'Am sichersten: als JPEG speichern und das hochladen.' : 'Bitte ein anderes JPEG oder ein PNG versuchen.'));
+    }
+    return $wert;
 }
