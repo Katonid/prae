@@ -271,9 +271,20 @@ Vorgabe (Briefkopf, IBAN, Gläubiger-ID trägt der Nutzer selbst ein).
   Erweiterung. Logo links oder rechts (dann rutscht der Briefkopf darunter),
   höchstens 30 mm hoch; Unterschrift höchstens 20 mm. Bilder werden wie die
   Texte im Lauf eingefroren.
-- **Ergänzender Text je Brief (seit 1.6.0)**: `zusatz` im JSON des Postens,
-  „Text ergänzen" in der Mitgliederliste des Laufs; nur solange die Mail an
-  das Mitglied nicht verschickt ist. Steht nach dem Abbuchungssatz.
+- **Einzelnen Brief bearbeiten (seit 1.7.0, Wunsch des Nutzers: „wie in einer
+  Textverarbeitung")**: Direkt im PDF tippen geht nicht (am iPad schon gar
+  nicht) – stattdessen `?seite=abrechnung&lauf=…&bearbeiten=<posten>`: alle
+  Texte des Briefs (`BRIEF_TEXTE`: Betreff, Anrede, Text vor/nach den
+  Beträgen, ergänzender Absatz, Gruß) als Textfelder, Platzhalter schon
+  ersetzt. Gespeichert wird nur, was von der Vorlage abweicht (`texte` im
+  JSON des Postens; der ergänzende Absatz bleibt in `zusatz` wie seit
+  1.6.0). `brief_texte()` = Vorlage + Änderungen, `brief_seite()` nimmt nur
+  noch das. „Vorschau ansehen" = POST mit `formtarget="_blank"`, liefert
+  das PDF ohne zu speichern (Formschutz-Token bleibt gültig, er wechselt
+  nicht je Anfrage). Beträge, Anschrift, Bankdaten nie änderbar. Gesperrt,
+  sobald die Mail an das Mitglied raus ist (auch im UPDATE geprüft).
+  „Zurück zum Standardtext" löscht `texte` und `zusatz`. Zu langer Text →
+  Eingaben bleiben (Sitzung `brief_eingabe`).
 - `hinweis()` nimmt `<div>` statt `<p>`, sobald der Text `<pre>`/Listen
   enthält – sonst reißt der Browser den Kasten auseinander (SQL stand
   außerhalb der roten Meldung).
