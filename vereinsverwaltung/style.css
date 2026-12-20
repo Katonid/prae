@@ -210,7 +210,17 @@ form.eingebettet { display: inline; margin-left: .4rem; }
 .bild-feld h3 { margin: .2rem 0 .5rem; }
 .bild-vorschau { display: block; max-width: 100%; max-height: 9rem; background: #fff; border: 1px solid var(--linie); border-radius: 8px; padding: .4rem; }
 .bild-feld input[type=file] { padding: .4rem 0; }
-tr.ergaenzen td { background: var(--grund); }
+/* Einen Brief bearbeiten (1.7.0) */
+.brief-bearbeiten { max-width: 46rem; }
+.brief-bearbeiten label { display: block; margin: 0 0 1rem; font-weight: 600; }
+.brief-bearbeiten textarea { display: block; width: 100%; margin-top: .3rem; font-weight: 400; line-height: 1.45; }
+.brief-bearbeiten label .leise { font-weight: 400; font-size: .9rem; }
+.brief-kopf { display: flex; justify-content: space-between; gap: 1rem; flex-wrap: wrap; margin-bottom: 1.2rem; }
+.brief-betraege { margin: 0 0 1rem; padding: .7rem .9rem; border-radius: 8px; background: var(--grund); }
+.brief-betraege table { width: 100%; border-collapse: collapse; margin: .4rem 0; }
+.brief-betraege td { padding: .2rem 0; border-bottom: 1px solid var(--linie); }
+.brief-betraege td.zahl { text-align: right; white-space: nowrap; }
+.brief-betraege tr.summe td { font-weight: 700; border-bottom: 0; }
 td.aktionen { white-space: nowrap; }
 div.hinweis { margin: 1em 0; }
 .hinweis pre.code { margin: .6rem 0 0; }

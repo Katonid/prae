@@ -21,6 +21,17 @@ const ABRECHNUNG_ARTEN = [
 ];
 const MAILS_JE_SCHRITT = 10;
 const ZUSATZ_HOECHSTENS = 1000; // Zeichen im ergänzenden Text eines Briefs
+const BRIEFTEXT_HOECHSTENS = 3000; // Zeichen je Textfeld beim Bearbeiten eines einzelnen Briefs
+
+/** Die änderbaren Texte eines Briefs, in der Reihenfolge im Brief: Schlüssel => [Bezeichnung, Zeilen im Formular]. */
+const BRIEF_TEXTE = [
+    'betreff' => ['Betreff', 2],
+    'anrede'  => ['Anrede', 1],
+    'text'    => ['Text vor den Beträgen', 6],
+    'schluss' => ['Text nach den Beträgen', 5],
+    'zusatz'  => ['Ergänzender Absatz', 3],
+    'gruss'   => ['Gruß', 1],
+];
 
 function abrechnung_tabellen_sql(): string
 {
@@ -359,11 +370,49 @@ function briefe_pdf(array $lauf, array $postenListe): string
     return $pdf->Output('S');
 }
 
+/**
+ * Texte eines Briefs, wie sie aus den Vorlagen des Laufs entstehen (Platzhalter schon ersetzt) –
+ * ohne die Änderungen, die für dieses eine Mitglied gemacht wurden.
+ */
+function brief_texte_vorlage(array $lauf, array $p): array
+{
+    $w = $lauf['daten']['werte'];
+    $f = platzhalter($lauf, $p);
+    return [
+        'betreff' => text_fuellen($w['beitrag_betreff'] ?? '', $f),
+        'anrede'  => text_fuellen($w['beitrag_anrede'] ?? '', $f),
+        'text'    => text_fuellen($w['beitrag_text'] ?? '', $f),
+        'schluss' => text_fuellen($p['lastschrift'] ? ($w['beitrag_lastschrift'] ?? '') : ($w['beitrag_ueberweisung'] ?? ''), $f),
+        'zusatz'  => '',
+        'gruss'   => text_fuellen($w['beitrag_gruss'] ?? '', $f),
+    ];
+}
+
+/**
+ * Texte, die wirklich im Brief stehen: Vorlage, überschrieben durch die Änderungen für dieses Mitglied
+ * (seit 1.7.0 in `texte` des Postens; der ergänzende Absatz steht seit 1.6.0 in `zusatz`).
+ */
+function brief_texte(array $lauf, array $p): array
+{
+    $texte = brief_texte_vorlage($lauf, $p);
+    foreach ((array)($p['texte'] ?? []) as $k => $v) {
+        if (array_key_exists($k, $texte) && $k !== 'zusatz') $texte[$k] = (string)$v;
+    }
+    $zusatz = trim((string)($p['zusatz'] ?? ''));
+    if ($zusatz !== '') $texte['zusatz'] = text_fuellen($zusatz, platzhalter($lauf, $p));
+    return $texte;
+}
+
+/** Wurde dieser Brief von Hand geändert? */
+function brief_geaendert(array $p): bool
+{
+    return !empty($p['texte']) || trim((string)($p['zusatz'] ?? '')) !== '';
+}
+
 /** Ein Brief im Aufbau der bisherigen Serienbriefe (Adressfeld nach DIN 5008 für Fensterumschläge). */
 function brief_seite(VereinsPdf $pdf, array $lauf, array $p): void
 {
     $w = $lauf['daten']['werte'];
-    $f = platzhalter($lauf, $p);
     $t = fn(string $s) => pdf_text($s);
     $pdf->AddPage();
 
@@ -411,15 +460,16 @@ function brief_seite(VereinsPdf $pdf, array $lauf, array $p): void
     $pdf->SetXY(25, max(95, $pdf->GetY() + 8));
     $pdf->Cell(165, 5, $t(($ort !== '' ? $ort . ', ' : '') . datum_lang($lauf['briefdatum'])), 0, 1, 'R');
 
+    $texte = brief_texte($lauf, $p);
     // Betreff, Anrede, Text
     $pdf->Ln(6);
     $pdf->SetFont('Helvetica', 'B', 11);
-    $pdf->MultiCell(165, 5.5, $t(text_fuellen($w['beitrag_betreff'] ?? '', $f)), 0, 'L');
+    $pdf->MultiCell(165, 5.5, $t($texte['betreff']), 0, 'L');
     $pdf->Ln(5);
     $pdf->SetFont('Helvetica', '', 11);
-    $pdf->MultiCell(165, 5.5, $t(text_fuellen($w['beitrag_anrede'] ?? '', $f)));
+    $pdf->MultiCell(165, 5.5, $t($texte['anrede']));
     $pdf->Ln(2);
-    $pdf->MultiCell(165, 5.5, $t(text_fuellen($w['beitrag_text'] ?? '', $f)), 0, 'L');
+    $pdf->MultiCell(165, 5.5, $t($texte['text']), 0, 'L');
     $pdf->Ln(5);
 
     // Beträge
@@ -439,16 +489,14 @@ function brief_seite(VereinsPdf $pdf, array $lauf, array $p): void
     $pdf->Ln(5);
 
     $pdf->SetFont('Helvetica', '', 11);
-    $schluss = $p['lastschrift'] ? ($w['beitrag_lastschrift'] ?? '') : ($w['beitrag_ueberweisung'] ?? '');
-    $pdf->MultiCell(165, 5.5, $t(text_fuellen($schluss, $f)), 0, 'L');
-    // Ergänzender Text nur für dieses Mitglied (seit 1.6.0, Seite „Abrechnung" → „Text ergänzen")
-    $zusatz = trim((string)($p['zusatz'] ?? ''));
-    if ($zusatz !== '') {
+    $pdf->MultiCell(165, 5.5, $t($texte['schluss']), 0, 'L');
+    // Ergänzender Absatz nur für dieses Mitglied (seit 1.6.0; bearbeitet unter „Brief bearbeiten")
+    if (trim($texte['zusatz']) !== '') {
         $pdf->Ln(3);
-        $pdf->MultiCell(165, 5.5, $t(text_fuellen($zusatz, $f)), 0, 'L');
+        $pdf->MultiCell(165, 5.5, $t($texte['zusatz']), 0, 'L');
     }
     $pdf->Ln(6);
-    $pdf->MultiCell(165, 5.5, $t(text_fuellen($w['beitrag_gruss'] ?? '', $f)));
+    $pdf->MultiCell(165, 5.5, $t($texte['gruss']));
     $unterschrift = (string)($w['bild_unterschrift'] ?? '');
     if ($unterschrift !== '') {
         $breite = max(10, min(80, (int)($w['unterschrift_breite'] ?? 45)));
