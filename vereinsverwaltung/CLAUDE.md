@@ -397,9 +397,11 @@ Download über Pages: …/vereinsverwaltung/vorfuehrdaten.zip).
 ## App-Symbol (seit 1.8.2)
 
 Wunsch des Nutzers: ein passendes Symbol, wenn er die App am iPad zum
-Home-Bildschirm hinzufügt. Segelboot auf Wellen mit Sonne im Blau der App;
-die Vorführung (`ist_vorfuehrung()`) bekommt dasselbe mit gelbem
-„DEMO"-Band unten und den Namen „Vereinsdemo" statt „Verein"
+Home-Bildschirm hinzufügt. **Echte App seit 1.8.3: Sonne mit Strahlen
+und „SuN" in Rot auf blauem Himmel** (Nutzer: „Wir segeln ja nicht" – das
+Segelboot aus 1.8.2 passte nicht; Farbe der Schrift vom Nutzer gewählt).
+Die Vorführung (`ist_vorfuehrung()`) behält das Segelboot (fiktiver Verein
+„Musterhafen", vom Nutzer für gut befunden) mit gelbem „DEMO"-Band unten und den Namen „Vereinsdemo" statt „Verein"
 (`apple-mobile-web-app-title`) – damit beide auf dem Home-Bildschirm nicht
 zu verwechseln sind. PNGs in `symbol/` (180 = apple-touch-icon, 192, 32),
 volle Fläche ohne Transparenz (iOS rundet selbst). Neu zeichnen:
