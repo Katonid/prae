@@ -28,7 +28,7 @@ $fehler = [];
 $werte = [
     'db_benutzer' => trim((string)($_POST['db_benutzer'] ?? 'vereinsansicht')),
     'db_passwort' => (string)($_POST['db_passwort'] ?? ''),
-    'db_name' => trim((string)($_POST['db_name'] ?? 'kermel')),
+    'db_name' => trim((string)($_POST['db_name'] ?? '')),
 ];
 $fertigText = null;
 
@@ -89,6 +89,7 @@ ob_start(); ?>
       </label>
       <label>Datenbank
         <input name="db_name" value="<?= e($werte['db_name']) ?>" required autocapitalize="off" autocorrect="off" spellcheck="false">
+        <span class="klein leise">Der Name, wie er in phpMyAdmin links in der Liste steht – für die Vorführung <b>vereinsdemo</b>.</span>
       </label>
     </fieldset>
     <fieldset>
