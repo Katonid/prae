@@ -34,6 +34,13 @@ function seite_ausgeben(string $titel, string $inhalt, string $aktiv = '', bool 
 <meta name="robots" content="noindex, nofollow">
 <title><?= e($titel) ?> – Vereinsverwaltung</title>
 <link rel="stylesheet" href="style.css?v=<?= e(FASSUNG) ?>">
+<?php $symbol = function_exists('ist_vorfuehrung') && ist_vorfuehrung() ? 'symbol/symbol-demo' : 'symbol/symbol'; $kurzname = $symbol === 'symbol/symbol' ? 'Verein' : 'Vereinsdemo'; ?>
+<link rel="apple-touch-icon" href="<?= $symbol ?>-180.png?v=<?= e(FASSUNG) ?>">
+<link rel="icon" type="image/png" sizes="192x192" href="<?= $symbol ?>-192.png?v=<?= e(FASSUNG) ?>">
+<link rel="icon" type="image/png" sizes="32x32" href="<?= $symbol ?>-32.png?v=<?= e(FASSUNG) ?>">
+<meta name="apple-mobile-web-app-title" content="<?= $kurzname ?>">
+<meta name="application-name" content="<?= $kurzname ?>">
+<meta name="theme-color" content="#1f5fa8">
 </head>
 <body>
 <?php if ($mitMenue): ?>
@@ -56,7 +63,7 @@ function seite_ausgeben(string $titel, string $inhalt, string $aktiv = '', bool 
 <div class="hinweis band">Alle melden sich noch mit dem gemeinsamen Passwort an.
   <a href="<?= e(url(['seite' => 'benutzer'])) ?>">Eigene Benutzerkonten einrichten →</a></div>
 <?php endif; ?>
-<?php if (function_exists('werte_gespeichert') && (werte_gespeichert()['vorfuehrung'] ?? '') === '1'): ?>
+<?php if (function_exists('ist_vorfuehrung') && ist_vorfuehrung()): ?>
 <div class="hinweis band vorfuehrung">Vorführung – alle Mitglieder und Daten sind erfunden.</div>
 <?php endif; ?>
 <?php endif; ?>

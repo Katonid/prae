@@ -105,6 +105,24 @@ function werte_gespeichert(bool $neu = false): ?array
     return $werte;
 }
 
+/**
+ * Vorführdatenbank? Die Vorführ-SQL setzt vv_werte.vorfuehrung = 1 (seit 1.8.1).
+ * Steuert das gelbe Band und (seit 1.8.2) das Symbol mit DEMO-Band.
+ * Nie ein Fehler: vor der Einrichtung oder ohne Datenbank einfach false.
+ */
+function ist_vorfuehrung(): bool
+{
+    static $ja = null;
+    if ($ja === null) {
+        try {
+            $ja = einstellungen() !== null && (werte_gespeichert()['vorfuehrung'] ?? '') === '1';
+        } catch (Throwable $f) {
+            $ja = false;
+        }
+    }
+    return $ja;
+}
+
 /** Ein Wert: gespeichert, sonst die Vorgabe aus WERTE, sonst ''. */
 function wert(string $schluessel): string
 {
