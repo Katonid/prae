@@ -385,6 +385,11 @@ Download über Pages: …/vereinsverwaltung/vorfuehrdaten.zip).
   Fußzeile nennt die Datenbank; `vv_werte.vorfuehrung = 1` (setzt nur die
   Vorführ-SQL) zeigt das gelbe Band „Vorführung – alle Daten erfunden".
 - **Arbeitsweise ab 1.8.1 (mit dem Nutzer vereinbart):** neue Fassungen
-  erst in den Ordner `vereinsdemo` entpacken und dort ausprobieren, dann
-  dieselbe Zip in den Ordner der echten Installation. Beide Ordner
-  behalten ihre eigene `einstellungen.php` (nicht im Zip).
+  erst als `vereinsdemo.zip` (Ordner im Zip heißt `vereinsdemo`) in `web`
+  entpacken und dort ausprobieren, danach `vereinsverwaltung.zip` für die
+  echte Installation. **Falle:** `vereinsverwaltung.zip` landet immer in
+  `web/vereinsverwaltung` – nie für die Vorführung nehmen. `bauen.sh` baut
+  beide aus denselben Dateien. Jeder Ordner behält seine eigene
+  `einstellungen.php` (nicht im Zip). Braucht eine Fassung neue Tabellen,
+  in `kermel` das angezeigte SQL ausführen; `vereinsdemo` bekommt sie durch
+  erneutes Einlesen von `vorfuehrdaten.zip`.

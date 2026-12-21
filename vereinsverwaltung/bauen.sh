@@ -13,8 +13,14 @@ rm -f _paket/vereinsverwaltung/einstellungen.php
 touch_jetzt() { find _paket/vereinsverwaltung -exec touch {} +; }
 touch_jetzt
 (cd _paket && zip -qrX ../vereinsverwaltung.zip vereinsverwaltung)
+# Dasselbe noch einmal mit dem Ordnernamen „vereinsdemo": in „web" entpackt,
+# landet es in der Vorführ-Kopie statt in der echten Installation (1.8.1).
+rm -f vereinsdemo.zip
+mv _paket/vereinsverwaltung _paket/vereinsdemo
+(cd _paket && zip -qrX ../vereinsdemo.zip vereinsdemo)
 rm -rf _paket
-unzip -l vereinsverwaltung.zip
+unzip -l vereinsverwaltung.zip | tail -1
+unzip -l vereinsdemo.zip | tail -1
 
 # Vorführdatenbank „vereinsdemo" (20 erfundene Mitglieder) – phpMyAdmin liest
 # die Zip unter „Importieren" direkt ein. Neu bauen, damit die Tabellen der
