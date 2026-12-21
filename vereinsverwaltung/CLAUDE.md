@@ -393,3 +393,16 @@ Download über Pages: …/vereinsverwaltung/vorfuehrdaten.zip).
   `einstellungen.php` (nicht im Zip). Braucht eine Fassung neue Tabellen,
   in `kermel` das angezeigte SQL ausführen; `vereinsdemo` bekommt sie durch
   erneutes Einlesen von `vorfuehrdaten.zip`.
+
+## App-Symbol (seit 1.8.2)
+
+Wunsch des Nutzers: ein passendes Symbol, wenn er die App am iPad zum
+Home-Bildschirm hinzufügt. Segelboot auf Wellen mit Sonne im Blau der App;
+die Vorführung (`ist_vorfuehrung()`) bekommt dasselbe mit gelbem
+„DEMO"-Band unten und den Namen „Vereinsdemo" statt „Verein"
+(`apple-mobile-web-app-title`) – damit beide auf dem Home-Bildschirm nicht
+zu verwechseln sind. PNGs in `symbol/` (180 = apple-touch-icon, 192, 32),
+volle Fläche ohne Transparenz (iOS rundet selbst). Neu zeichnen:
+`werkzeuge/symbol-zeichnen.py` (SVG) + `werkzeuge/symbol-rendern.js`
+(Playwright). `bauen.sh` muss `symbol` mitnehmen. Ein schon angelegtes
+Home-Symbol ändert iOS nicht nachträglich – löschen und neu hinzufügen.
