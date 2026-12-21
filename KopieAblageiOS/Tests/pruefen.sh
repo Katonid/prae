@@ -1,6 +1,6 @@
 #!/bin/sh
 # Übersetzt die Teile ohne Oberfläche (Größenschätzung, Lage auf dem Blatt,
-# Bildeinstellung, Textwerkzeuge, Textsatz, Ecken, Vermessung) mit ModellTest.swift als Hauptprogramm
+# Bildeinstellung, Textwerkzeuge, Textsatz, Ecken, Vermessung, Ordner) mit ModellTest.swift als Hauptprogramm
 # und führt die Prüfungen aus. Braucht nur einen Swift-Compiler — auch
 # unter Linux (SWIFTC=/pfad/zu/swiftc).
 set -e
@@ -15,5 +15,6 @@ cp "$hier/ModellTest.swift" "$arbeit/main.swift"
   "$hier/../KopieAblage/Model/Textsatz.swift" \
   "$hier/../KopieAblage/Model/Viereck.swift" \
   "$hier/../KopieAblage/Model/Vermessung.swift" \
+  "$hier/../KopieAblage/Model/Ordnung.swift" \
   "$arbeit/main.swift"
 "$arbeit/modelltest"

@@ -17,6 +17,10 @@ struct AblegenView: View {
     @State private var exportieren = false
     @State private var gelandet = false
     @State private var ersetzen = true
+    @State private var zielordner = ""
+    @State private var vorschlag: Ordnervorschlag.Vorschlag?
+    @State private var vonHand = false
+    @State private var ordnerWaehlen = false
 
     /// Nachbearbeitet und ersetzt: Der alte Name trägt sein Datum schon.
     private var ersetzt: Ablagedokument? { ersetzen ? sitzung.ersetzt : nil }
@@ -48,6 +52,10 @@ struct AblegenView: View {
                         Text("Name")
                     } footer: {
                         Text("Datei: \(dateiname).pdf")
+                    }
+
+                    if ersetzt == nil {
+                        ordnerBereich
                     }
 
                     Section {
@@ -108,7 +116,69 @@ struct AblegenView: View {
         }
         .onAppear {
             if name.isEmpty { name = sitzung.ersetzt?.name ?? sitzung.namensvorschlag }
+            vorschlagen()
         }
+        // Die Texte der Ablage werden nach und nach gelesen — der Vorschlag
+        // kann also noch kommen, solange man nicht selbst gewählt hat.
+        .onChange(of: ablage.texte.count) { _, _ in vorschlagen() }
+        .sheet(isPresented: $ordnerWaehlen) {
+            OrdnerWahl(titel: "Ablegen in", aktuell: zielordner, aktuellWaehlbar: true) { o in
+                vonHand = true
+                withAnimation { zielordner = o }
+            }
+            .environment(ablage)
+        }
+    }
+
+    private var ordnerBereich: some View {
+        Section {
+            Button {
+                ordnerWaehlen = true
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: zielordner.isEmpty ? "tray.full.fill" : "folder.fill")
+                        .foregroundStyle(zielordner.isEmpty ? Farbe.blau : Farbe.bernstein)
+                    Text(Ordnerpfad.anzeige(zielordner))
+                        .foregroundStyle(.primary)
+                    Spacer()
+                    if let vorschlag, vorschlag.ordner == zielordner {
+                        Text("Vorschlag")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(Farbe.griff)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Farbe.bernstein.opacity(0.18), in: Capsule())
+                    }
+                    Image(systemName: "chevron.right")
+                        .font(.caption.weight(.semibold))
+                        .foregroundStyle(.tertiary)
+                }
+            }
+        } header: {
+            Text("Ordner")
+        } footer: {
+            if let vorschlag, vorschlag.ordner == zielordner, !vorschlag.woerter.isEmpty {
+                Text("Wie andere Belege mit \(Self.zitiert(vorschlag.woerter)) in diesem Ordner.")
+            } else if ablage.ordnerListe.isEmpty {
+                Text("Ordner legst du hier beim Wählen an – oder auf der Startseite mit dem Ordner-Knopf. Sie erscheinen genau so in iCloud Drive.")
+            }
+        }
+    }
+
+    /// „a“, „b“ — deutsche Anführungszeichen um jedes Wort.
+    private static func zitiert(_ woerter: [String]) -> String {
+        woerter.map { "\u{201E}" + $0 + "\u{201C}" }.joined(separator: ", ")
+    }
+
+    /// Lernt aus der Ablage: Wo liegen Belege mit denselben seltenen Wörtern
+    /// (Absender, Kundennummer …)? Nur ein klarer Fall wird vorgeschlagen.
+    private func vorschlagen() {
+        guard !vonHand, sitzung.ersetzt == nil else { return }
+        let text = ([name] + sitzung.seiten.flatMap { $0.schnelltext.map(\.text) }).joined(separator: " ")
+        let neu = ablage.ordnervorschlag(fuer: text)
+        guard neu != vorschlag else { return }
+        vorschlag = neu
+        withAnimation { zielordner = neu?.ordner ?? "" }
     }
 
     @ViewBuilder
@@ -129,8 +199,8 @@ struct AblegenView: View {
                     .font(.headline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                Label(ablage.inWolke ? "In iCloud Drive › Kopie & Ablage – auf all deinen Geräten."
-                                     : "In der Dateien-App unter „Auf meinem iPhone › Kopie & Ablage“.",
+                Label(ablage.inWolke ? "In iCloud Drive › Kopie & Ablage\(ordnerZusatz) – auf all deinen Geräten."
+                                     : "In der Dateien-App unter „Auf meinem iPhone › Kopie & Ablage\(ordnerZusatz)“.",
                       systemImage: ablage.inWolke ? "checkmark.icloud" : "iphone")
                     .font(.caption)
                     .foregroundStyle(ablage.inWolke ? Farbe.blau : .secondary)
@@ -163,6 +233,11 @@ struct AblegenView: View {
         }
     }
 
+    private var ordnerZusatz: String {
+        guard let ergebnis, let d = ablage.dokumente.first(where: { $0.url == ergebnis }), !d.ordner.isEmpty else { return "" }
+        return " › " + Ordnerpfad.anzeige(d.ordner)
+    }
+
     private func ablegen() async {
         fehler = nil
         var seiten: [Ablageseite] = []
@@ -192,7 +267,7 @@ struct AblegenView: View {
             if let alt = ersetzt {
                 ergebnis = try ablage.ersetzen(alt, mit: daten, name: titel)
             } else {
-                ergebnis = try ablage.sichern(daten, name: titel)
+                ergebnis = try ablage.sichern(daten, name: titel, in: zielordner)
             }
             sitzung.abgelegt = ergebnis
             try? await Originale.sichern(originale, kennung: kennung, basis: basis)

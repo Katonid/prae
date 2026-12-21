@@ -369,5 +369,45 @@ do {
     pruefe(Formatschaetzung.gemessen(breite: 125, hoehe: 180).format == .foto13x18, "Gemessen darf auch ein Fotoformat sein")
 }
 
+// MARK: Ordner und Ordnervorschlag
+
+do {
+    pruefe(Ordnerpfad.name("") == "Ablage" && Ordnerpfad.name("Steuer/2026") == "2026", "Ordnername")
+    pruefe(Ordnerpfad.eltern("Steuer/2026") == "Steuer" && Ordnerpfad.eltern("Steuer") == "", "Elternordner")
+    pruefe(Ordnerpfad.verbinden("", "Steuer") == "Steuer" && Ordnerpfad.verbinden("Steuer", "2026") == "Steuer/2026", "Pfade verbinden")
+    pruefe(Ordnerpfad.anzeige("Steuer/2026") == "Steuer › 2026" && Ordnerpfad.anzeige("") == "Ablage", "Anzeige")
+    pruefe(Ordnerpfad.liegt("Steuer/2026", in: "Steuer") && !Ordnerpfad.liegt("Steuerberater", in: "Steuer"), "Liegt in – kein Namensanfang")
+    let alle = ["Steuer", "Steuer/2026", "Steuer/2025", "auto", "Versicherung"]
+    pruefe(Ordnerpfad.kinder(von: "", in: alle) == ["auto", "Steuer", "Versicherung"], "Kinder der Wurzel, alphabetisch")
+    pruefe(Ordnerpfad.kinder(von: "Steuer", in: alle) == ["Steuer/2025", "Steuer/2026"], "Kinder eines Ordners")
+    pruefe(Ordnerpfad.bereinigt(" ..Arzt/Zahnarzt: 2026 ") == "Arzt-Zahnarzt- 2026", "Ordnername bereinigt")
+    let ziele = Ordnerpfad.moeglicheZiele(fuer: "Steuer", in: alle)
+    pruefe(!ziele.contains("Steuer") && !ziele.contains("Steuer/2026") && !ziele.contains("") && ziele.contains("auto"),
+           "Ordner nicht in sich selbst verschieben")
+
+    let bekannte = [
+        Ordnervorschlag.Bekannt(ordner: "Steuer", text: "Finanzamt Musterstadt Steuernummer 123/456 Einkommensteuerbescheid 2025"),
+        Ordnervorschlag.Bekannt(ordner: "Steuer", text: "Finanzamt Musterstadt Vorauszahlung Einkommensteuer"),
+        Ordnervorschlag.Bekannt(ordner: "Versicherung", text: "Allianz Versicherungs-AG Kraftfahrtversicherung Beitragsrechnung Rechnung"),
+        Ordnervorschlag.Bekannt(ordner: "Arzt", text: "Praxis Dr. Sommer Zahnarzt Rechnung Behandlung"),
+        Ordnervorschlag.Bekannt(ordner: "", text: "Baumarkt Quittung Schrauben Rechnung"),
+    ]
+    let v = Ordnervorschlag.vorschlagen(text: "Finanzamt Musterstadt – Bescheid über Einkommensteuer und Solidaritätszuschlag Rechnung", bekannte: bekannte)
+    pruefe(v?.ordner == "Steuer", "Finanzamt → Steuer")
+    pruefe(v?.woerter.contains("finanzamt") == true, "Begründung nennt das Wort")
+    pruefe(Ordnervorschlag.vorschlagen(text: "Allianz Kraftfahrtversicherung Nachtrag", bekannte: bekannte)?.ordner == "Versicherung", "Allianz → Versicherung")
+    pruefe(Ordnervorschlag.vorschlagen(text: "Rechnung Datum Summe Betrag Euro", bekannte: bekannte) == nil, "Nur Allerweltswörter → kein Vorschlag")
+    pruefe(Ordnervorschlag.vorschlagen(text: "Bäckerei Schmidt Brötchen", bekannte: bekannte) == nil, "Unbekannt → kein Vorschlag")
+    pruefe(Ordnervorschlag.vorschlagen(text: "Baumarkt Schrauben Dübel", bekannte: bekannte) == nil, "Wurzel wird nicht vorgeschlagen")
+    pruefe(Ordnervorschlag.vorschlagen(text: "Finanzamt Musterstadt Allianz Kraftfahrtversicherung", bekannte: bekannte) == nil,
+           "Zwei Ordner gleich nah → kein Vorschlag")
+    pruefe(Ordnervorschlag.vorschlagen(text: "Finanzamt", bekannte: []) == nil, "Leere Ablage → kein Vorschlag")
+    // Viele Belege desselben Absenders im selben Ordner schwächen ihn nicht.
+    let viele = (1...8).map { _ in Ordnervorschlag.Bekannt(ordner: "Strom", text: "Stadtwerke Musterstadt Abschlag Stromlieferung") }
+        + [Ordnervorschlag.Bekannt(ordner: "Auto", text: "Autohaus Werkstatt Inspektion")]
+    pruefe(Ordnervorschlag.vorschlagen(text: "Stadtwerke Jahresabrechnung Stromlieferung", bekannte: viele)?.ordner == "Strom",
+           "Häufiger Absender im selben Ordner zählt voll")
+}
+
 print("\(geprueft) Prüfungen, \(fehler) Fehler")
 exit(fehler == 0 ? 0 : 1)
