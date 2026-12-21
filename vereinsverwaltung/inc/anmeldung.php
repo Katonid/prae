@@ -8,7 +8,11 @@ const SITZUNG_DAUER = 4 * 3600; // nach 4 Stunden ohne Klick abmelden
 function sitzung_starten(): void
 {
     if (session_status() === PHP_SESSION_ACTIVE) return;
-    session_name('vereinsverwaltung');
+    // Eigener Cookie-Name je Installation (Ordner): Liegen zwei Kopien auf
+    // demselben Server (z. B. „vereinsdemo" neben der echten), teilten sie
+    // sich sonst die Anmeldung – wer in der einen angemeldet war, war es
+    // ohne Passwort auch in der anderen (gefunden 1.8.1).
+    session_name('vv_' . substr(sha1(dirname(__DIR__)), 0, 12));
     session_set_cookie_params([
         'httponly' => true,
         'samesite' => 'Strict',

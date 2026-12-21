@@ -287,6 +287,7 @@ for m in mitglieder:
 
 # ---------------------------------------------------------------- zentrale Werte der App
 WERTE = {
+    "vorfuehrung": "1",  # Band „Vorführung – alle Daten erfunden" (seit 1.8.1)
     "beitrag:Mitglied": "180.00", "beitrag:ermäßigte Mitgliedschaft": "90.00", "beitrag:Jugend": "30.00",
     "beitrag:passiv": "40.00", "beitrag:Ehrenmitglied": "",
     "pacht:Stellplatz": "360.00", "pacht:Bootsplatz": "120.00",

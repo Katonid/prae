@@ -56,11 +56,14 @@ function seite_ausgeben(string $titel, string $inhalt, string $aktiv = '', bool 
 <div class="hinweis band">Alle melden sich noch mit dem gemeinsamen Passwort an.
   <a href="<?= e(url(['seite' => 'benutzer'])) ?>">Eigene Benutzerkonten einrichten →</a></div>
 <?php endif; ?>
+<?php if (function_exists('werte_gespeichert') && (werte_gespeichert()['vorfuehrung'] ?? '') === '1'): ?>
+<div class="hinweis band vorfuehrung">Vorführung – alle Mitglieder und Daten sind erfunden.</div>
+<?php endif; ?>
 <?php endif; ?>
 <main>
 <?= $inhalt ?>
 </main>
-<footer class="fuss">Vereinsverwaltung <?= e(FASSUNG) ?> · alle Änderungen stehen unter „Änderungen"</footer>
+<footer class="fuss">Vereinsverwaltung <?= e(FASSUNG) ?><?php $dbName = (string)(einstellungen()['db_name'] ?? ''); if ($dbName !== ''): ?> · Datenbank „<?= e($dbName) ?>"<?php endif; ?> · alle Änderungen stehen unter „Änderungen"</footer>
 </body>
 </html>
 <?php

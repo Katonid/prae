@@ -376,3 +376,15 @@ Download über Pages: …/vereinsverwaltung/vorfuehrdaten.zip).
 - Vorführen mit einer **zweiten App-Kopie** (eigener Ordner im `web`,
   Einrichtung mit Datenbank `vereinsdemo`), damit die echte Einrichtung
   bleibt, wie sie ist.
+- **Lehre 1.8.1:** Der Nutzer sah in `vereinsdemo` die echten Mitglieder:
+  Im Einrichtungsformular stand `kermel` vorausgefüllt und blieb stehen.
+  Seitdem ist das Feld leer (Pflichtfeld, Hinweis „für die Vorführung
+  vereinsdemo"). Außerdem teilten sich beide Kopien auf demselben Server
+  die Anmeldung (Cookie `vereinsverwaltung`) – jetzt Cookie-Name je Ordner
+  (`vv_` + sha1 des App-Ordners; einmaliges Abmelden beim Umstieg). Die
+  Fußzeile nennt die Datenbank; `vv_werte.vorfuehrung = 1` (setzt nur die
+  Vorführ-SQL) zeigt das gelbe Band „Vorführung – alle Daten erfunden".
+- **Arbeitsweise ab 1.8.1 (mit dem Nutzer vereinbart):** neue Fassungen
+  erst in den Ordner `vereinsdemo` entpacken und dort ausprobieren, dann
+  dieselbe Zip in den Ordner der echten Installation. Beide Ordner
+  behalten ihre eigene `einstellungen.php` (nicht im Zip).
