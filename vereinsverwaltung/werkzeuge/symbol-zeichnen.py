@@ -1,7 +1,35 @@
-# Zeichnet das App-Symbol (Segelboot auf dem Wasser) als SVG: symbol.svg und symbol-demo.svg
-# (mit gelbem DEMO-Band). Danach: node werkzeuge/symbol-rendern.js <ordner> 32,180,192
+# Zeichnet die App-Symbole als SVG: symbol.svg (Sonne mit „SuN") und symbol-demo.svg
+# (Segelboot mit gelbem DEMO-Band). Danach: node werkzeuge/symbol-rendern.js <ordner> 32,180,192
 # und die PNGs nach symbol/ kopieren. Aufruf: python3 werkzeuge/symbol-zeichnen.py <ordner>
 import sys
+def sonne():
+    """Symbol der echten App (seit 1.8.3, Wunsch des Nutzers): Sonne mit
+    Strahlen und „SuN" in Rot auf blauem Himmel. Der Verein segelt nicht –
+    das Segelboot bleibt nur der Vorführung (fiktiver Verein „Musterhafen")."""
+    import math
+    cx, cy = 512, 512
+    s = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+<defs>
+ <linearGradient id="g" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#3a8ee0"/><stop offset="1" stop-color="#14497f"/></linearGradient>
+ <radialGradient id="k" cx="0.4" cy="0.35" r="0.75"><stop offset="0" stop-color="#ffe27a"/><stop offset="1" stop-color="#ffb52e"/></radialGradient>
+</defs>
+<rect width="1024" height="1024" fill="url(#g)"/>
+"""
+    for i in range(12):
+        a = 2 * math.pi * i / 12 - math.pi / 2
+        b = math.pi / 12 * 0.42
+        r1, r2 = 300, (440 if i % 2 == 0 else 395)
+        pts = [(cx + r1 * math.cos(a - b), cy + r1 * math.sin(a - b)), (cx + r2 * math.cos(a), cy + r2 * math.sin(a)),
+               (cx + r1 * math.cos(a + b), cy + r1 * math.sin(a + b))]
+        s += '<path d="M%.1f %.1f L%.1f %.1f L%.1f %.1f Z" fill="#ffc93c" stroke="#ffc93c" stroke-width="18" stroke-linejoin="round"/>\n' % (
+            *pts[0], *pts[1], *pts[2])
+    s += """<circle cx="512" cy="512" r="262" fill="url(#k)"/>
+<text x="512" y="584" font-family="Helvetica, Arial, sans-serif" font-weight="800" font-size="212" letter-spacing="-2" fill="#c8102e" text-anchor="middle">SuN</text>
+</svg>
+"""
+    return s
+
+
 def svg(demo):
     oben, unten = ("#2b7bd0", "#0f3a6e")
     s = f'''<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
@@ -28,5 +56,5 @@ def svg(demo):
 <text x="512" y="985" font-family="Helvetica, Arial, sans-serif" font-weight="800" font-size="112" letter-spacing="18" fill="#4a3000" text-anchor="middle">DEMO</text>
 '''
     return s + '</g>\n</svg>\n'
-open(sys.argv[1] + '/symbol.svg', 'w').write(svg(False))
+open(sys.argv[1] + '/symbol.svg', 'w').write(sonne())
 open(sys.argv[1] + '/symbol-demo.svg', 'w').write(svg(True))
