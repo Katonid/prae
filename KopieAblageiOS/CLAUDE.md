@@ -16,7 +16,7 @@
   Erste Fassung: 1.0.0 (1); iCloud und neue Gestaltung: 1.0.1 (2);
   Ecken nachträglich anpassen: 1.0.2 (3); Messkamera + Originalfotos:
   1.0.3 (4); Teilen über eine Kopie: 1.0.4 (5);
-  Seitenübersicht: 1.0.5 (6).
+  Seitenübersicht: 1.0.5 (6); Ordner: 1.0.6 (7).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - **iCloud seit 1.0.1** (Ansage des Nutzers, 12/2026: „iCloud-Abgleich ist
@@ -205,6 +205,57 @@ Datei hinzufügen kann."
   gleich). Bei einem abgelegten Dokument steht oben „Sichern" → Ablegen
   mit vorgewähltem Ersetzen (Originalfotos + neue Texterkennung).
 
+## Ordner (1.0.6)
+
+Ansage des Nutzers, 12/2026: „eine Möglichkeit, die eingescannten Belege
+zu sortieren … innerhalb der App eine Ordnerstruktur anlegen … du kannst
+mir gegebenenfalls noch etwas Besseres mitteilen." Entscheidung: **echte
+Ordner** im Dateisystem (in iCloud Drive/Dateien/Finder genauso sichtbar)
+plus ein **gelernter Ordnervorschlag** beim Ablegen. Schlagwörter (Tags)
+bewusst nicht — außerhalb der App unsichtbar; wäre eine spätere Ergänzung.
+
+- `Model/Ordnung.swift` (reine Foundation, mit Tests): `Ordnerpfad` —
+  Ordner als Pfad relativ zur Ablage, `""` = oberste Ebene ("Steuer/2026");
+  `liegt(_:in:)` vergleicht ganze Teile („Steuerberater" liegt nicht in
+  „Steuer"); `bereinigt` (kein `/`, `:`, kein Punkt vorn).
+- **`Ordnervorschlag`**: Wörter ab 4 Buchstaben ohne Allerweltswörter
+  (`stopp`). Gewichtet wird nach der Zahl der ORDNER, in denen ein Wort
+  steht (1 ÷ Ordnerzahl; in mehr als einem Drittel der Ordner → 0) —
+  **nicht** nach der Zahl der Dokumente. Lehre aus dem ersten Testlauf:
+  Nach Dokumenten gewichtet, schwächt ein Absender mit vielen Belegen
+  im selben Ordner sich selbst, obwohl er das beste Zeichen ist. Je Ordner
+  zählt das ähnlichste Dokument; vorgeschlagen ab 2,0 Punkten und 1,4 ×
+  Vorsprung vor dem zweiten Ordner, sonst nichts (lieber kein Vorschlag
+  als ein falscher). Die Wurzel wird nie vorgeschlagen. Gelernt wird aus
+  `Ablage.texte` (Name + erkannter Text) — nichts wird extra gespeichert.
+- `Ablage`: `Ablagedokument.ordner`; `neuLaden` geht rekursiv durch
+  (`durchsuchen`, versteckte Ordner aus, Platzhalter `.Name.pdf.icloud`
+  an); `ordnerListe` (auch leere Ordner — die iCloud-Abfrage meldet dafür
+  auch `public.folder`). `namen(in:)` je Ordner, Dokumente UND
+  Unterordner (teilen sich im Dateisystem die Namen). `umbenennen` bleibt
+  im eigenen Ordner (vorher baute es das Ziel an der Wurzel — mit Ordnern
+  wäre das ein Verschieben gewesen). `verschieben`, `ordnerAnlegen`,
+  `ordnerUmbenennen`, `ordnerVerschieben`, **`ordnerAufloesen`**: der
+  Inhalt kommt eine Ebene höher, gelöscht wird nie ein Dokument (noch
+  nicht geladene werden erst geholt). Alles koordiniert; `bewegen` hängt
+  die gelesenen Texte mit um. Ohne iCloud angelegte Ordner ziehen beim
+  Umzug ganz mit.
+- `Views/OrdnerAnsicht.swift`: `AblageInhalt` (Startseite und jeder
+  Ordner): Mappen (`OrdnerKarte`) oben, Dokumente nach Monaten darunter;
+  ein Dokument auf eine Mappe **ziehen** legt es hinein (`draggable` mit
+  der URL als Text, `dropDestination`); Kontextmenüs „Verschieben nach …",
+  Umbenennen, Ordner auflösen. Die Suche geht über den Ordner und alle
+  Unterordner und zeigt, wo ein Treffer liegt. `OrdnerView` = Ordner als
+  Bildschirm (schließt sich, wenn der Ordner verschwindet). `OrdnerWahl`
+  = Baum aller Ordner als Sheet, mit „Neuer Ordner" (auch per Wischen als
+  Unterordner).
+- `AblegenView`: Zeile „Ordner" mit Vorschlag (Marke „Vorschlag", Fußnote
+  „wie andere Belege mit „finanzamt" …"); wird neu berechnet, solange die
+  Texte der Ablage noch gelesen werden und man nicht selbst gewählt hat.
+  Beim Ersetzen ausgeblendet (das Dokument bleibt, wo es ist).
+  `DokumentView` → Mehr → „Verschieben nach …".
+- Die Ansicht (Raster/Liste) gilt für alle Ordner gleich.
+
 ## Zweck (Ansage des Nutzers, 12/2026)
 
 Belege scannen und meist sofort drucken — wie in der Belegmappe: Ecken
@@ -332,8 +383,8 @@ ablegen?" (abschaltbar) → `AblegenView` (Name, OCR, PDF) → Ablage.
 ## Tests ohne iPhone
 
 `sh KopieAblageiOS/Tests/pruefen.sh` übersetzt Format, Seitenlage,
-Bildeinstellung, Textwerkzeuge, Textsatz, Viereck und Vermessung mit `Tests/ModellTest.swift` als
-Hauptprogramm (133 Prüfungen, mit Textsatz, Ecken und Vermessung). Läuft mit jedem Swift-Compiler, auch unter
+Bildeinstellung, Textwerkzeuge, Textsatz, Viereck, Vermessung und Ordnung mit `Tests/ModellTest.swift` als
+Hauptprogramm (151 Prüfungen, mit Textsatz, Ecken, Vermessung und Ordnern). Läuft mit jedem Swift-Compiler, auch unter
 Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die Tests
 laufen.**
 
@@ -381,3 +432,15 @@ Nicht gesehen: ob das Ziehen im Raster am iPhone und iPad flüssig geht
 (SwiftUI-Drag-and-Drop in `LazyVGrid`) und ob eine abgebrochene
 Ziehbewegung die Karte halb durchsichtig zurücklässt (`gezogen` wird beim
 Ablegen und beim Loslassen neben den Karten zurückgesetzt).
+
+## Nicht gemessen (1.0.6)
+
+Nicht gesehen: ob iCloud Ordner und verschobene Dateien sauber auf andere
+Geräte bringt (Verschieben = koordiniertes `moveItem`; noch nicht
+geladene Dokumente lassen sich in der App nicht verschieben, das Menü ist
+dann grau), ob die iCloud-Abfrage mit `public.folder` wirklich leere
+Ordner meldet, ob das Ziehen eines Dokuments auf eine Mappe neben dem
+Kontextmenü (beides langes Drücken) gut zu treffen ist, und wie gut der
+Ordnervorschlag an echten Belegen trifft (`mindestens`, `vorsprung` und
+die `stopp`-Liste sind Annahmen — bei falschen Vorschlägen dort
+nachstellen und die Tests ergänzen).

@@ -10,6 +10,8 @@ struct Ablagedokument: Identifiable, Hashable {
     /// Liegt die Datei schon auf diesem Gerät? (In iCloud kann sie erst
     /// angekündigt sein und noch geladen werden.)
     var geladen = true
+    /// Ordner relativ zur Ablage ("" = oberste Ebene, "Steuer/2026").
+    var ordner = ""
 
     var id: URL { url }
     var name: String { url.deletingPathExtension().lastPathComponent }
@@ -23,6 +25,7 @@ struct Ablagedokument: Identifiable, Hashable {
 /// den Abgleich macht iOS, und der Ordner ist sichtbar:
 ///
 ///     iCloud Drive/Kopie & Ablage/2026-12-18 Quittung.pdf   ← die Ablage selbst
+///     iCloud Drive/Kopie & Ablage/Steuer/2026/….pdf         ← Ordner (seit 1.0.6)
 ///     (Behälter)/Daten/einstellungen.plist                  ← unsichtbar: Einstellungen
 ///
 /// Ohne iCloud (nicht angemeldet, iCloud Drive aus, oder die App-Id trägt
@@ -42,6 +45,8 @@ final class Ablage {
     private(set) var ort: Ort = .suche
     private(set) var ordner: URL = Ablage.lokalerOrdner
     private(set) var dokumente: [Ablagedokument] = []
+    /// Alle Ordner der Ablage (relative Pfade, ohne die Wurzel), auch leere.
+    private(set) var ordnerListe: [String] = []
     /// Erkannter Text je Datei, für die Suche. Wird nach und nach gelesen.
     private(set) var texte: [URL: String] = [:]
     /// Gerade aus iCloud geladen werden …
@@ -110,7 +115,16 @@ final class Ablage {
         let vorhanden = Set(((try? fm.contentsOfDirectory(atPath: nach.path)) ?? [])
             .map { ($0 as NSString).deletingPathExtension.lowercased() })
         var belegt = vorhanden
-        for datei in dateien where datei.pathExtension.lowercased() == "pdf" {
+        for datei in dateien {
+            let istOrdner = (try? datei.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+            if istOrdner {
+                // Ordner, die ohne iCloud entstanden sind, ziehen ganz mit.
+                let name = Textwerkzeuge.frei(datei.lastPathComponent, vorhanden: belegt)
+                belegt.insert(name.lowercased())
+                try? fm.setUbiquitous(true, itemAt: datei, destinationURL: nach.appendingPathComponent(name, isDirectory: true))
+                continue
+            }
+            guard datei.pathExtension.lowercased() == "pdf" else { continue }
             let name = Textwerkzeuge.frei(datei.deletingPathExtension().lastPathComponent, vorhanden: belegt)
             belegt.insert(name.lowercased())
             let ziel = nach.appendingPathComponent(name).appendingPathExtension("pdf")
@@ -142,7 +156,10 @@ final class Ablage {
         guard abfrage == nil else { return }
         let a = NSMetadataQuery()
         a.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
-        a.predicate = NSPredicate(format: "%K LIKE[c] '*.pdf'", NSMetadataItemFSNameKey)
+        // PDFs und Ordner — auch ein leerer Ordner vom anderen Gerät soll
+        // erscheinen.
+        a.predicate = NSPredicate(format: "%K LIKE[c] '*.pdf' OR %K == 'public.folder'",
+                                  NSMetadataItemFSNameKey, NSMetadataItemContentTypeKey)
         let melden: @Sendable (Notification) -> Void = { [weak self] _ in
             Task { @MainActor in self?.spaeterNeuLaden() }
         }
@@ -165,27 +182,9 @@ final class Ablage {
     // MARK: Lesen
 
     func neuLaden() {
-        let fm = FileManager.default
-        let schluessel: [URLResourceKey] = [.contentModificationDateKey, .creationDateKey, .fileSizeKey]
         var gefunden: [URL: Ablagedokument] = [:]
-
-        let dateien = (try? fm.contentsOfDirectory(at: ordner, includingPropertiesForKeys: schluessel, options: [])) ?? []
-        for url in dateien {
-            let name = url.lastPathComponent
-            // Noch nicht geladen: „.Name.pdf.icloud"
-            if name.hasPrefix("."), name.lowercased().hasSuffix(".pdf.icloud") {
-                let echt = url.deletingLastPathComponent().appendingPathComponent(String(name.dropFirst().dropLast(7)))
-                if gefunden[echt] == nil {
-                    gefunden[echt] = Ablagedokument(url: echt, datum: .distantPast, bytes: 0, geladen: false)
-                }
-                continue
-            }
-            guard !name.hasPrefix("."), url.pathExtension.lowercased() == "pdf" else { continue }
-            let w = try? url.resourceValues(forKeys: Set(schluessel))
-            gefunden[url] = Ablagedokument(url: url,
-                                           datum: w?.creationDate ?? w?.contentModificationDate ?? .distantPast,
-                                           bytes: w?.fileSize ?? 0)
-        }
+        var ordnerGefunden = Set<String>()
+        Ablage.durchsuchen(ordner, pfad: "", tiefe: 0, dokumente: &gefunden, ordner: &ordnerGefunden)
 
         // Was iCloud ankündigt, aber noch nicht als Datei da ist.
         if let a = abfrage {
@@ -193,6 +192,13 @@ final class Ablage {
             for i in 0..<a.resultCount {
                 guard let eintrag = a.result(at: i) as? NSMetadataItem,
                       let url = eintrag.value(forAttribute: NSMetadataItemURLKey) as? URL else { continue }
+                if url.pathExtension.lowercased() != "pdf" {
+                    // Ein Ordner.
+                    if let eltern = relativerOrdner(von: url), !url.lastPathComponent.hasPrefix(".") {
+                        ordnerGefunden.insert(Ordnerpfad.verbinden(eltern, url.lastPathComponent))
+                    }
+                    continue
+                }
                 let status = eintrag.value(forAttribute: NSMetadataUbiquitousItemDownloadingStatusKey) as? String
                 let da = status == NSMetadataUbiquitousItemDownloadingStatusCurrent
                 let datum = eintrag.value(forAttribute: NSMetadataItemFSCreationDateKey) as? Date
@@ -202,15 +208,23 @@ final class Ablage {
                     if d.datum == .distantPast, let datum { d.datum = datum }
                     if !da { d.geladen = false }
                     gefunden[d.url] = d
-                } else {
+                } else if let pfad = relativerOrdner(von: url) {
                     gefunden[url] = Ablagedokument(url: url, datum: datum ?? .distantPast,
-                                                   bytes: groesse ?? 0, geladen: da)
+                                                   bytes: groesse ?? 0, geladen: da, ordner: pfad)
+                    if !pfad.isEmpty { ordnerGefunden.insert(pfad) }
                 }
             }
             a.enableUpdates()
         }
 
         dokumente = gefunden.values.sorted { $0.datum > $1.datum }
+        // Auch die Elternordner tiefer Pfade, falls iCloud sie noch nicht
+        // als Ordner geliefert hat.
+        for p in ordnerGefunden {
+            var e = Ordnerpfad.eltern(p)
+            while !e.isEmpty { ordnerGefunden.insert(e); e = Ordnerpfad.eltern(e) }
+        }
+        ordnerListe = ordnerGefunden.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
         let fehlend = dokumente.filter { !$0.geladen }.map(\.url)
         ausstehend = fehlend.count
         if !fehlend.isEmpty {
@@ -221,6 +235,66 @@ final class Ablage {
             }
         }
         texteLesen()
+    }
+
+    /// Geht die Ablage samt Unterordnern durch. Versteckte Ordner zählen
+    /// nicht; versteckte Platzhalter „.Name.pdf.icloud" schon (die Datei ist
+    /// angekündigt, aber noch nicht geladen).
+    private static func durchsuchen(_ url: URL, pfad: String, tiefe: Int,
+                                    dokumente: inout [URL: Ablagedokument], ordner: inout Set<String>) {
+        guard tiefe < 12 else { return }
+        let fm = FileManager.default
+        let schluessel: [URLResourceKey] = [.contentModificationDateKey, .creationDateKey, .fileSizeKey, .isDirectoryKey]
+        let eintraege = (try? fm.contentsOfDirectory(at: url, includingPropertiesForKeys: schluessel, options: [])) ?? []
+        for e in eintraege {
+            let name = e.lastPathComponent
+            let w = try? e.resourceValues(forKeys: Set(schluessel))
+            if w?.isDirectory == true {
+                guard !name.hasPrefix(".") else { continue }
+                let unter = Ordnerpfad.verbinden(pfad, name)
+                ordner.insert(unter)
+                durchsuchen(e, pfad: unter, tiefe: tiefe + 1, dokumente: &dokumente, ordner: &ordner)
+                continue
+            }
+            // Noch nicht geladen: „.Name.pdf.icloud"
+            if name.hasPrefix("."), name.lowercased().hasSuffix(".pdf.icloud") {
+                let echt = url.appendingPathComponent(String(name.dropFirst().dropLast(7)))
+                if dokumente[echt] == nil {
+                    dokumente[echt] = Ablagedokument(url: echt, datum: .distantPast, bytes: 0, geladen: false, ordner: pfad)
+                }
+                continue
+            }
+            guard !name.hasPrefix("."), e.pathExtension.lowercased() == "pdf" else { continue }
+            dokumente[e] = Ablagedokument(url: e,
+                                          datum: w?.creationDate ?? w?.contentModificationDate ?? .distantPast,
+                                          bytes: w?.fileSize ?? 0, ordner: pfad)
+        }
+    }
+
+    /// Der Ordnerpfad einer Datei, die iCloud meldet (nil = außerhalb der
+    /// Ablage). Pfade vergleichen ohne „/private"-Umweg.
+    private func relativerOrdner(von url: URL) -> String? {
+        let wurzel = ordner.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        let teile = url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.pathComponents
+        guard teile.count >= wurzel.count, Array(teile.prefix(wurzel.count)) == wurzel else { return nil }
+        let rest = teile.dropFirst(wurzel.count)
+        guard !rest.contains(where: { $0.hasPrefix(".") }) else { return nil }
+        return rest.joined(separator: "/")
+    }
+
+    /// Die Adresse eines Ordners.
+    func url(fuer pfad: String) -> URL {
+        pfad.isEmpty ? ordner : ordner.appendingPathComponent(pfad, isDirectory: true)
+    }
+
+    /// Dokumente direkt in diesem Ordner.
+    func inhalt(in pfad: String) -> [Ablagedokument] {
+        dokumente.filter { $0.ordner == pfad }
+    }
+
+    /// Wie viele Dokumente liegen in diesem Ordner, Unterordner mitgezählt?
+    func anzahl(in pfad: String) -> Int {
+        dokumente.filter { Ordnerpfad.liegt($0.ordner, in: pfad) }.count
     }
 
     private func texteLesen() {
@@ -242,16 +316,24 @@ final class Ablage {
         }
     }
 
-    /// Belegte Namen (klein geschrieben), für `Textwerkzeuge.frei`.
-    var namen: Set<String> { Set(dokumente.map { $0.name.lowercased() }) }
+    /// Belegte Namen in einem Ordner (klein geschrieben), für
+    /// `Textwerkzeuge.frei` — Dokumente UND Unterordner, denn im
+    /// Dateisystem teilen sie sich die Namen.
+    func namen(in pfad: String = "") -> Set<String> {
+        var n = Set(inhalt(in: pfad).map { $0.name.lowercased() })
+        for k in Ordnerpfad.kinder(von: pfad, in: ordnerListe) { n.insert(Ordnerpfad.name(k).lowercased()) }
+        return n
+    }
 
     // MARK: Schreiben
 
     /// Legt ein PDF unter einem freien Namen ab.
     @discardableResult
-    func sichern(_ daten: Data, name: String) throws -> URL {
-        let frei = Textwerkzeuge.frei(name, vorhanden: namen)
-        let ziel = ordner.appendingPathComponent(frei).appendingPathExtension("pdf")
+    func sichern(_ daten: Data, name: String, in pfad: String = "") throws -> URL {
+        let frei = Textwerkzeuge.frei(name, vorhanden: namen(in: pfad))
+        let ordnerURL = url(fuer: pfad)
+        try? FileManager.default.createDirectory(at: ordnerURL, withIntermediateDirectories: true)
+        let ziel = ordnerURL.appendingPathComponent(frei).appendingPathExtension("pdf")
         var fehler: NSError?
         var innen: Error?
         NSFileCoordinator().coordinate(writingItemAt: ziel, options: .forReplacing, error: &fehler) { ort in
@@ -278,11 +360,10 @@ final class Ablage {
         neuLaden()
     }
 
-    /// Benennt um; liefert die neue Adresse.
-    @discardableResult
     /// Ein nachbearbeitetes Dokument an die Stelle des alten — gleiche
     /// Datei (in iCloud bleibt es dasselbe Dokument), bei neuem Namen
     /// danach umbenannt. Der alte Text gilt nicht mehr.
+    @discardableResult
     func ersetzen(_ d: Ablagedokument, mit daten: Data, name: String) throws -> URL {
         var fehler: NSError?
         var innen: Error?
@@ -295,22 +376,158 @@ final class Ablage {
         return try umbenennen(d, in: name)
     }
 
+    /// Benennt um — im selben Ordner; liefert die neue Adresse.
+    @discardableResult
     func umbenennen(_ d: Ablagedokument, in name: String) throws -> URL {
         let sauber = Textwerkzeuge.bereinigt(name)
         guard !sauber.isEmpty, sauber.lowercased() != d.name.lowercased() else { return d.url }
-        let frei = Textwerkzeuge.frei(sauber, vorhanden: namen)
-        let ziel = ordner.appendingPathComponent(frei).appendingPathExtension("pdf")
-        var fehler: NSError?
-        var innen: Error?
-        NSFileCoordinator().coordinate(writingItemAt: d.url, options: .forMoving,
-                                       writingItemAt: ziel, options: .forReplacing, error: &fehler) { von, nach in
-            do { try FileManager.default.moveItem(at: von, to: nach) } catch { innen = error }
-        }
-        if let e = fehler ?? innen { throw e }
-        texte[ziel] = texte[d.url]
-        texte[d.url] = nil
+        let frei = Textwerkzeuge.frei(sauber, vorhanden: namen(in: d.ordner))
+        let ziel = d.url.deletingLastPathComponent().appendingPathComponent(frei).appendingPathExtension("pdf")
+        try bewegen(d.url, nach: ziel)
         neuLaden()
         return ziel
+    }
+
+    /// Legt ein Dokument in einen anderen Ordner; liefert die neue Adresse.
+    /// Gleicher Name dort → „(2)".
+    @discardableResult
+    func verschieben(_ d: Ablagedokument, nach pfad: String) throws -> URL {
+        guard pfad != d.ordner else { return d.url }
+        let frei = Textwerkzeuge.frei(d.name, vorhanden: namen(in: pfad))
+        let zielordner = url(fuer: pfad)
+        try? FileManager.default.createDirectory(at: zielordner, withIntermediateDirectories: true)
+        let ziel = zielordner.appendingPathComponent(frei).appendingPathExtension("pdf")
+        try bewegen(d.url, nach: ziel)
+        neuLaden()
+        return ziel
+    }
+
+    /// Koordiniert verschieben (Datei oder Ordner); der gelesene Text zieht mit.
+    private func bewegen(_ von: URL, nach: URL) throws {
+        var fehler: NSError?
+        var innen: Error?
+        NSFileCoordinator().coordinate(writingItemAt: von, options: .forMoving,
+                                       writingItemAt: nach, options: .forReplacing, error: &fehler) { a, b in
+            do { try FileManager.default.moveItem(at: a, to: b) } catch { innen = error }
+        }
+        if let e = fehler ?? innen { throw e }
+        // Texte unter der alten Adresse (bei Ordnern: alles darunter) umhängen.
+        let alt = von.standardizedFileURL.path
+        for (u, t) in texte {
+            let p = u.standardizedFileURL.path
+            if p == alt {
+                texte[u] = nil
+                texte[nach] = t
+            } else if p.hasPrefix(alt + "/") {
+                texte[u] = nil
+                texte[URL(fileURLWithPath: nach.standardizedFileURL.path + String(p.dropFirst(alt.count)))] = t
+            }
+        }
+    }
+
+    // MARK: Ordner
+
+    /// Legt einen Ordner an; liefert seinen Pfad (bei gleichem Namen „(2)").
+    @discardableResult
+    func ordnerAnlegen(_ name: String, in eltern: String) throws -> String {
+        let sauber = Ordnerpfad.bereinigt(name)
+        guard !sauber.isEmpty else { throw Ordnerfehler.keinName }
+        let frei = Textwerkzeuge.frei(sauber, vorhanden: namen(in: eltern))
+        let pfad = Ordnerpfad.verbinden(eltern, frei)
+        let ziel = url(fuer: pfad)
+        var fehler: NSError?
+        var innen: Error?
+        NSFileCoordinator().coordinate(writingItemAt: ziel, options: [], error: &fehler) { ort in
+            do { try FileManager.default.createDirectory(at: ort, withIntermediateDirectories: true) } catch { innen = error }
+        }
+        if let e = fehler ?? innen { throw e }
+        neuLaden()
+        return pfad
+    }
+
+    /// Benennt einen Ordner um; liefert den neuen Pfad.
+    @discardableResult
+    func ordnerUmbenennen(_ pfad: String, in name: String) throws -> String {
+        let sauber = Ordnerpfad.bereinigt(name)
+        guard !pfad.isEmpty, !sauber.isEmpty else { throw Ordnerfehler.keinName }
+        guard sauber != Ordnerpfad.name(pfad) else { return pfad }
+        let eltern = Ordnerpfad.eltern(pfad)
+        var belegt = namen(in: eltern)
+        // Nur Groß/klein geändert: der eigene Name zählt nicht als belegt.
+        belegt.remove(Ordnerpfad.name(pfad).lowercased())
+        let neu = Ordnerpfad.verbinden(eltern, Textwerkzeuge.frei(sauber, vorhanden: belegt))
+        try bewegen(url(fuer: pfad), nach: url(fuer: neu))
+        neuLaden()
+        return neu
+    }
+
+    /// Verschiebt einen Ordner samt Inhalt in einen anderen; liefert den neuen Pfad.
+    @discardableResult
+    func ordnerVerschieben(_ pfad: String, nach ziel: String) throws -> String {
+        guard !pfad.isEmpty, !Ordnerpfad.liegt(ziel, in: pfad) else { throw Ordnerfehler.inSichSelbst }
+        guard Ordnerpfad.eltern(pfad) != ziel else { return pfad }
+        let frei = Textwerkzeuge.frei(Ordnerpfad.name(pfad), vorhanden: namen(in: ziel))
+        let neu = Ordnerpfad.verbinden(ziel, frei)
+        try bewegen(url(fuer: pfad), nach: url(fuer: neu))
+        neuLaden()
+        return neu
+    }
+
+    /// Löst einen Ordner auf: Was darin liegt (Dokumente und Unterordner),
+    /// kommt eine Ebene höher — gelöscht wird dabei kein einziges Dokument.
+    /// Noch nicht geladene Dokumente werden erst aus iCloud geholt.
+    func ordnerAufloesen(_ pfad: String) async throws {
+        guard !pfad.isEmpty else { return }
+        let eltern = Ordnerpfad.eltern(pfad)
+        for d in inhalt(in: pfad) where !d.geladen {
+            guard await bereitstellen(d) else { throw Ordnerfehler.nichtGeladen }
+        }
+        for d in inhalt(in: pfad) { try verschieben(d, nach: eltern) }
+        for k in Ordnerpfad.kinder(von: pfad, in: ordnerListe) { try ordnerVerschieben(k, nach: eltern) }
+        let fm = FileManager.default
+        let ort = url(fuer: pfad)
+        // Was sonst noch darin liegt (keine PDFs, z. B. aus der Dateien-App)
+        // wandert ebenfalls hinauf.
+        let rest = ((try? fm.contentsOfDirectory(at: ort, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? [])
+        for r in rest {
+            var belegt = namen(in: eltern)
+            belegt.formUnion(((try? fm.contentsOfDirectory(atPath: url(fuer: eltern).path)) ?? [])
+                .map { ($0 as NSString).deletingPathExtension.lowercased() })
+            let basis = r.deletingPathExtension().lastPathComponent
+            let frei = Textwerkzeuge.frei(basis, vorhanden: belegt)
+            let ziel = url(fuer: eltern).appendingPathComponent(frei).appendingPathExtension(r.pathExtension)
+            try bewegen(r, nach: ziel)
+        }
+        var fehler: NSError?
+        NSFileCoordinator().coordinate(writingItemAt: ort, options: .forDeleting, error: &fehler) { o in
+            try? fm.removeItem(at: o)
+        }
+        neuLaden()
+    }
+
+    enum Ordnerfehler: LocalizedError {
+        case keinName, inSichSelbst, nichtGeladen
+        var errorDescription: String? {
+            switch self {
+            case .keinName: "Der Ordner braucht einen Namen."
+            case .inSichSelbst: "Ein Ordner kann nicht in sich selbst liegen."
+            case .nichtGeladen: "Nicht alle Dokumente ließen sich aus iCloud laden. Versuch es gleich noch einmal."
+            }
+        }
+    }
+
+    // MARK: Ordnervorschlag
+
+    /// Schlägt für neue Seiten einen Ordner vor — aus dem, was schon
+    /// einsortiert ist (gleicher Absender → gleicher Ordner).
+    func ordnervorschlag(fuer text: String) -> Ordnervorschlag.Vorschlag? {
+        let bekannte = dokumente.compactMap { d -> Ordnervorschlag.Bekannt? in
+            guard let t = texte[d.url] else { return nil }
+            return Ordnervorschlag.Bekannt(ordner: d.ordner, text: d.name + " " + t)
+        }
+        guard let v = Ordnervorschlag.vorschlagen(text: text, bekannte: bekannte),
+              ordnerListe.contains(v.ordner) else { return nil }
+        return v
     }
 
     /// Holt ein Dokument aus iCloud und wartet (höchstens eine Minute).

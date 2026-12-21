@@ -25,6 +25,7 @@ struct DokumentView: View {
     @State private var letzteNacharbeit: Sitzung?
     @State private var stand = 0
     @State private var nichtDa = false
+    @State private var verschieben = false
 
     init(dokument: Ablagedokument) {
         _dokument = State(initialValue: dokument)
@@ -80,6 +81,8 @@ struct DokumentView: View {
                             neuerName = dokument.name
                             umbenennen = true
                         }
+                        Button("Verschieben nach …", systemImage: "folder") { verschieben = true }
+                            .disabled(pdf == nil)
                         Button("Text kopieren", systemImage: "doc.on.clipboard") { textKopieren() }
                         Button("In Dateien sichern …", systemImage: "folder") { exportieren = true }
                         Divider()
@@ -96,6 +99,18 @@ struct DokumentView: View {
                         dokument = neu
                     }
                 }
+            }
+            .sheet(isPresented: $verschieben) {
+                OrdnerWahl(titel: dokument.name, aktuell: dokument.ordner) { ziel in
+                    do {
+                        let url = try ablage.verschieben(dokument, nach: ziel)
+                        if let neu = ablage.dokumente.first(where: { $0.url == url }) { dokument = neu }
+                        zeigen("Liegt jetzt in „\(Ordnerpfad.anzeige(ziel))“")
+                    } catch {
+                        zeigen("Ließ sich nicht verschieben")
+                    }
+                }
+                .environment(ablage)
             }
             .confirmationDialog("Dokument löschen?", isPresented: $loeschenFragen, titleVisibility: .visible) {
                 Button("Löschen", role: .destructive) {

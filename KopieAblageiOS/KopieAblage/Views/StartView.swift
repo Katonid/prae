@@ -3,7 +3,8 @@ import PhotosUI
 import SwiftUI
 
 /// Startseite: oben die Bühne mit den drei Wegen (Scannen, Foto, Text),
-/// darunter die Ablage als Blätter, nach Monaten — mit Suche im Text.
+/// darunter die Ablage: Ordner als Mappen, Dokumente als Blätter nach
+/// Monaten — mit Suche im Text über alle Ordner.
 struct StartView: View {
     @Environment(Ablage.self) private var ablage
 
@@ -14,40 +15,12 @@ struct StartView: View {
     @State private var suche = ""
     @State private var einstellungenOffen = false
     @State private var keinScanner = false
-    @State private var loeschen: Ablagedokument?
     @State private var textOffen = false
     @State private var eingangLaeuft = false
     @State private var eingangLeer = false
     @State private var textDanach = false
     @State private var auftritt = false
     @AppStorage("textEntwurf") private var textEntwurf = ""
-    @AppStorage("ablageAlsListe") private var alsListe = false
-
-    private var treffer: [Ablagedokument] {
-        ablage.dokumente.filter { ablage.passt($0, zu: suche) }
-    }
-
-    /// Nach Monaten, jüngste zuerst.
-    private var gruppen: [Monatsgruppe] {
-        let kal = Calendar.current
-        var reihen: [(schluessel: DateComponents, dokumente: [Ablagedokument])] = []
-        for d in treffer {
-            let k = d.datum == .distantPast ? DateComponents() : kal.dateComponents([.year, .month], from: d.datum)
-            if let i = reihen.firstIndex(where: { $0.schluessel == k }) {
-                reihen[i].dokumente.append(d)
-            } else {
-                reihen.append((k, [d]))
-            }
-        }
-        return reihen.map { eintrag -> Monatsgruppe in
-            guard eintrag.schluessel.year != nil, let datum = kal.date(from: eintrag.schluessel) else {
-                return Monatsgruppe(titel: "Aus iCloud", dokumente: eintrag.dokumente)
-            }
-            let titel = kal.isDate(datum, equalTo: Date(), toGranularity: .month)
-                ? "Diesen Monat" : datum.formatted(.dateTime.month(.wide).year())
-            return Monatsgruppe(titel: titel, dokumente: eintrag.dokumente)
-        }
-    }
 
     var body: some View {
         NavigationStack {
@@ -69,7 +42,8 @@ struct StartView: View {
             .background(Color(.systemGroupedBackground))
             .scrollIndicators(.hidden)
             .navigationDestination(for: Ablagedokument.self) { DokumentView(dokument: $0) }
-            .searchable(text: $suche, prompt: "Name oder Text im Dokument")
+            .navigationDestination(for: Ablageordner.self) { OrdnerView(pfad: $0.pfad) }
+            .searchable(text: $suche, prompt: "Name oder Text – in allen Ordnern")
             .refreshable { ablage.neuLaden() }
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
@@ -91,15 +65,6 @@ struct StartView: View {
                 Button("OK", role: .cancel) {}
             } message: {
                 Text("Dieses Gerät hat keine passende Kamera. Wähle stattdessen ein Foto aus der Mediathek.")
-            }
-            .confirmationDialog("„\(loeschen?.name ?? "")“ löschen?", isPresented: Binding(
-                get: { loeschen != nil }, set: { if !$0 { loeschen = nil } }), titleVisibility: .visible) {
-                Button("Löschen", role: .destructive) {
-                    if let d = loeschen { withAnimation { ablage.loeschen(d) } }
-                    loeschen = nil
-                }
-            } message: {
-                Text(ablage.inWolke ? "Es verschwindet auch auf deinen anderen Geräten." : "Das lässt sich nicht rückgängig machen.")
             }
         }
         .fullScreenCover(isPresented: $vollbild, onDismiss: {
@@ -239,79 +204,13 @@ struct StartView: View {
     // MARK: Ablage
 
     private var ablageBereich: some View {
-        VStack(alignment: .leading, spacing: 18) {
-            HStack(alignment: .firstTextBaseline) {
-                Text("Ablage")
-                    .font(.title2.bold())
-                Spacer()
-                if !ablage.dokumente.isEmpty {
-                    Picker("Ansicht", selection: $alsListe) {
-                        Image(systemName: "square.grid.2x2").tag(false)
-                        Image(systemName: "list.bullet").tag(true)
-                    }
-                    .pickerStyle(.segmented)
-                    .frame(width: 96)
-                }
-            }
-
-            if ablage.dokumente.isEmpty {
-                leer
-            } else if treffer.isEmpty {
-                ContentUnavailableView.search(text: suche)
-                    .frame(maxWidth: .infinity)
-            } else {
-                ForEach(gruppen, id: \.titel) { gruppe in
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text(gruppe.titel.uppercased())
-                            .font(.caption.weight(.semibold))
-                            .tracking(0.8)
-                            .foregroundStyle(.secondary)
-                        if alsListe {
-                            VStack(spacing: 0) {
-                                ForEach(gruppe.dokumente) { d in
-                                    NavigationLink(value: d) {
-                                        DokumentZeile(dokument: d, fundstelle: ablage.fundstelle(d, suche: suche))
-                                            .padding(.horizontal, 14)
-                                            .padding(.vertical, 10)
-                                    }
-                                    .buttonStyle(.plain)
-                                    .contextMenu { menue(d) }
-                                    if d.id != gruppe.dokumente.last?.id { Divider().padding(.leading, 70) }
-                                }
-                            }
-                            .background(Color(.secondarySystemGroupedBackground),
-                                        in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        } else {
-                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 148, maximum: 220), spacing: 18, alignment: .top)],
-                                      spacing: 24) {
-                                ForEach(gruppe.dokumente) { d in
-                                    NavigationLink(value: d) {
-                                        DokumentKarte(dokument: d, fundstelle: ablage.fundstelle(d, suche: suche))
-                                    }
-                                    .buttonStyle(.plain)
-                                    .contextMenu { menue(d) }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
-        .padding(20)
-        .padding(.bottom, 30)
-        .frame(maxWidth: 1000)
-        .frame(maxWidth: .infinity, minHeight: 420, alignment: .top)
-        .background(Color(.systemGroupedBackground),
-                    in: UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous))
-        .animation(.snappy, value: ablage.dokumente)
-        .animation(.snappy, value: alsListe)
-    }
-
-    @ViewBuilder
-    private func menue(_ d: Ablagedokument) -> some View {
-        ShareLink(item: TeilbaresPDF(url: d.url, name: d.name), preview: SharePreview(d.name)) { Label("Teilen", systemImage: "square.and.arrow.up") }
-            .disabled(!d.geladen)
-        Button("Löschen", systemImage: "trash", role: .destructive) { loeschen = d }
+        AblageInhalt(pfad: "", suche: suche, titel: "Ablage", leer: AnyView(leer))
+            .padding(20)
+            .padding(.bottom, 30)
+            .frame(maxWidth: 1000)
+            .frame(maxWidth: .infinity, minHeight: 420, alignment: .top)
+            .background(Color(.systemGroupedBackground),
+                        in: UnevenRoundedRectangle(topLeadingRadius: 30, topTrailingRadius: 30, style: .continuous))
     }
 
     private var leer: some View {
@@ -359,11 +258,6 @@ struct StartView: View {
 
 // MARK: - Karte und Zeile
 
-private struct Monatsgruppe {
-    var titel: String
-    var dokumente: [Ablagedokument]
-}
-
 /// Vorschau, Seitenzahl und Seitenverhältnis eines abgelegten PDFs —
 /// einmal gelesen, im Hintergrund.
 private struct Vorschauinfo {
@@ -386,6 +280,8 @@ private struct Vorschauinfo {
 struct DokumentKarte: View {
     let dokument: Ablagedokument
     var fundstelle: String?
+    /// Bei der Suche über alle Ordner: wo es liegt.
+    var ordner: String?
     @State private var info = Vorschauinfo()
 
     var body: some View {
@@ -427,6 +323,12 @@ struct DokumentKarte: View {
                 Text(unterzeile)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if let ordner {
+                    Label(ordner, systemImage: "folder")
+                        .font(.caption2)
+                        .foregroundStyle(Farbe.griff)
+                        .lineLimit(1)
+                }
                 if let fundstelle {
                     Text(fundstelle)
                         .font(.caption2)
@@ -456,6 +358,7 @@ struct DokumentKarte: View {
 struct DokumentZeile: View {
     let dokument: Ablagedokument
     var fundstelle: String?
+    var ordner: String?
     @State private var info = Vorschauinfo()
 
     var body: some View {
@@ -477,6 +380,12 @@ struct DokumentZeile: View {
                 Text(unterzeile)
                     .font(.caption)
                     .foregroundStyle(.secondary)
+                if let ordner {
+                    Label(ordner, systemImage: "folder")
+                        .font(.caption)
+                        .foregroundStyle(Farbe.griff)
+                        .lineLimit(1)
+                }
                 if let fundstelle {
                     Text(fundstelle)
                         .font(.caption)

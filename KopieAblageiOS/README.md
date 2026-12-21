@@ -7,6 +7,8 @@ Belege scannen, in Originalgröße drucken, auf Wunsch als durchsuchbares PDF ab
 3. **Drucken** – im Maßstab 1 : 1, farbig oder schwarz-weiß.
 4. **Ablegen?** – Texterkennung auf dem Gerät, PDF mit unsichtbarer Textebene: markierbar, kopierbar, durchsuchbar. Liegt in **iCloud Drive › Kopie & Ablage** und erscheint auf allen Geräten (ohne iCloud: „Auf meinem iPhone › Kopie & Ablage“).
 
+**Ordner** – Belege in Ordnern und Unterordnern sortieren (anlegen, umbenennen, auflösen, Dokumente hineinziehen oder „Verschieben nach …“). Es sind echte Ordner: In iCloud Drive, der Dateien-App und im Finder sieht man dieselbe Ordnung. Beim Ablegen **schlägt die App einen Ordner vor** – sie lernt aus dem, was schon einsortiert ist (gleicher Absender → gleicher Ordner). Die Suche durchsucht alle Ordner.
+
 **Fotos** aus der Mediathek oder per „Teilen“ gesendet (auch PDFs in ihrer echten Größe) lassen sich genauso drucken.
 
 **Text drucken** – z. B. eine KI-Antwort einfügen, ergänzen, Schrift, Größe, Zeilenabstand und Rand wählen; Markdown wird umgesetzt.
