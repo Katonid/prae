@@ -71,7 +71,11 @@ struct StartView: View {
             .alert("Kein Scanner verfügbar", isPresented: $keinScanner) {
                 Button("OK", role: .cancel) {}
             } message: {
+                #if targetEnvironment(macCatalyst)
+                Text("Scannen geht nur mit iPhone oder iPad. Auf dem Mac: ein Foto aus der Mediathek wählen oder ein PDF oder Bild im Finder mit „Kopie & Ablage“ öffnen.")
+                #else
                 Text("Dieses Gerät hat keine passende Kamera. Wähle stattdessen ein Foto aus der Mediathek.")
+                #endif
             }
         }
         .fullScreenCover(isPresented: $vollbild, onDismiss: {

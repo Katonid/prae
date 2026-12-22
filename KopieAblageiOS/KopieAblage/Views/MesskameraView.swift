@@ -1,5 +1,7 @@
-import RealityKit
 import SwiftUI
+
+#if !targetEnvironment(macCatalyst)
+import RealityKit
 
 /// Scannen mit der eigenen Kamera: Blatt hinlegen, iPhone darüber halten —
 /// die App findet die Ecken, misst die Größe und löst von selbst aus.
@@ -208,6 +210,8 @@ private struct Kamerabild: UIViewRepresentable {
     func updateUIView(_ v: ARView, context: Context) {}
 }
 
+#endif
+
 /// „Scannen": die eigene Messkamera — oder Apples Scanner, wenn so
 /// eingestellt oder ARKit fehlt. Beide liefern `Eingangsbild`er.
 struct ScanAnsicht: View {
@@ -228,16 +232,24 @@ struct ScanAnsicht: View {
 
     @ViewBuilder
     private var auswahl: some View {
+        #if targetEnvironment(macCatalyst)
+        dokumentscanner
+        #else
         if scanner == .messkamera && Messkamera.verfuegbar || !Dokumentscanner.verfuegbar {
             MesskameraView(fertig: fertig, abbruch: abbruch)
         } else {
-            Dokumentscanner { bilder in
-                fertig(bilder.map { Eingangsbild(bild: $0) })
-            } abbruch: {
-                abbruch()
-            }
-            .ignoresSafeArea()
+            dokumentscanner
         }
+        #endif
+    }
+
+    private var dokumentscanner: some View {
+        Dokumentscanner { bilder in
+            fertig(bilder.map { Eingangsbild(bild: $0) })
+        } abbruch: {
+            abbruch()
+        }
+        .ignoresSafeArea()
     }
 }
 

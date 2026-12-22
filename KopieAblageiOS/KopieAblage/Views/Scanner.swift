@@ -81,7 +81,12 @@ enum Eingangsleser {
         let zugriff = url.startAccessingSecurityScopedResource()
         defer {
             if zugriff { url.stopAccessingSecurityScopedResource() }
+            // Nur die Kopie, die iOS uns hinlegt. Auf dem Mac wird das
+            // ORIGINAL geöffnet — es könnte in einem Ordner namens „Inbox"
+            // liegen und wäre dann weg.
+            #if !targetEnvironment(macCatalyst)
             if url.path.contains("/Inbox/") { try? FileManager.default.removeItem(at: url) }
+            #endif
         }
         guard let daten = try? Data(contentsOf: url) else { return .nichts }
         let typ = UTType(filenameExtension: url.pathExtension.lowercased())

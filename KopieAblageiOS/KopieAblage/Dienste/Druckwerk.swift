@@ -90,10 +90,10 @@ enum Druckwerk {
 
     private static let papierwahl = Papierwahl()
 
-    /// Auf dem iPad braucht ein Druckdialog einen Ankerpunkt; auf dem
-    /// iPhone erscheint er als Blatt von unten.
+    /// Auf iPad und Mac (`.mac`) braucht ein Druckdialog einen Ankerpunkt;
+    /// auf dem iPhone erscheint er als Blatt von unten.
     private static func anker() -> (ansicht: UIView, stelle: CGRect)? {
-        guard UIDevice.current.userInterfaceIdiom == .pad,
+        guard UIDevice.current.userInterfaceIdiom != .phone,
               let fenster = UIApplication.shared.connectedScenes
                 .compactMap({ $0 as? UIWindowScene })
                 .flatMap(\.windows)
