@@ -1,0 +1,543 @@
+import Foundation
+import Observation
+import SwiftUI
+#if os(macOS)
+import AppKit
+#else
+import UIKit
+#endif
+
+/// Ein angemeldetes Microsoft-Konto (ohne Zugangsdaten).
+struct Konto: Codable, Identifiable, Hashable { var id: String; var name: String }
+
+/// Was die Oberfläche über den Abgleich einer Quelle wissen will.
+enum Abgleichstand: Equatable {
+    case aus, keineCloud, laeuft, fehler(String)
+    case bereit(Date, geraet: String)
+}
+
+/// Verbindet alles: Quellen, Datenbanken, Läufe, Abgleich zwischen Geräten.
+@MainActor @Observable
+final class Zentrale {
+    private(set) var quellen: [Quelle] = []
+    private(set) var statistik: [String: Indexstatistik] = [:]
+    private(set) var fortschritt: [String: Fortschritt] = [:]
+    private(set) var abgleich: [String: Abgleichstand] = [:]
+    /// Quellen, deren Datenbank beschädigt ist.
+    private(set) var beschaedigt: Set<String> = []
+    private(set) var warteschlange: [String] = []
+    private(set) var laufend: String?
+    private(set) var konten: [Konto] = []
+    private(set) var cloudBereit: Bool?
+    /// Steigt mit jeder Änderung am Index — die Suche fragt dann neu.
+    private(set) var indexfassung = 0
+    var hinweis: String?
+
+    @ObservationIgnored let register: Indexregister
+    @ObservationIgnored let lesezeichen = Lesezeichen()
+    @ObservationIgnored private var cloud: ICloudOrdner?
+    @ObservationIgnored private var beobachter: ICloudBeobachter?
+    @ObservationIgnored private var laufaufgabe: Task<Void, Never>?
+    @ObservationIgnored private var abgleichaufgabe: Task<Void, Never>?
+    @ObservationIgnored private var abgleichNochmal = false
+    @ObservationIgnored private var wachhalter: NSObjectProtocol?
+    @ObservationIgnored private var gestartet = false
+
+    private static let ablage = URL.applicationSupportDirectory.appendingPathComponent("DocFinder", isDirectory: true)
+    static let arbeitsordner = FileManager.default.temporaryDirectory.appendingPathComponent("docfinder", isDirectory: true)
+
+    /// Kennung dieses Geräts — zufällig, verrät nichts.
+    static let geraet: String = {
+        if let g = UserDefaults.standard.string(forKey: "geraet") { return g }
+        let g = UUID().uuidString
+        UserDefaults.standard.set(g, forKey: "geraet")
+        return g
+    }()
+    static var geraetename: String {
+        #if os(macOS)
+        Host.current().localizedName ?? "Mac"
+        #else
+        UIDevice.current.name
+        #endif
+    }
+
+    init() {
+        try? FileManager.default.createDirectory(at: Self.ablage, withIntermediateDirectories: true)
+        // Der Index gehört nicht ins Backup: Er ist groß, vertraulich und
+        // lässt sich jederzeit neu bauen.
+        var ordner = Self.ablage
+        var werte = URLResourceValues()
+        werte.isExcludedFromBackup = true
+        try? ordner.setResourceValues(werte)
+        register = Indexregister(ordner: Self.ablage.appendingPathComponent("Index", isDirectory: true))
+        quellen = Self.laden("quellen") ?? []
+        konten = Self.laden("konten") ?? []
+        // Reste eines abgebrochenen Laufs.
+        try? FileManager.default.removeItem(at: Self.arbeitsordner)
+        try? FileManager.default.createDirectory(at: Self.arbeitsordner, withIntermediateDirectories: true)
+    }
+
+    // MARK: Merken
+
+    static func laden<T: Decodable>(_ name: String) -> T? {
+        (try? Data(contentsOf: ablage.appendingPathComponent("\(name).json"))).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+    }
+    static func sichern<T: Encodable>(_ name: String, _ wert: T) {
+        try? JSONEncoder().encode(wert).write(to: ablage.appendingPathComponent("\(name).json"), options: .atomic)
+    }
+    private func quellenSichern() { Self.sichern("quellen", quellen) }
+
+    func quelle(_ id: String) -> Quelle? { quellen.first { $0.id == id } }
+
+    private func aendern(_ id: String, _ arbeit: (inout Quelle) -> Void) {
+        guard let i = quellen.firstIndex(where: { $0.id == id }) else { return }
+        arbeit(&quellen[i])
+        quellenSichern()
+    }
+
+    /// Die Datenbanken der aktiven Quellen.
+    var suchbereite: [Indexdatenbank] {
+        quellen.filter { $0.aktiv && register.vorhanden($0.id) }.compactMap { index($0.id) }
+    }
+
+    func index(_ id: String) -> Indexdatenbank? {
+        guard !beschaedigt.contains(id) else { return nil }
+        do { return try register.index(id) }
+        catch {
+            if (error as? Datenbankfehler)?.beschaedigt == true { beschaedigt.insert(id) } else { hinweis = error.localizedDescription }
+            return nil
+        }
+    }
+
+    // MARK: Start
+
+    func start() async {
+        guard !gestartet else { return }
+        gestartet = true
+        for q in quellen { statistikLaden(q.id) }
+        cloud = await ICloudOrdner.finden()
+        cloudBereit = cloud != nil
+        if cloud != nil {
+            beobachter = ICloudBeobachter { [weak self] in self?.abgleichen() }
+            abgleichen()
+        }
+        // Automatik: jede Minute nachsehen, ob etwas fällig ist.
+        Task { [weak self] in
+            while let self {
+                self.faelligeEinreihen()
+                try? await Task.sleep(for: .seconds(60))
+            }
+        }
+    }
+
+    /// Die App kommt nach vorn.
+    func aktivGeworden() {
+        guard gestartet else { return }
+        abgleichen()
+        faelligeEinreihen()
+    }
+
+    static let intervallSchluessel = "automatikMinuten"
+    private func faelligeEinreihen() {
+        let minuten = UserDefaults.standard.object(forKey: Self.intervallSchluessel) as? Int ?? 60
+        guard minuten > 0 else { return }
+        for q in quellen where q.aktiv && q.rolle == .hauptgeraet && !beschaedigt.contains(q.id) {
+            // Von Hand Angehaltenes läuft erst auf Knopfdruck weiter.
+            if fortschritt[q.id]?.phase == .angehalten { continue }
+            let zuletzt = letzterVersuch[q.id] ?? Date(timeIntervalSince1970: statistik[q.id]?.letzterAbgleich ?? 0)
+            if Date().timeIntervalSince(zuletzt) > Double(minuten) * 60 { indizieren(q.id) }
+        }
+    }
+    @ObservationIgnored private var letzterVersuch: [String: Date] = [:]
+
+    func statistikLaden(_ id: String) {
+        guard register.vorhanden(id), let i = index(id) else { statistik[id] = Indexstatistik(); return }
+        Task {
+            let s = await Task.detached { try? i.statistik() }.value
+            if let s, statistik[id] != s { statistik[id] = s }
+        }
+    }
+
+    // MARK: Quellen verwalten
+
+    func ordnerHinzufuegen(_ url: URL, name: String, abgleich: Bool) {
+        var q = Quelle(name: name, art: Lesezeichen.art(url), ort: Lesezeichen.ortsname(url))
+        q.abgleichErlaubt = abgleich
+        do {
+            try lesezeichen.merken(url, fuer: q.id)
+            quellen.append(q)
+            quellenSichern()
+            indizieren(q.id)
+        } catch { hinweis = "Der Ordner ließ sich nicht freigeben: \(error.localizedDescription)" }
+    }
+
+    func onedriveHinzufuegen(_ konto: Konto, name: String, unterordner: String, abgleich: Bool) {
+        var q = Quelle(name: name, art: .onedriveKonto, ort: konto.name + (unterordner.isEmpty ? "" : " › " + unterordner))
+        q.konto = konto.id
+        q.unterordner = unterordner
+        q.abgleichErlaubt = abgleich
+        quellen.append(q)
+        quellenSichern()
+        indizieren(q.id)
+    }
+
+    /// Ordnet einer Quelle auf diesem Gerät (erneut) ihren Ordner zu.
+    func zuordnen(_ id: String, _ url: URL) {
+        do { try lesezeichen.merken(url, fuer: id); aendern(id) { _ in } }
+        catch { hinweis = "Der Ordner ließ sich nicht freigeben: \(error.localizedDescription)" }
+    }
+
+    func umbenennen(_ id: String, _ name: String) { aendern(id) { $0.name = name }; abgleichen() }
+
+    func aktivSetzen(_ id: String, _ an: Bool) {
+        aendern(id) { $0.aktiv = an }
+        if !an { anhalten(id) }
+        indexfassung += 1
+    }
+
+    func abgleichSetzen(_ id: String, _ an: Bool) {
+        guard let q = quelle(id), q.rolle == .hauptgeraet else { return }
+        aendern(id) { $0.abgleichErlaubt = an }
+        if !an { rueckzugVormerken(q) }
+        abgleichen()
+    }
+
+    func entfernen(_ id: String) {
+        guard let q = quelle(id) else { return }
+        anhalten(id)
+        if q.rolle == .uebernommen {
+            var weg: Set<String> = Self.laden("ausgeblendet") ?? []
+            weg.insert(id)
+            Self.sichern("ausgeblendet", weg)
+        } else if q.abgleichErlaubt { rueckzugVormerken(q) }
+        oertlichLoeschen(id)
+        if let k = q.konto, !quellen.contains(where: { $0.konto == k }) { abmelden(k) }
+        abgleichen()
+    }
+
+    private func oertlichLoeschen(_ id: String) {
+        register.loeschen(id)
+        lesezeichen.vergessen(id)
+        quellen.removeAll { $0.id == id }
+        quellenSichern()
+        statistik[id] = nil; fortschritt[id] = nil; abgleich[id] = nil
+        beschaedigt.remove(id)
+        indexfassung += 1
+    }
+
+    var ausgeblendete: Int { (Self.laden("ausgeblendet") as Set<String>?)?.count ?? 0 }
+    func ausgeblendeteZeigen() { Self.sichern("ausgeblendet", Set<String>()); abgleichen() }
+
+    /// Löscht die Datenbank und baut sie neu auf.
+    func neuAufbauen(_ id: String) {
+        guard let q = quelle(id) else { return }
+        anhalten(id)
+        let aufgabe = laufaufgabe
+        Task {
+            if laufend == id { await aufgabe?.value }
+            register.loeschen(id)
+            beschaedigt.remove(id)
+            statistik[id] = Indexstatistik()
+            indexfassung += 1
+            if q.rolle == .hauptgeraet { indizieren(id) } else { abgleichen() }
+        }
+    }
+
+    func allesNeuLesen(_ id: String) {
+        guard let i = index(id) else { return }
+        try? i.allesNeuLesen()
+        indizieren(id)
+    }
+
+    func nochmalVersuchen(_ id: String, _ dokumente: [Dokument]) {
+        guard let i = index(id) else { return }
+        try? i.nochmalVersuchen(dokumente.map(\.id))
+        indizieren(id)
+    }
+
+    // MARK: Indizierung
+
+    func anbieter(_ q: Quelle) throws -> any Quellenanbieter {
+        if q.art == .onedriveKonto {
+            guard let k = q.konto else { throw Quellenfehler.anmeldungNoetig }
+            return GraphQuelle(netz: Netzwerk(), tokens: Kontotoken.fuer(k), unterordner: q.unterordner)
+        }
+        return Ordnerquelle(wurzel: try lesezeichen.url(q.id),
+                            auslagern: UserDefaults.standard.object(forKey: "auslagern") as? Bool ?? true)
+    }
+
+    func indizieren(_ id: String) {
+        guard let q = quelle(id), q.aktiv, q.rolle == .hauptgeraet, laufend != id, !warteschlange.contains(id) else { return }
+        fortschritt[id] = nil
+        letzterVersuch[id] = Date()
+        warteschlange.append(id)
+        weiter()
+    }
+
+    func alleIndizieren() { for q in quellen { indizieren(q.id) }; abgleichen() }
+
+    func anhalten(_ id: String) {
+        warteschlange.removeAll { $0 == id }
+        if laufend == id { laufaufgabe?.cancel() }
+    }
+    func allesAnhalten() { warteschlange = []; laufaufgabe?.cancel() }
+
+    /// Quellen laufen nacheinander: Mehrere gleichzeitig brächten nichts als
+    /// Gedränge auf Platte, Netz und Prozessor.
+    private func weiter() {
+        guard laufaufgabe == nil, !warteschlange.isEmpty else { return }
+        laufaufgabe = Task {
+            wachhalten(true)
+            while !warteschlange.isEmpty {
+                let id = warteschlange.removeFirst()
+                laufend = id
+                await laufen(id)
+                laufend = nil
+                if Task.isCancelled { break }
+            }
+            wachhalten(false)
+            laufaufgabe = nil
+            weiter()
+        }
+    }
+
+    private func laufen(_ id: String) async {
+        guard let q = quelle(id), let index = index(id) else { return }
+        let quellenanbieter: any Quellenanbieter
+        do { quellenanbieter = try anbieter(q) }
+        catch {
+            fortschritt[id] = Fortschritt(phase: .fehler, meldung: error.localizedDescription)
+            return
+        }
+        let drossel = Drossel()
+        let gleichzeitig = Self.gleichzeitig
+        let beginn = Date()
+        var zuletztAbgeglichen = beginn
+        // Eigene Aufgabe abseits des Hauptfadens; Abbrechen reicht durch.
+        let arbeit = Task.detached(priority: .utility) {
+            await Indexierer.lauf(index, quellenanbieter, gleichzeitig: gleichzeitig) { f in
+                guard drossel.durch(f) else { return }
+                Task { @MainActor [weak self] in
+                    guard let self, self.laufend == id else { return }
+                    self.fortschritt[id] = f
+                }
+            }
+        }
+        // Bei tagelangen Erstläufen sollen iPhone und iPad nicht bis zum
+        // Schluss warten: alle 20 Minuten ein Zwischenstand.
+        let takt = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(10))
+                guard let self, !Task.isCancelled else { return }
+                self.statistikLaden(id)
+                if Date().timeIntervalSince(zuletztAbgeglichen) > 1200 { zuletztAbgeglichen = Date(); self.abgleichen() }
+            }
+        }
+        let ende = await withTaskCancellationHandler { await arbeit.value } onCancel: { arbeit.cancel() }
+        takt.cancel()
+        fortschritt[id] = ende
+        statistikLaden(id)
+        indexfassung += 1
+        abgleichen()
+    }
+
+    static var gleichzeitig: Int {
+        #if os(macOS)
+        max(2, min(6, ProcessInfo.processInfo.activeProcessorCount / 2))
+        #else
+        2
+        #endif
+    }
+
+    private func wachhalten(_ an: Bool) {
+        #if os(macOS)
+        if an {
+            let wach = UserDefaults.standard.object(forKey: "wachhalten") as? Bool ?? true
+            wachhalter = ProcessInfo.processInfo.beginActivity(
+                options: wach ? .userInitiated : .userInitiatedAllowingIdleSystemSleep, reason: "Dokumente werden indiziert")
+        } else if let w = wachhalter { ProcessInfo.processInfo.endActivity(w); wachhalter = nil }
+        #else
+        UIApplication.shared.isIdleTimerDisabled = an
+        #endif
+    }
+
+    // MARK: Abgleich zwischen den Geräten
+
+    private func rueckzugVormerken(_ q: Quelle) {
+        // Gemerkt statt nur versucht: Ohne Netz oder iCloud bliebe die Kopie
+        // sonst liegen, obwohl die Freigabe zurückgezogen ist.
+        var offen: [Quelle] = Self.laden("rueckzuege") ?? []
+        offen.removeAll { $0.id == q.id }
+        offen.append(q)
+        Self.sichern("rueckzuege", offen)
+    }
+
+    func abgleichen() {
+        guard let cloud else { return }
+        guard abgleichaufgabe == nil else { abgleichNochmal = true; return }
+        abgleichaufgabe = Task {
+            repeat {
+                abgleichNochmal = false
+                await eineRunde(cloud)
+            } while abgleichNochmal
+            abgleichaufgabe = nil
+        }
+    }
+
+    private func eineRunde(_ cloud: ICloudOrdner) async {
+        let austausch = Indexaustausch(ordner: cloud, geraet: Self.geraet, geraetename: Self.geraetename, ablage: Self.arbeitsordner)
+        // 1. Zurückgezogene Freigaben
+        for q in (Self.laden("rueckzuege") as [Quelle]?) ?? [] {
+            if quelle(q.id)?.abgleichErlaubt == true || (await abseits { try await austausch.zurueckziehen(q) }) == nil {
+                var offen: [Quelle] = Self.laden("rueckzuege") ?? []
+                offen.removeAll { $0.id == q.id }
+                Self.sichern("rueckzuege", offen)
+            }
+        }
+        // 2. Eigene Quellen bereitstellen
+        for q in quellen where q.rolle == .hauptgeraet {
+            guard q.abgleichErlaubt else { abgleich[q.id] = .aus; continue }
+            guard register.vorhanden(q.id), let index = index(q.id) else { continue }
+            if case .bereit = abgleich[q.id] {} else { abgleich[q.id] = .laeuft }
+            let fehler = await abseits { _ = try await austausch.bereitstellen(index, q) }
+            if case .fremdesHauptgeraet? = fehler as? Austauschfehler {
+                anhalten(q.id)
+                aendern(q.id) { $0.rolle = .uebernommen }
+            } else if let fehler { abgleich[q.id] = .fehler(fehler.localizedDescription) }
+            else { abgleich[q.id] = .bereit(Date(), geraet: Self.geraetename) }
+        }
+        // 3. Quellen anderer Geräte übernehmen
+        let ausgeblendet: Set<String> = Self.laden("ausgeblendet") ?? []
+        let register = register
+        for id in (try? await cloud.quellen()) ?? [] where !ausgeblendet.contains(id) && quelle(id)?.rolle != .hauptgeraet {
+            if quelle(id) != nil, abgleich[id] == nil { abgleich[id] = .laeuft }
+            let ergebnis = await Task.detached(priority: .utility) { () -> Result<(Indexaustausch.Uebernahme, Indexmanifest?), Error> in
+                do { return .success(try await austausch.uebernehmen(id, in: register)) } catch { return .failure(error) }
+            }.value
+            switch ergebnis {
+            case .success((.entfernt, _)): if quelle(id) != nil { oertlichLoeschen(id) }
+            case .success((.nichtVorhanden, _)): break
+            case .success((let was, let m?)):
+                var q = m.quelle
+                q.rolle = .uebernommen
+                q.aktiv = quelle(id)?.aktiv ?? true
+                if let i = quellen.firstIndex(where: { $0.id == id }) { quellen[i] = q } else { quellen.append(q) }
+                quellenSichern()
+                beschaedigt.remove(id)
+                abgleich[id] = .bereit(Date(timeIntervalSince1970: m.erstellt), geraet: m.geraetename)
+                statistikLaden(id)
+                if was != .aktuell { indexfassung += 1 }
+            case .success: break
+            case .failure(let f):
+                if quelle(id) != nil { abgleich[id] = .fehler(f.localizedDescription) }
+                else if f as? Austauschfehler == .appVeraltet { hinweis = f.localizedDescription }
+            }
+        }
+    }
+
+    /// Führt Dateiarbeit abseits des Hauptfadens aus; nil = gelungen.
+    private func abseits(_ arbeit: @escaping @Sendable () async throws -> Void) async -> Error? {
+        await Task.detached(priority: .utility) { do { try await arbeit(); return nil } catch { return error } }.value
+    }
+
+    func abgleichstand(_ q: Quelle) -> Abgleichstand {
+        if q.rolle == .hauptgeraet, !q.abgleichErlaubt { return .aus }
+        if cloudBereit == false { return .keineCloud }
+        return abgleich[q.id] ?? .laeuft
+    }
+
+    /// Dieses Gerät übernimmt das Indizieren einer Quelle.
+    func hauptgeraetWerden(_ id: String) async {
+        guard let cloud, var q = quelle(id), let index = index(id) else { return }
+        if q.art != .onedriveKonto, !lesezeichen.hat(id) { hinweis = "Bitte zuerst den Ordner auf diesem Gerät zuordnen."; return }
+        q.rolle = .hauptgeraet
+        let neu = q
+        let austausch = Indexaustausch(ordner: cloud, geraet: Self.geraet, geraetename: Self.geraetename, ablage: Self.arbeitsordner)
+        if let f = await abseits({ try await austausch.hauptgeraetWerden(index, neu) }) { hinweis = f.localizedDescription; return }
+        aendern(id) { $0.rolle = .hauptgeraet }
+        indizieren(id)
+    }
+
+    // MARK: Microsoft-Konten
+
+    func anmeldungAbschliessen(_ rueckruf: URL, pruefwort: String, zustand: String) async throws -> Konto {
+        let netz = Netzwerk()
+        let code = try MicrosoftOAuth.code(aus: rueckruf, zustand: zustand)
+        let token = try await MicrosoftOAuth.einloesen(code, app: MicrosoftEinstellung.app, pruefwort: pruefwort, netz: netz)
+        let (id, name) = try await GraphQuelle.kontoname(netz, token: token.zugriff)
+        try Kontotoken.ablegen(token, id)
+        let k = Konto(id: id, name: name)
+        konten.removeAll { $0.id == id }
+        konten.append(k)
+        Self.sichern("konten", konten)
+        return k
+    }
+
+    func kontoZuordnen(_ quelle: String, _ konto: Konto) { aendern(quelle) { $0.konto = konto.id } }
+
+    func abmelden(_ konto: String) {
+        Schluesselbund.loeschen(konto)
+        konten.removeAll { $0.id == konto }
+        Self.sichern("konten", konten)
+    }
+
+    // MARK: Originale
+
+    /// Lässt sich das Original auf diesem Gerät öffnen?
+    func originalErreichbar(_ d: Dokument) -> Bool {
+        guard let q = quelle(d.quelle) else { return false }
+        return q.art == .onedriveKonto ? q.konto != nil && konten.contains { $0.id == q.konto } : lesezeichen.hat(q.id)
+    }
+
+    /// Stellt das Original bereit (lädt es bei Bedarf).
+    func original(_ d: Dokument) async throws -> URL {
+        guard let q = quelle(d.quelle) else { throw Quellenfehler.abgelehnt("Die Quelle gibt es nicht mehr") }
+        if q.art != .onedriveKonto {
+            let quelle = Ordnerquelle(wurzel: try lesezeichen.url(q.id), auslagern: false, wartezeit: 180)
+            return try await quelle.bereitstellen(d).url
+        }
+        let ordner = Self.arbeitsordner.appendingPathComponent("original-\(d.quelle)-\(d.id)-\(Int(d.geaendert))")
+        let ziel = ordner.appendingPathComponent(d.name)
+        if FileManager.default.fileExists(atPath: ziel.path) { return ziel }
+        let geladen = try await anbieter(q).bereitstellen(d)
+        try FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
+        try FileManager.default.moveItem(at: geladen.url, to: ziel)
+        return ziel
+    }
+
+    // MARK: Speicher
+
+    var indexbytes: Int64 { quellen.reduce(0) { $0 + Indexdatenbank.groesse(register.datei($1.id)) } }
+    func temporaereBytes() async -> Int64 {
+        let ordner = Self.arbeitsordner
+        return await Task.detached {
+            let e = FileManager.default.enumerator(at: ordner, includingPropertiesForKeys: [.fileSizeKey])
+            var summe: Int64 = 0
+            while let u = e?.nextObject() as? URL { summe += Int64((try? u.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0) }
+            return summe
+        }.value
+    }
+
+    func verdichten() async {
+        let ids = quellen.filter { $0.rolle == .hauptgeraet && laufend != $0.id && register.vorhanden($0.id) }.map(\.id)
+        for i in ids.compactMap(index) {
+            if let f = await abseits({ try i.optimieren() }) { hinweis = f.localizedDescription }
+            statistikLaden(i.quelle)
+        }
+    }
+}
+
+/// Lässt höchstens fünf Fortschrittsmeldungen je Sekunde durch.
+final class Drossel: @unchecked Sendable {
+    private let schloss = NSLock()
+    private var zuletzt = Date.distantPast
+    private var phase: Fortschritt.Phase?
+
+    func durch(_ f: Fortschritt) -> Bool {
+        schloss.lock(); defer { schloss.unlock() }
+        guard f.phase != phase || Date().timeIntervalSince(zuletzt) > 0.2 else { return false }
+        phase = f.phase
+        zuletzt = Date()
+        return true
+    }
+}
