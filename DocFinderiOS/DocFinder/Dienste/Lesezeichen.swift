@@ -14,7 +14,10 @@ final class Lesezeichen {
         let zugriff = url.startAccessingSecurityScopedResource()
         defer { if zugriff { url.stopAccessingSecurityScopedResource() } }
         #if os(macOS)
-        let daten = try url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess])
+        // Manche Anbieter lehnen das ausdrücklich lesende Lesezeichen ab. Das
+        // gewöhnliche gibt auch nicht mehr her: Der Sandkasten hat kein Schreibrecht.
+        let daten = try (try? url.bookmarkData(options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess]))
+            ?? url.bookmarkData(options: .withSecurityScope)
         #else
         let daten = try url.bookmarkData(options: .minimalBookmark)
         #endif

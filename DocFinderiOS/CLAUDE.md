@@ -13,6 +13,10 @@
 - **Name:** „DocFinder“ ist vorläufig (Vorschlag aus dem Auftrag, 12/2026).
 - **Versionierung:** Patch + Build je +1, Debug und Release. Erste Fassung
   1.0.0 (1).
+- **Bereitstellung auf dem Mac mini** (macOS 15.7) über die Post-Action im
+  Scheme. Deshalb: Mindestversion macOS 15 nicht anheben, und auf dem Mac
+  auch im Debug-Bau für BEIDE Prozessorarten übersetzen
+  (`ONLY_ACTIVE_ARCH[sdk=macosx*] = NO`) — gebaut wird auf dem MacBook.
 - Keine Fremdbibliotheken (auch kein MSAL).
 - Der Auftrag (12/2026) kam als langer Text aus ChatGPT; Fragen nach
   Entwicklerkonto usw. waren darin hinfällig.
@@ -67,10 +71,33 @@
 - Microsoft: nur `Files.Read`, Token nur an `graph.microsoft.com`, nur im
   Schlüsselbund dieses Geräts. Die Anwendungs-ID trägt der Nutzer ein.
 
-## Nicht gemessen (Stand 1.0.0)
+- **Ordner wählen nur über `.ordnerwahl`** (`Views/Ordnerwahl.swift`), nie
+  direkt `fileImporter`; je Ansicht EIN `.sheet(item:)`. Fehler beim
+  Hinzufügen stehen im Blatt selbst: In 1.0.0 schloss es sich, und die Meldung
+  der Hauptansicht kam vermutlich nicht an („es passiert nichts“). Welcher
+  Ordner beim Nutzer scheiterte, ist offen; Testordner und externe Platte
+  gingen auf macOS 15 auch in der Nachstellung.
+- **Microsoft-Anmeldung getrennt nach Kontoart** (`consumers` /
+  `organizations`), nicht `common`. Private Konten setzen zusätzlich
+  `signInAudience = AzureADandPersonalMicrosoftAccount` in der Registrierung
+  voraus — das kann die App nicht heilen, nur erklären.
+- **NAS über SMB des Systems**, kein eigener SFTP-/WebDAV-Zugang: Finder
+  verbindet, danach ist es ein gewöhnlicher Ordner.
 
-Kein Gerät hat die App bisher gesehen: Signieren mit iCloud-Behälter auf
-iOS UND macOS, echter Abgleich, echte Microsoft-Anmeldung, `evictUbiquitousItem`
+- **iCloud Drive im Finder ist eine Zusammenschau.** Unter
+  `com~apple~CloudDocs` liegen „Schreibtisch“/„Dokumente“ nur als Verweise
+  (werden übersprungen, der Sandkasten gäbe sie ohnehin nicht frei),
+  App-Ordner liegen daneben. Das Blatt „Neue Quelle“ sagt das — nicht streichen.
+
+- **Auf einem echten Mac nachstellen** (12/2026): Ein vorübergehender
+  Arbeitsablauf auf `macos-15-intel` startete sofort, während Läufer mit
+  Apple-Chip stundenlang fehlten. App ad hoc mit Sandkasten signieren (ohne
+  iCloud), Bildschirm mit Vision lesen, per CGEvent klicken — die
+  Bedienungshilfen liefern für SwiftUI-Knöpfe keine Namen.
+
+## Nicht gemessen (Stand 1.0.1)
+
+Auf dem Mac des Nutzers startet die App (1.0.0). Offen: Signieren auf iOS, echter Abgleich, echte Microsoft-Anmeldung, `evictUbiquitousItem`
 unter reinem Leserecht, Öffnen aus dem Lese-Sandkasten in Word/Vorschau
 (könnte dort schreibgeschützt ankommen — Ausweg „Im Finder zeigen“),
 Lesezeichen auf NAS nach Neustart, echte Pages/Numbers/Keynote-Dateien.

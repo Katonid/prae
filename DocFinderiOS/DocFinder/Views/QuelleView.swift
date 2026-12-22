@@ -28,7 +28,7 @@ struct QuelleView: View {
             .formStyle(.grouped)
             .navigationTitle(q.name)
             .onAppear { name = q.name; zentrale.statistikLaden(id) }
-            .fileImporter(isPresented: $ordnerwahl, allowedContentTypes: [.folder]) { if case .success(let u) = $0 { zentrale.zuordnen(id, u) } }
+            .ordnerwahl($ordnerwahl) { if case .success(let u) = $0 { zentrale.zuordnen(id, u) } }
         }
     }
 
@@ -43,7 +43,8 @@ struct QuelleView: View {
                 LabeledContent("Anmeldung") {
                     Text(zentrale.konten.first { $0.id == q.konto }?.name ?? "Auf diesem Gerät nicht angemeldet")
                 }
-                Anmeldeknopf(titel: "Bei Microsoft (neu) anmelden …") { zentrale.kontoZuordnen(id, $0) }
+                Anmeldeknopf(art: .privat, titel: "Privates Konto (neu) anmelden …") { zentrale.kontoZuordnen(id, $0) }
+                Anmeldeknopf(art: .arbeit, titel: "Arbeits- oder Schulkonto (neu) anmelden …") { zentrale.kontoZuordnen(id, $0) }
             } else {
                 LabeledContent("Ordner auf diesem Gerät") { Text(zentrale.lesezeichen.hat(id) ? "Zugeordnet" : "Nicht zugeordnet") }
                 Button(zentrale.lesezeichen.hat(id) ? "Ordner neu zuordnen …" : "Ordner zuordnen …") { ordnerwahl = true }

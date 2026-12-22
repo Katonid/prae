@@ -21,12 +21,18 @@ enum MicrosoftOAuth {
     static let umleitung = "docfinder://anmeldung"
     /// Nur Lesen der EIGENEN Dateien; offline_access für das stille Erneuern.
     static let rechte = "https://graph.microsoft.com/Files.Read https://graph.microsoft.com/User.Read offline_access"
-    private static let stamm = "https://login.microsoftonline.com/common/oauth2/v2.0/"
+    /// Welche Konten Microsofts Anmeldeseite annimmt. Getrennt statt „common“:
+    /// Nur so landet man mit einer privaten Adresse sicher beim privaten
+    /// Konto, und Registrierungen „nur persönliche Konten“ funktionieren.
+    enum Kontoart: String, Codable, Sendable { case privat = "consumers", arbeit = "organizations" }
+    private static func stamm(_ art: Kontoart?) -> String { "https://login.microsoftonline.com/\(art?.rawValue ?? "common")/oauth2/v2.0/" }
 
     struct Token: Codable, Equatable, Sendable {
         var zugriff: String
         var erneuerung: String
         var ablauf: Double
+        /// Fehlt bei Anmeldungen aus 1.0.0.
+        var art: Kontoart?
         var gueltig: Bool { ablauf - 120 > Date().timeIntervalSince1970 }
     }
 
@@ -42,8 +48,8 @@ enum MicrosoftOAuth {
 
     static func nachweis(_ pruefwort: String) -> String { base64url(Pruefsumme.von(Data(pruefwort.utf8))) }
 
-    static func anmeldeseite(app: String, pruefwort: String, zustand: String) -> URL {
-        var u = URLComponents(string: stamm + "authorize")!
+    static func anmeldeseite(app: String, pruefwort: String, zustand: String, art: Kontoart) -> URL {
+        var u = URLComponents(string: stamm(art) + "authorize")!
         u.queryItems = [
             .init(name: "client_id", value: app), .init(name: "response_type", value: "code"),
             .init(name: "redirect_uri", value: umleitung), .init(name: "response_mode", value: "query"),
@@ -65,8 +71,8 @@ enum MicrosoftOAuth {
         return code
     }
 
-    private static func tokenanfrage(_ felder: [String: String]) -> URLRequest {
-        var a = URLRequest(url: URL(string: stamm + "token")!)
+    private static func tokenanfrage(_ felder: [String: String], _ art: Kontoart?) -> URLRequest {
+        var a = URLRequest(url: URL(string: stamm(art) + "token")!)
         a.httpMethod = "POST"
         a.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         var erlaubt = CharacterSet.alphanumerics
@@ -76,17 +82,17 @@ enum MicrosoftOAuth {
         return a
     }
 
-    static func einloesen(_ code: String, app: String, pruefwort: String, netz: any Netz) async throws -> Token {
+    static func einloesen(_ code: String, app: String, pruefwort: String, art: Kontoart, netz: any Netz) async throws -> Token {
         try await token(tokenanfrage(["client_id": app, "grant_type": "authorization_code", "code": code,
-                                      "redirect_uri": umleitung, "code_verifier": pruefwort, "scope": rechte]), alt: nil, netz)
+                                      "redirect_uri": umleitung, "code_verifier": pruefwort, "scope": rechte], art), alt: nil, art, netz)
     }
 
     static func erneuern(_ alt: Token, app: String, netz: any Netz) async throws -> Token {
         try await token(tokenanfrage(["client_id": app, "grant_type": "refresh_token", "refresh_token": alt.erneuerung,
-                                      "scope": rechte]), alt: alt, netz)
+                                      "scope": rechte], alt.art), alt: alt, alt.art, netz)
     }
 
-    private static func token(_ a: URLRequest, alt: Token?, _ netz: any Netz) async throws -> Token {
+    private static func token(_ a: URLRequest, alt: Token?, _ art: Kontoart?, _ netz: any Netz) async throws -> Token {
         struct Antwort: Decodable {
             var access_token: String?, refresh_token: String?, expires_in: Double?, error: String?, error_description: String?
         }
@@ -96,7 +102,7 @@ enum MicrosoftOAuth {
         }
         if let f = j.error { throw fehler(f, j.error_description ?? "") }
         guard let z = j.access_token, let e = j.refresh_token ?? alt?.erneuerung else { throw Quellenfehler.anmeldungNoetig }
-        return Token(zugriff: z, erneuerung: e, ablauf: Date().timeIntervalSince1970 + (j.expires_in ?? 3000))
+        return Token(zugriff: z, erneuerung: e, ablauf: Date().timeIntervalSince1970 + (j.expires_in ?? 3000), art: art)
     }
 
     /// Microsofts Fehlernummern in Sätze, mit denen man etwas anfangen kann.

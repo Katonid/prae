@@ -25,6 +25,10 @@ Oben als Ziel **My Mac** wählen, **Run** (▶). Zum dauerhaften Benutzen:
 Distribution*, dann in den Ordner „Programme“ ziehen — oder über TestFlight.
 In den Einstellungen gibt es „Beim Anmelden starten“.
 
+**Mac mini:** Ein Bau mit Ziel „My Mac“ ruft am Ende das zentrale Skript
+`~/bin/xcode-macmini-deploy.sh` auf (wenn vorhanden) und verteilt die App von
+selbst. Der Mac mini muss dafür im Entwicklerkonto unter „Devices“ stehen.
+
 ## 3. Auf iPhone und iPad
 
 Gerät als Ziel wählen, **Run** — oder beide Fassungen über TestFlight
@@ -38,7 +42,7 @@ Auf dem Mac: **Quellen** → **+** → **Ordner …** und wählen:
 |---|---|
 | iCloud Drive (ganz oder ein Ordner) | Seitenleiste „iCloud Drive“ |
 | OneDrive über die Microsoft-App | Seitenleiste „OneDrive“ |
-| Synology/NAS | erst im Finder verbinden (`⌘K`, `smb://…`), dann unter „Orte“ |
+| Synology/NAS | **Quellen** → **+** → **DiskStation oder NAS …**, siehe unten |
 | Festplatte, SSD, beliebiger Ordner | wie gewohnt |
 
 Die Indizierung **startet von selbst**. Zuerst sind alle Dateinamen
@@ -46,6 +50,30 @@ durchsuchbar, dann kommen Office und Text, dann PDFs, zuletzt Bilder. Sie
 lässt sich jederzeit anhalten; nach einem Neustart geht es dort weiter, wo sie
 stand. Danach werden nur neue und geänderte Dateien gelesen (Vorgabe:
 stündlich). Bei geschlossenem Fenster läuft DocFinder in der Menüleiste weiter.
+
+### Ganzes iCloud Drive
+
+In der Seitenleiste des Dialogs **iCloud Drive** anklicken und **Auswählen**.
+**Nicht** dabei sind *Schreibtisch* und *Dokumente* und die Ordner einzelner
+Apps (Pages, Scanner-Apps …): Der Finder zeigt sie nur gemeinsam an. Bei Bedarf
+als eigene Quellen hinzufügen. Dateien, die nur in der Cloud liegen, werden zum
+Lesen einzeln geladen und danach wieder ausgelagert; das dauert je nach Leitung.
+
+### DiskStation (SMB)
+
+DocFinder nutzt **SMB**, und zwar über macOS selbst: Der Finder verbindet, das
+Kennwort bleibt im Schlüsselbund des Systems. SFTP und WebDAV braucht es nicht.
+
+1. DSM: *Systemsteuerung › Dateidienste › SMB* einschalten.
+2. DocFinder: **Quellen** → **+** → **DiskStation oder NAS …**, Adresse
+   eintragen (`diskstation.local` oder die IP-Adresse) → **Im Finder
+   verbinden**. DSM-Benutzer eingeben, Freigabe wählen, „Passwort im
+   Schlüsselbund sichern“ anhaken.
+3. **Ordner wählen …** und in der Freigabe den gewünschten Ordner nehmen.
+
+Ist die DiskStation einmal nicht erreichbar, bleibt der Index erhalten. Damit
+sie nach einem Neustart wieder da ist: *Systemeinstellungen › Allgemein ›
+Anmeldeobjekte* → **+** → die Freigabe wählen.
 
 ## 5. Index auf iPhone und iPad übernehmen
 
@@ -75,8 +103,11 @@ verlangt dafür eine eigene, kostenlose App-Registrierung:
 
 1. <https://entra.microsoft.com> → *Identität › Anwendungen ›
    App-Registrierungen* → **Neue Registrierung**.
-2. Name „DocFinder“. Unterstützte Kontotypen: **Konten in einem beliebigen
-   Organisationsverzeichnis und persönliche Microsoft-Konten**.
+2. Name „DocFinder“. Unterstützte Kontotypen: **Beliebiger Entra-ID-Mandant
+   + persönliche Microsoft-Konten** (englisch „Any Entra ID Tenant + Personal
+   Microsoft accounts“). Mit jeder anderen Wahl lehnt Microsoft ein privates
+   OneDrive ab. Nachträglich ändern: *Manifest* → `signInAudience` auf
+   `AzureADandPersonalMicrosoftAccount` → speichern.
 3. Umleitungs-URI: Plattform **Öffentlicher Client/nativ (mobil und
    Desktop)**, Wert `docfinder://anmeldung`.
 4. *API-Berechtigungen* → Microsoft Graph → *Delegiert*: `Files.Read`,
@@ -85,8 +116,15 @@ verlangt dafür eine eigene, kostenlose App-Registrierung:
    OneDrive-Konto*. Sie ist kein Geheimnis. Ein „Clientgeheimnis“ braucht es
    **nicht**.
 
-Mehrere Konten gehen nebeneinander. Bei Schul- oder Firmenkonten kann die
+In DocFinder gibt es danach zwei Knöpfe: **Privates Konto** und **Arbeits- oder
+Schulkonto**. Mehrere Konten gehen nebeneinander. Bei Schul- oder Firmenkonten kann die
 Administration Apps sperren; DocFinder sagt dann, dass eine Freigabe fehlt.
+
+## Datei öffnen
+
+Der Knopf mit dem Pfeil rechts in jeder Trefferzeile öffnet die Datei sofort,
+auf dem Mac auch ein **Doppelklick** oder die Eingabetaste. Ein einfacher Klick
+zeigt wie bisher die Vorschau mit den Fundstellen.
 
 ## Suchen
 

@@ -1,3 +1,4 @@
+import QuickLook
 import SwiftUI
 
 enum Bereich: Hashable { case suche, merkliste, quellen }
@@ -39,6 +40,7 @@ struct HauptView: View {
             }
         }
         .onChange(of: bereich) { auswahl = nil }
+        .quickLookPreview($zentrale.gezeigt)
         .alert("DocFinder", isPresented: Binding { zentrale.hinweis != nil } set: { if !$0 { zentrale.hinweis = nil } }) {
             Button("OK") {}
         } message: { Text(zentrale.hinweis ?? "") }
@@ -167,6 +169,7 @@ private struct Merkliste: View {
             Trefferzeile(treffer: t).tag(t.id)
                 .swipeActions { Button("Entfernen", role: .destructive) { suche.merken(t.dokument) } }
         }
+        .direktOeffnen(liste)
         .overlay {
             if liste.isEmpty {
                 ContentUnavailableView("Nichts gemerkt", systemImage: "star", description: Text("Mit dem Stern in der Vorschau merkst du dir ein Dokument."))

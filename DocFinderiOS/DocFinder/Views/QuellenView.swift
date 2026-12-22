@@ -5,10 +5,22 @@ struct QuellenView: View {
     @Environment(Zentrale.self) private var zentrale
     @Binding var auswahl: String?
     @State private var ordnerwahl = false
-    @State private var neu: NeuerOrdner?
-    @State private var onedrive = false
+    @State private var netzwahl = false
+    @State private var blatt: Blatt?
+    /// Was nach dem Schließen eines Blatts folgt — nie zwei Fenster zugleich.
+    @State private var danachNetzwahl = false
 
-    struct NeuerOrdner: Identifiable { var url: URL; var id: String { url.path } }
+    /// EIN Blatt für alles: Mehrere `.sheet` an derselben Ansicht stören sich.
+    enum Blatt: Identifiable {
+        case ordner(URL), onedrive, netzlaufwerk
+        var id: String {
+            switch self {
+            case .ordner(let u): "ordner:" + u.path
+            case .onedrive: "onedrive"
+            case .netzlaufwerk: "netzlaufwerk"
+            }
+        }
+    }
 
     var body: some View {
         List(selection: $auswahl) {
@@ -24,8 +36,12 @@ struct QuellenView: View {
                 } description: {
                     Text("Ordner aus iCloud Drive, OneDrive, vom NAS oder von einer Festplatte — oder ein OneDrive-Konto direkt.")
                 } actions: {
-                    Button("Ordner hinzufügen") { ordnerwahl = true }.buttonStyle(.borderedProminent)
-                    Button("OneDrive-Konto hinzufügen") { onedrive = true }
+                    // Untereinander: Nebeneinander schneidet der Mac die Knöpfe ab.
+                    VStack(spacing: 10) {
+                        Button("Ordner hinzufügen") { ordnerwahl = true }.buttonStyle(.borderedProminent)
+                        Button("DiskStation oder NAS hinzufügen") { blatt = .netzlaufwerk }
+                        Button("OneDrive-Konto hinzufügen") { blatt = .onedrive }
+                    }
                 }
             }
         }
@@ -35,20 +51,33 @@ struct QuellenView: View {
             ToolbarItem {
                 Menu("Hinzufügen", systemImage: "plus") {
                     Button("Ordner …", systemImage: "folder") { ordnerwahl = true }
-                    Button("OneDrive-Konto …", systemImage: "cloud") { onedrive = true }
+                    Button("DiskStation oder NAS …", systemImage: "network") { blatt = .netzlaufwerk }
+                    Button("OneDrive-Konto …", systemImage: "cloud") { blatt = .onedrive }
                 }
             }
         }
-        .fileImporter(isPresented: $ordnerwahl, allowedContentTypes: [.folder]) {
-            switch $0 {
-            case .success(let u): neu = NeuerOrdner(url: u)
-            case .failure(let f): zentrale.hinweis = f.localizedDescription
+        .ordnerwahl($ordnerwahl, fertig: gewaehlt)
+        .ordnerwahl($netzwahl, netz: true, fertig: gewaehlt)
+        .sheet(item: $blatt) {
+            if danachNetzwahl { danachNetzwahl = false; netzwahl = true }
+        } content: { b in
+            switch b {
+            case .ordner(let u):
+                NeueQuelle(vorschlag: u.lastPathComponent == "com~apple~CloudDocs" ? "iCloud Drive" : u.lastPathComponent, ort: Lesezeichen.ortsname(u)) {
+                    // Gleich zeigen, was passiert: die neue Quelle samt Fortschritt.
+                    auswahl = try zentrale.ordnerHinzufuegen(u, name: $0, abgleich: $1)
+                }
+            case .onedrive: OneDriveView { auswahl = $0 }
+            case .netzlaufwerk: NetzlaufwerkView { danachNetzwahl = true; blatt = nil }
             }
         }
-        .sheet(item: $neu) { n in NeueQuelle(vorschlag: n.url.lastPathComponent == "com~apple~CloudDocs" ? "iCloud Drive" : n.url.lastPathComponent, ort: Lesezeichen.ortsname(n.url)) {
-            zentrale.ordnerHinzufuegen(n.url, name: $0, abgleich: $1)
-        } }
-        .sheet(isPresented: $onedrive) { OneDriveView() }
+    }
+
+    private func gewaehlt(_ ergebnis: Result<URL, Error>) {
+        switch ergebnis {
+        case .success(let u): blatt = .ordner(u)
+        case .failure(let f): zentrale.hinweis = f.localizedDescription
+        }
     }
 }
 
@@ -78,7 +107,7 @@ private struct Quellenzeile: View {
         if zentrale.warteschlange.contains(quelle.id) { return "Wartet" }
         if quelle.rolle == .uebernommen { return "\(s?.gefunden ?? 0) Dateien · von anderem Gerät" }
         if let s, s.ausstehend > 0 { return "\(s.gefunden) Dateien · \(s.ausstehend) ausstehend" }
-        return "\(s?.gefunden ?? 0) Dateien"
+        return s?.gefunden == 1 ? "1 Datei" : "\(s?.gefunden ?? 0) Dateien"
     }
 }
 
@@ -87,7 +116,8 @@ struct NeueQuelle: View {
     @Environment(\.dismiss) private var schliessen
     var vorschlag: String
     var ort: String
-    var fertig: (String, Bool) -> Void
+    var fertig: (String, Bool) throws -> Void
+    @State private var fehler: String?
     @State private var name = ""
     @State private var abgleich = false
 
@@ -97,14 +127,26 @@ struct NeueQuelle: View {
                 Section {
                     TextField("Name", text: $name)
                     LabeledContent("Ort", value: ort)
+                    if let fehler { Label(fehler, systemImage: "exclamationmark.triangle").foregroundStyle(.red) }
                 }
+                #if os(macOS)
+                if ort == "iCloud Drive" {
+                    Section {
+                        Text("Nicht enthalten sind die Ordner „Schreibtisch“ und „Dokumente“ sowie die Ordner einzelner Apps, etwa Pages. Der Finder zeigt sie nur gemeinsam an, sie liegen woanders. Füge sie bei Bedarf danach als eigene Quellen hinzu.")
+                            .font(.callout)
+                    }
+                }
+                #endif
                 Abgleichwahl(an: $abgleich)
             }
             .formStyle(.grouped)
             .navigationTitle("Neue Quelle")
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { schliessen() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Hinzufügen") { fertig(name.isEmpty ? vorschlag : name, abgleich); schliessen() } }
+                ToolbarItem(placement: .confirmationAction) { Button("Hinzufügen") {
+                    // Bei einem Fehler bleibt das Blatt stehen und sagt, warum.
+                    do { try fertig(name.isEmpty ? vorschlag : name, abgleich); schliessen() } catch { fehler = error.localizedDescription }
+                } }
             }
         }
         .frame(minWidth: 420, minHeight: 330)
@@ -128,6 +170,7 @@ struct OneDriveView: View {
     @Environment(Zentrale.self) private var zentrale
     @Environment(\.dismiss) private var schliessen
     @AppStorage(MicrosoftEinstellung.schluessel) private var app = ""
+    var hinzugefuegt: (String) -> Void
     @State private var konto: Konto?
     @State private var name = "OneDrive"
     @State private var unterordner = ""
@@ -140,7 +183,7 @@ struct OneDriveView: View {
                     Section {
                         TextField("Anwendungs-ID", text: $app, prompt: Text(verbatim: "00000000-0000-0000-0000-000000000000")).autocorrectionDisabled()
                     } header: { Text("Einmalige Einrichtung") } footer: {
-                        Text("Microsoft verlangt, dass jede App angemeldet ist. Lege unter entra.microsoft.com → App-Registrierungen eine an (kostenlos, Umleitungs-URI docfinder://anmeldung) und trage hier ihre Anwendungs-ID ein. Die Schritte stehen in der README. Oder binde stattdessen den Ordner der OneDrive-App ein — das geht ohne Einrichtung.")
+                        Text("Microsoft verlangt, dass jede App angemeldet ist. Lege unter entra.microsoft.com → App-Registrierungen eine an (Umleitungs-URI docfinder://anmeldung) und trage hier ihre Anwendungs-ID ein. Für ein privates OneDrive muss sie persönliche Microsoft-Konten zulassen. Die Schritte stehen in der README. Oder binde stattdessen den Ordner der OneDrive-App ein — das geht ohne Einrichtung.")
                     }
                 }
                 Section("Konto") {
@@ -151,7 +194,8 @@ struct OneDriveView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    Anmeldeknopf(titel: "Bei Microsoft anmelden …") { konto = $0 }
+                    Anmeldeknopf(art: .privat, titel: "Privates Konto anmelden …") { konto = $0 }
+                    Anmeldeknopf(art: .arbeit, titel: "Arbeits- oder Schulkonto anmelden …") { konto = $0 }
                 }
                 Section {
                     TextField("Name", text: $name)
@@ -165,7 +209,7 @@ struct OneDriveView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { schliessen() } }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Hinzufügen") {
-                        if let konto { zentrale.onedriveHinzufuegen(konto, name: name, unterordner: unterordner, abgleich: abgleich) }
+                        if let konto { hinzugefuegt(zentrale.onedriveHinzufuegen(konto, name: name, unterordner: unterordner, abgleich: abgleich)) }
                         schliessen()
                     }
                     .disabled(konto == nil || name.isEmpty)
@@ -181,6 +225,7 @@ struct Anmeldeknopf: View {
     @Environment(Zentrale.self) private var zentrale
     @Environment(\.webAuthenticationSession) private var websitzung
     @AppStorage(MicrosoftEinstellung.schluessel) private var app = ""
+    var art: MicrosoftOAuth.Kontoart
     var titel: LocalizedStringKey
     var fertig: (Konto) -> Void
     @State private var laeuft = false
@@ -201,10 +246,15 @@ struct Anmeldeknopf: View {
         let wort = MicrosoftOAuth.zufall(), zustand = MicrosoftOAuth.zufall()
         do {
             let rueckruf = try await websitzung.authenticate(
-                using: MicrosoftOAuth.anmeldeseite(app: MicrosoftEinstellung.app, pruefwort: wort, zustand: zustand),
+                using: MicrosoftOAuth.anmeldeseite(app: MicrosoftEinstellung.app, pruefwort: wort, zustand: zustand, art: art),
                 callbackURLScheme: "docfinder", preferredBrowserSession: nil)
-            fertig(try await zentrale.anmeldungAbschliessen(rueckruf, pruefwort: wort, zustand: zustand))
+            fertig(try await zentrale.anmeldungAbschliessen(rueckruf, pruefwort: wort, zustand: zustand, art: art))
         } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
+            // Lehnt Microsoft die App für private Konten ab, steht das nur auf
+            // SEINER Seite; hier kommt bloß „abgebrochen“ an.
+            if art == .privat {
+                fehler = String(localized: "Nicht angemeldet. Hat Microsoft private Konten abgelehnt? Dann lässt deine App-Registrierung nur Arbeitskonten zu: unter entra.microsoft.com → App-Registrierungen → DocFinder → Manifest den Wert signInAudience auf AzureADandPersonalMicrosoftAccount stellen.")
+            }
         } catch { fehler = error.localizedDescription }
     }
 }

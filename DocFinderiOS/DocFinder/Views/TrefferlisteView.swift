@@ -97,7 +97,8 @@ struct TrefferlisteView: View {
             .fixedSize()
             .padding(.horizontal, 12)
         }
-        .scrollIndicators(.hidden)
+        // „.never“: Mit angeschlossener Maus zeigt macOS die Leiste bei „.hidden“ trotzdem — quer über den Knöpfen.
+        .scrollIndicators(.never)
         .padding(.bottom, 8)
     }
 
@@ -121,6 +122,7 @@ struct TrefferlisteView: View {
             }
         }
         .listStyle(.plain)
+        .direktOeffnen(suche.treffer)
         .overlay { leeranzeige }
     }
 
@@ -155,13 +157,59 @@ struct TrefferlisteView: View {
     }
 }
 
+extension View {
+    /// Doppelklick oder Eingabetaste öffnet das Original (Mac); überall gibt
+    /// es den Eintrag im Kontextmenü. KEIN `primaryAction` auf dem iPhone:
+    /// Dort löst ihn schon das einfache Tippen aus, und die Vorschau mit den
+    /// Fundstellen wäre nicht mehr erreichbar.
+    func direktOeffnen(_ treffer: [Treffer]) -> some View { modifier(DirektOeffnen(treffer: treffer)) }
+}
+
+private struct DirektOeffnen: ViewModifier {
+    @Environment(Zentrale.self) private var zentrale
+    var treffer: [Treffer]
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content.contextMenu(forSelectionType: String.self) { menue($0) } primaryAction: { oeffnen($0) }
+        #else
+        content.contextMenu(forSelectionType: String.self) { menue($0) }
+        #endif
+    }
+
+    @ViewBuilder private func menue(_ ids: Set<String>) -> some View {
+        if !ids.isEmpty { Button("Öffnen", systemImage: "arrow.up.forward.app") { oeffnen(ids) } }
+    }
+
+    private func oeffnen(_ ids: Set<String>) {
+        if let t = treffer.first(where: { ids.contains($0.id) }) { zentrale.oeffnen(t) }
+    }
+}
+
 struct Trefferzeile: View {
     @Environment(Zentrale.self) private var zentrale
     var treffer: Treffer
 
     var body: some View {
+        HStack(spacing: 6) {
+            angaben.frame(maxWidth: .infinity, alignment: .leading)
+            Button { zentrale.oeffnen(treffer) } label: {
+                Group {
+                    if zentrale.oeffnend == treffer.id { ProgressView().controlSize(.small) }
+                    else { Image(systemName: "arrow.up.forward.app").font(.title3) }
+                }
+                .frame(width: 40, height: 44)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.borderless)
+            .help("Datei öffnen")
+            .accessibilityLabel("Datei öffnen")
+        }
+    }
+
+    private var angaben: some View {
         let d = treffer.dokument
-        HStack(alignment: .top, spacing: 10) {
+        return HStack(alignment: .top, spacing: 10) {
             Formatsymbol(endung: d.endung)
             VStack(alignment: .leading, spacing: 3) {
                 Hervorgehoben(schnipsel: treffer.name).font(.headline).lineLimit(2)
