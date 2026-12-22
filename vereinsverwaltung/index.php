@@ -46,6 +46,7 @@ if ($seite === 'abmelden' && $_SERVER['REQUEST_METHOD'] === 'POST' && formschutz
 
 // Anmeldung prüfen – braucht seit 1.4.0 die Datenbank (Benutzerkonten)
 try {
+    bleiben_wiederherstellen();
     if (!angemeldet()) {
         require __DIR__ . '/seiten/anmelden.php';
         exit;

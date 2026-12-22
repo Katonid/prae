@@ -34,7 +34,7 @@ function seite_ausgeben(string $titel, string $inhalt, string $aktiv = '', bool 
 <meta name="robots" content="noindex, nofollow">
 <title><?= e($titel) ?> – Vereinsverwaltung</title>
 <link rel="stylesheet" href="style.css?v=<?= e(FASSUNG) ?>">
-<?php $symbol = function_exists('ist_vorfuehrung') && ist_vorfuehrung() ? 'symbol/symbol-demo' : 'symbol/symbol'; $kurzname = $symbol === 'symbol/symbol' ? 'Verein' : 'Vereinsdemo'; ?>
+<?php $symbol = function_exists('ist_vorfuehrung') && ist_vorfuehrung() ? 'symbol/symbol-demo' : 'symbol/symbol'; $kurzname = e(app_kurzname()); ?>
 <link rel="apple-touch-icon" href="<?= $symbol ?>-180.png?v=<?= e(FASSUNG) ?>">
 <link rel="icon" type="image/png" sizes="192x192" href="<?= $symbol ?>-192.png?v=<?= e(FASSUNG) ?>">
 <link rel="icon" type="image/png" sizes="32x32" href="<?= $symbol ?>-32.png?v=<?= e(FASSUNG) ?>">

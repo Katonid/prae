@@ -156,6 +156,10 @@ function sitzung_fuer(array $z): void
     $_SESSION['angemeldet'] = true;
     $_SESSION['benutzer_id'] = (int)$z['id'];
     $_SESSION['passwort_stand'] = passwort_stand($z['passwort_hash']);
+    // Angemeldet bleiben: mit neuem Passwort/neuem Konto das Cookie gleich mitziehen
+    if (function_exists('bleiben_cookie') && isset($_COOKIE[bleiben_cookie()])) {
+        bleiben_setzen((int)$z['id'], $_SESSION['passwort_stand']);
+    }
 }
 
 /** Anzahl aktiver Verwaltungs-Konten (die letzte darf nicht verschwinden). */
