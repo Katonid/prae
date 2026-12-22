@@ -408,7 +408,7 @@ struct DokumentZeile: View {
 
     private var unterzeile: String {
         guard dokument.geladen else { return "wird aus iCloud geladen …" }
-        var teile = [dokument.datum.formatted(date: .abbreviated, time: .shortened)]
+        var teile = [dokument.datum.formatted(date: .abbreviated, time: .omitted)]
         if info.seiten > 0 { teile.append(info.seiten == 1 ? "1 Seite" : "\(info.seiten) Seiten") }
         teile.append(ByteCountFormatter.string(fromByteCount: Int64(dokument.bytes), countStyle: .file))
         return teile.joined(separator: " · ")

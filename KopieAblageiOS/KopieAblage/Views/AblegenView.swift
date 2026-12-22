@@ -21,13 +21,17 @@ struct AblegenView: View {
     @State private var vorschlag: Ordnervorschlag.Vorschlag?
     @State private var vonHand = false
     @State private var ordnerWaehlen = false
+    /// Datum vorn im Namen: aus dem Dokument erkannt, sonst heute.
+    @State private var datum = Date()
+    @State private var datumErkannt = false
+    @State private var datumVonHand = false
 
     /// Nachbearbeitet und ersetzt: Der alte Name trägt sein Datum schon.
     private var ersetzt: Ablagedokument? { ersetzen ? sitzung.ersetzt : nil }
 
     private var dateiname: String {
         if ersetzt != nil { return Textwerkzeuge.dateiname(name: name, datum: nil) }
-        return Textwerkzeuge.dateiname(name: name, datum: datumVoran ? sitzung.angelegt : nil)
+        return Textwerkzeuge.dateiname(name: name, datum: datumVoran ? datum : nil)
     }
 
     var body: some View {
@@ -47,6 +51,21 @@ struct AblegenView: View {
                         }
                         if ersetzt == nil {
                             Toggle("Datum voranstellen", isOn: $datumVoran)
+                            if datumVoran {
+                                DatePicker(selection: Binding(get: { datum }, set: { datum = $0; datumVonHand = true }),
+                                           in: ...Date().addingTimeInterval(7 * 86_400), displayedComponents: .date) {
+                                    Label {
+                                        VStack(alignment: .leading, spacing: 1) {
+                                            Text("Datum")
+                                            Text(datumHinweis)
+                                                .font(.caption)
+                                                .foregroundStyle(ausDokument ? Farbe.griff : Color.secondary)
+                                        }
+                                    } icon: {
+                                        Image(systemName: ausDokument ? "text.viewfinder" : "calendar")
+                                    }
+                                }
+                            }
                         }
                     } header: {
                         Text("Name")
@@ -117,7 +136,10 @@ struct AblegenView: View {
         .onAppear {
             if name.isEmpty { name = sitzung.ersetzt?.name ?? sitzung.namensvorschlag }
             vorschlagen()
+            datumLesen()
         }
+        // Der schnelle Text kommt evtl. erst nach dem Öffnen.
+        .onChange(of: sitzung.seiten.map(\.schnelltext.count)) { _, _ in datumLesen() }
         // Die Texte der Ablage werden nach und nach gelesen — der Vorschlag
         // kann also noch kommen, solange man nicht selbst gewählt hat.
         .onChange(of: ablage.texte.count) { _, _ in vorschlagen() }
@@ -162,6 +184,23 @@ struct AblegenView: View {
             } else if ablage.ordnerListe.isEmpty {
                 Text("Ordner legst du hier beim Wählen an – oder auf der Startseite mit dem Ordner-Knopf. Sie erscheinen genau so in iCloud Drive.")
             }
+        }
+    }
+
+    private var ausDokument: Bool { datumErkannt && !datumVonHand }
+
+    private var datumHinweis: String {
+        if ausDokument { return "aus dem Dokument gelesen" }
+        return datumVonHand ? "selbst gewählt" : "heute – im Dokument keins gefunden"
+    }
+
+    /// Das Datum des Schreibens übernehmen (Wunsch des Nutzers, 1.0.8),
+    /// solange man es nicht selbst geändert hat.
+    private func datumLesen() {
+        guard !datumVonHand, sitzung.ersetzt == nil else { return }
+        if let d = sitzung.belegdatum {
+            datum = d
+            datumErkannt = true
         }
     }
 

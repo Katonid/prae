@@ -466,5 +466,39 @@ do {
     pruefe(Kantenschliff.verfeinert(.ganz, in: tisch).flaeche > 0.5, "Ganzes Bild bleibt brauchbar")
 }
 
+// MARK: Belegdatum
+
+do {
+    var kal = Calendar(identifier: .gregorian)
+    kal.timeZone = TimeZone(identifier: "Europe/Berlin")!
+    let heute = kal.date(from: DateComponents(year: 2026, month: 12, day: 22, hour: 10))!
+    func tag(_ d: Date?) -> String {
+        guard let d else { return "–" }
+        let c = kal.dateComponents([.year, .month, .day], from: d)
+        return String(format: "%04d-%02d-%02d", c.year!, c.month!, c.day!)
+    }
+    func z(_ t: String, _ oben: Double, _ seite: Int = 0) -> Belegdatum.Zeile { .init(text: t, oben: oben, seite: seite) }
+
+    // Bescheid wie auf dem Bildschirmfoto: „ab 28.10.2026" ist NICHT das Datum.
+    let bescheid = [z("Stadt Dortmund", 0.05), z("Datum: 26.11.2026", 0.18),
+                    z("Geschäftszeichen 51S074", 0.3), z("geboren 03.04.1961", 0.35), z("ab 28.10.2026  030", 0.6, 1)]
+    pruefe(tag(Belegdatum.finden(bescheid, heute: heute, kalender: kal)) == "2026-11-26", "Bescheid: Datum-Zeile gewinnt")
+    let brief = [z("Musterfirma GmbH · Hauptstraße 1", 0.04), z("Leistungszeitraum 01.10.2026 bis 31.10.2026", 0.4),
+                 z("Dortmund, den 3. November 2026", 0.2), z("Zahlbar bis 17.11.2026", 0.8)]
+    pruefe(tag(Belegdatum.finden(brief, heute: heute, kalender: kal)) == "2026-11-03", "Ort, den … mit Monatsnamen")
+    let bon = [z("REWE Markt", 0.05), z("Summe EUR 12,40", 0.6), z("19.12.26 14:32", 0.9)]
+    pruefe(tag(Belegdatum.finden(bon, heute: heute, kalender: kal)) == "2026-12-19", "Kassenbon mit zweistelligem Jahr")
+    let rechnung = [z("Rechnungsdatum 2026-12-01", 0.2), z("Lieferdatum 28.11.2026", 0.22)]
+    pruefe(tag(Belegdatum.finden(rechnung, heute: heute, kalender: kal)) == "2026-12-01", "Rechnungsdatum vor Lieferdatum")
+    pruefe(Belegdatum.finden([z("fällig am 15.01.2027", 0.2)], heute: heute, kalender: kal) == nil, "Nur Fälligkeit → kein Datum")
+    pruefe(Belegdatum.finden([z("Vertrag 31.02.2026", 0.2)], heute: heute, kalender: kal) == nil, "Unmögliches Datum zählt nicht")
+    pruefe(Belegdatum.finden([z("Termin 03.03.2027", 0.2)], heute: heute, kalender: kal) == nil, "Zukunft zählt nicht")
+    pruefe(Belegdatum.finden([z("Version 1.2.3", 0.2), z("Tel. 0231 12345", 0.3)], heute: heute, kalender: kal) == nil,
+           "Keine Daten → nichts")
+    pruefe(tag(Textwerkzeuge.datumImNamen("2026-11-26 Bescheid GdB", kalender: kal)) == "2026-11-26", "Datum im Dateinamen")
+    pruefe(Textwerkzeuge.datumImNamen("Bescheid 2026-11-26", kalender: kal) == nil
+           && Textwerkzeuge.datumImNamen("2026-13-01 x", kalender: kal) == nil, "Kein Datum vorn im Namen")
+}
+
 print("\(geprueft) Prüfungen, \(fehler) Fehler")
 exit(fehler == 0 ? 0 : 1)

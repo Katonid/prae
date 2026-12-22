@@ -17,5 +17,6 @@ cp "$hier/ModellTest.swift" "$arbeit/main.swift"
   "$hier/../KopieAblage/Model/Vermessung.swift" \
   "$hier/../KopieAblage/Model/Ordnung.swift" \
   "$hier/../KopieAblage/Model/Kantenschliff.swift" \
+  "$hier/../KopieAblage/Model/Belegdatum.swift" \
   "$arbeit/main.swift"
 "$arbeit/modelltest"

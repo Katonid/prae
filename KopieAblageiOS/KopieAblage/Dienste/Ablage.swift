@@ -217,7 +217,14 @@ final class Ablage {
             a.enableUpdates()
         }
 
-        dokumente = gefunden.values.sorted { $0.datum > $1.datum }
+        // Steht ein Datum vorn im Namen („2026-11-26 Bescheid"), gilt es —
+        // dann ordnet sich das Dokument beim Monat des Schreibens ein.
+        dokumente = gefunden.values.map { d -> Ablagedokument in
+            var d = d
+            if let n = Textwerkzeuge.datumImNamen(d.name) { d.datum = n }
+            return d
+        }
+        .sorted { $0.datum > $1.datum }
         // Auch die Elternordner tiefer Pfade, falls iCloud sie noch nicht
         // als Ordner geliefert hat.
         for p in ordnerGefunden {

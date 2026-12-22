@@ -280,6 +280,15 @@ final class Scanseite: Identifiable {
 final class Sitzung: Identifiable {
     let id = UUID()
     let angelegt = Date()
+
+    /// Das Datum des Schreibens, aus dem schnell gelesenen Text aller
+    /// Seiten (`Belegdatum`) — oder `nil`.
+    var belegdatum: Date? {
+        let zeilen = seiten.enumerated().flatMap { i, s in
+            s.schnelltext.map { Belegdatum.Zeile(text: $0.text, oben: 1 - ($0.y + $0.hoehe), seite: i) }
+        }
+        return Belegdatum.finden(zeilen, heute: Date())
+    }
     /// Wird ein abgelegtes Dokument nachbearbeitet, steht es hier — beim
     /// Ablegen kann es ersetzt werden.
     var ersetzt: Ablagedokument?
