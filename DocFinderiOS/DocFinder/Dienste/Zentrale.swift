@@ -32,6 +32,10 @@ final class Zentrale {
     /// Steigt mit jeder Änderung am Index — die Suche fragt dann neu.
     private(set) var indexfassung = 0
     var hinweis: String?
+    /// iPhone und iPad: das Original, das gerade im Vollbild gezeigt wird.
+    var gezeigt: URL?
+    /// Dokument, dessen Original gerade bereitgestellt wird.
+    private(set) var oeffnend: String?
 
     @ObservationIgnored let register: Indexregister
     @ObservationIgnored let lesezeichen = Lesezeichen()
@@ -163,18 +167,19 @@ final class Zentrale {
 
     // MARK: Quellen verwalten
 
-    func ordnerHinzufuegen(_ url: URL, name: String, abgleich: Bool) {
+    @discardableResult
+    func ordnerHinzufuegen(_ url: URL, name: String, abgleich: Bool) throws -> String {
         var q = Quelle(name: name, art: Lesezeichen.art(url), ort: Lesezeichen.ortsname(url))
         q.abgleichErlaubt = abgleich
-        do {
-            try lesezeichen.merken(url, fuer: q.id)
-            quellen.append(q)
-            quellenSichern()
-            indizieren(q.id)
-        } catch { hinweis = "Der Ordner ließ sich nicht freigeben: \(error.localizedDescription)" }
+        do { try lesezeichen.merken(url, fuer: q.id) }
+        catch { throw Quellenfehler.abgelehnt("Der Ordner ließ sich nicht freigeben: \(error.localizedDescription)") }
+        quellen.append(q)
+        quellenSichern()
+        indizieren(q.id)
+        return q.id
     }
 
-    func onedriveHinzufuegen(_ konto: Konto, name: String, unterordner: String, abgleich: Bool) {
+    func onedriveHinzufuegen(_ konto: Konto, name: String, unterordner: String, abgleich: Bool) -> String {
         var q = Quelle(name: name, art: .onedriveKonto, ort: konto.name + (unterordner.isEmpty ? "" : " › " + unterordner))
         q.konto = konto.id
         q.unterordner = unterordner
@@ -182,6 +187,7 @@ final class Zentrale {
         quellen.append(q)
         quellenSichern()
         indizieren(q.id)
+        return q.id
     }
 
     /// Ordnet einer Quelle auf diesem Gerät (erneut) ihren Ordner zu.
@@ -467,10 +473,10 @@ final class Zentrale {
 
     // MARK: Microsoft-Konten
 
-    func anmeldungAbschliessen(_ rueckruf: URL, pruefwort: String, zustand: String) async throws -> Konto {
+    func anmeldungAbschliessen(_ rueckruf: URL, pruefwort: String, zustand: String, art: MicrosoftOAuth.Kontoart) async throws -> Konto {
         let netz = Netzwerk()
         let code = try MicrosoftOAuth.code(aus: rueckruf, zustand: zustand)
-        let token = try await MicrosoftOAuth.einloesen(code, app: MicrosoftEinstellung.app, pruefwort: pruefwort, netz: netz)
+        let token = try await MicrosoftOAuth.einloesen(code, app: MicrosoftEinstellung.app, pruefwort: pruefwort, art: art, netz: netz)
         let (id, name) = try await GraphQuelle.kontoname(netz, token: token.zugriff)
         try Kontotoken.ablegen(token, id)
         let k = Konto(id: id, name: name)
@@ -510,6 +516,38 @@ final class Zentrale {
         try FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
         try FileManager.default.moveItem(at: geladen.url, to: ziel)
         return ziel
+    }
+
+    /// Öffnet das Original ohne Umweg über die Vorschau: auf dem Mac im
+    /// zuständigen Programm, auf iPhone und iPad im Vollbild.
+    func oeffnen(_ t: Treffer) {
+        let d = t.dokument
+        guard originalErreichbar(d) else {
+            if let u = URL(string: d.link), !d.link.isEmpty { oeffneLink(u); return }
+            hinweis = "Dieses Gerät weiß noch nicht, wo der Ordner dieser Quelle liegt. Wähle ihn einmal unter „Quellen“ mit „Ordner zuordnen …“ aus."
+            return
+        }
+        guard oeffnend == nil else { return }
+        oeffnend = t.id
+        Task {
+            defer { oeffnend = nil }
+            do {
+                let u = try await original(d)
+                #if os(macOS)
+                _ = try await NSWorkspace.shared.open(u, configuration: NSWorkspace.OpenConfiguration())
+                #else
+                gezeigt = u
+                #endif
+            } catch { hinweis = "Die Datei lässt sich nicht öffnen: \(error.localizedDescription)" }
+        }
+    }
+
+    private func oeffneLink(_ u: URL) {
+        #if os(macOS)
+        NSWorkspace.shared.open(u)
+        #else
+        UIApplication.shared.open(u)
+        #endif
     }
 
     // MARK: Speicher

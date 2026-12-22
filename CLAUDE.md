@@ -125,7 +125,8 @@ und startet sie.
   ausführbar, ersetzt alte Aktionen), Stand aller Schemes mit
   `--pruefen`. Nicht von Hand in die XML schreiben.
 - Umgestellt wird eine App, **sobald an ihr gearbeitet wird** — nicht alle
-  auf einmal. Fertig (12/2026): Kopie & Ablage, Reisebuch, Kapitelweise.
+  auf einmal. Fertig (12/2026): Kopie & Ablage, Reisebuch, Kapitelweise,
+  DocFinder.
 - Vorlage für Catalyst: `UrlaubstagebuchiOS/CLAUDE.md` („DIE APP LÄUFT
   AUCH AUF DEM MAC") — eigene Rechte-Datei über
   `CODE_SIGN_ENTITLEMENTS[sdk=macosx*]`, `userInterfaceIdiom` ist `.mac`.

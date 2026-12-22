@@ -44,7 +44,7 @@ struct VorschauView: View {
         #endif
         .toolbar { werkzeuge }
         .task(id: anfrage) { await laden() }
-        .fileImporter(isPresented: $ordnerwahl, allowedContentTypes: [.folder]) {
+        .ordnerwahl($ordnerwahl) {
             if case .success(let u) = $0 { zentrale.zuordnen(dokument.quelle, u); Task { await originalLaden() } }
         }
     }

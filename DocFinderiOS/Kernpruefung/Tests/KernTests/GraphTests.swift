@@ -106,7 +106,7 @@ final class GraphTests: Pruefling {
         XCTAssertTrue(netz.anfragen.allSatisfy { $0.url!.host == "graph.microsoft.com" })
     }
     func testAnmeldung() async throws {
-        let s = MicrosoftOAuth.anmeldeseite(app: "id", pruefwort: "p", zustand: "z").absoluteString
+        let s = MicrosoftOAuth.anmeldeseite(app: "id", pruefwort: "p", zustand: "z", art: .privat).absoluteString
         XCTAssertTrue(s.contains("code_challenge_method=S256") && s.contains("Files.Read%20") && !s.contains("ReadWrite"))
         XCTAssertEqual(try MicrosoftOAuth.code(aus: URL(string: "docfinder://anmeldung?code=c1&state=z")!, zustand: "z"), "c1")
         XCTAssertThrowsError(try MicrosoftOAuth.code(aus: URL(string: "docfinder://anmeldung?code=c1&state=fremd")!, zustand: "z"))
@@ -114,7 +114,10 @@ final class GraphTests: Pruefling {
             XCTAssertEqual($0 as? Quellenfehler, .adminFreigabe)
         }
         netz.dazu(400, "{\"error\":\"invalid_grant\",\"error_description\":\"AADSTS70008 abgelaufen\"}")
-        let alt = MicrosoftOAuth.Token(zugriff: "a", erneuerung: "b", ablauf: 0)
+        XCTAssertTrue(s.hasPrefix("https://login.microsoftonline.com/consumers/"))
+        // Anmeldung aus 1.0.0 ohne Kontoart bleibt lesbar.
+        XCTAssertNil(try JSONDecoder().decode(MicrosoftOAuth.Token.self, from: Data("{\"zugriff\":\"a\",\"erneuerung\":\"b\",\"ablauf\":0}".utf8)).art)
+        let alt = MicrosoftOAuth.Token(zugriff: "a", erneuerung: "b", ablauf: 0, art: .privat)
         do { _ = try await MicrosoftOAuth.erneuern(alt, app: "id", netz: netz); XCTFail() } catch { XCTAssertEqual(error as? Quellenfehler, .anmeldungNoetig) }
         netz.dazu("{\"access_token\":\"neu\",\"expires_in\":3600}")
         let t = try await MicrosoftOAuth.erneuern(alt, app: "id", netz: netz)
