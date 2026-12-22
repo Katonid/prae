@@ -25,6 +25,8 @@ struct AblageInhalt: View {
     @State private var neuerOrdner = false
     @State private var ordnerName = ""
     @State private var umbenennen: String?
+    @State private var dokumentUmbenennen: Ablagedokument?
+    @State private var neuerName = ""
     @State private var aufloesen: String?
     @State private var fehler: String?
     @State private var ziel: String?
@@ -180,6 +182,14 @@ struct AblageInhalt: View {
                 if let o = umbenennen { tun { _ = try ablage.ordnerUmbenennen(o, in: ordnerName) } }
             }
         }
+        .alert("Umbenennen", isPresented: Binding(get: { dokumentUmbenennen != nil },
+                                                  set: { if !$0 { dokumentUmbenennen = nil } })) {
+            TextField("Name", text: $neuerName)
+            Button("Abbrechen", role: .cancel) {}
+            Button("Sichern") {
+                if let d = dokumentUmbenennen { tun { _ = try ablage.umbenennen(d, in: neuerName) } }
+            }
+        }
         .confirmationDialog("„\(aufloesenName)“ auflösen?",
                             isPresented: Binding(get: { aufloesen != nil }, set: { if !$0 { aufloesen = nil } }),
                             titleVisibility: .visible) {
@@ -229,6 +239,12 @@ struct AblageInhalt: View {
 
     @ViewBuilder
     private func menue(_ d: Ablagedokument) -> some View {
+        // Wunsch des Nutzers (1.0.8): lange auf ein Dokument tippen → umbenennen.
+        Button("Umbenennen", systemImage: "pencil") {
+            neuerName = d.name
+            dokumentUmbenennen = d
+        }
+        .disabled(!d.geladen)
         Button("Teilen", systemImage: "square.and.arrow.up") {
             Task { await Teilen.pdf(d.url, name: d.name) }
         }

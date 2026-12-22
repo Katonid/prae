@@ -103,6 +103,19 @@ enum Textwerkzeuge {
         return sauber.isEmpty ? "\(tag) Scan" : "\(tag) \(sauber)"
     }
 
+    /// Das Datum vorn im Dateinamen („2026-11-26 Bescheid") — damit
+    /// ordnet die Ablage ein Dokument nach dem Datum des SCHREIBENS ein,
+    /// nicht nach dem Tag des Scannens (seit 1.0.8).
+    static func datumImNamen(_ name: String, kalender: Calendar = .current) -> Date? {
+        let teile = name.prefix(11)
+        guard teile.count >= 10 else { return nil }
+        let z = Array(teile)
+        guard z[4] == "-", z[7] == "-", teile.count == 10 || z[10] == " ",
+              let j = Int(String(z[0..<4])), let m = Int(String(z[5..<7])), let t = Int(String(z[8..<10])),
+              (1900...2200).contains(j), (1...12).contains(m), (1...31).contains(t) else { return nil }
+        return kalender.date(from: DateComponents(year: j, month: m, day: t, hour: 12))
+    }
+
     /// Ein Name, der in `vorhanden` noch nicht vorkommt: „Name", „Name (2)" …
     static func frei(_ name: String, vorhanden: Set<String>) -> String {
         guard vorhanden.contains(name.lowercased()) else { return name }

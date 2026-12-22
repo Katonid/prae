@@ -9,6 +9,10 @@ Belege scannen, in Originalgröße drucken, auf Wunsch als durchsuchbares PDF ab
 
 **Ordner** – Belege in Ordnern und Unterordnern sortieren (anlegen, umbenennen, auflösen, Dokumente hineinziehen oder „Verschieben nach …“). Es sind echte Ordner: In iCloud Drive, der Dateien-App und im Finder sieht man dieselbe Ordnung. Beim Ablegen **schlägt die App einen Ordner vor** – sie lernt aus dem, was schon einsortiert ist (gleicher Absender → gleicher Ordner). Die Suche durchsucht alle Ordner.
 
+**Frag die Ablage** – Suche mit einer Frage („alle Dokumente zu Simons Krankenversicherung“). Apple Intelligence versteht die Frage, kennt Synonyme und prüft die Treffer – alles auf dem Gerät. Ohne Apple Intelligence wird mit den Wörtern der Frage gesucht.
+
+**Datum aus dem Dokument** – beim Ablegen wird das Datum des Schreibens erkannt und vorn in den Namen gesetzt; die Ablage ordnet danach.
+
 **Fotos** aus der Mediathek oder per „Teilen“ gesendet (auch PDFs in ihrer echten Größe) lassen sich genauso drucken.
 
 **Text drucken** – z. B. eine KI-Antwort einfügen, ergänzen, Schrift, Größe, Zeilenabstand und Rand wählen; Markdown wird umgesetzt.

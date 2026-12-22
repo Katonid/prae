@@ -20,6 +20,7 @@ struct StartView: View {
     @State private var eingangLeer = false
     @State private var textDanach = false
     @State private var auftritt = false
+    @State private var kiFrage: KIFrage?
     @AppStorage("textEntwurf") private var textEntwurf = ""
 
     var body: some View {
@@ -48,10 +49,16 @@ struct StartView: View {
             .toolbarColorScheme(.dark, for: .navigationBar)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
+                    Button("Frag die Ablage", systemImage: "sparkle.magnifyingglass") { kiFrage = KIFrage(text: suche) }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
                     Button("Einstellungen", systemImage: "gearshape") { einstellungenOffen = true }
                 }
             }
             .sheet(isPresented: $einstellungenOffen) { EinstellungenView().environment(ablage) }
+            .sheet(item: $kiFrage) { f in
+                KISucheView(frage: f.text).environment(ablage)
+            }
             .fullScreenCover(isPresented: $textOffen) {
                 TextDruckView { textOffen = false }
                     .environment(ablage)
@@ -203,7 +210,46 @@ struct StartView: View {
 
     // MARK: Ablage
 
+    /// Sieht die Suche nach einer Frage aus (drei Wörter und mehr), bietet
+    /// die App die Fragesuche an.
+    private var frageAngebot: Bool {
+        suche.split(whereSeparator: { $0 == " " }).count >= 3
+    }
+
     private var ablageBereich: some View {
+        VStack(spacing: 14) {
+            if frageAngebot {
+                Button {
+                    kiFrage = KIFrage(text: suche)
+                } label: {
+                    HStack(spacing: 10) {
+                        Image(systemName: "sparkle.magnifyingglass")
+                            .font(.title3)
+                            .foregroundStyle(Farbe.bernstein)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Frag die Ablage")
+                                .font(.subheadline.weight(.semibold))
+                            Text("„\(suche)“ als Frage verstehen – mit Synonymen und Namen")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                        }
+                        Spacer(minLength: 0)
+                        Image(systemName: "chevron.right").foregroundStyle(.tertiary)
+                    }
+                    .padding(14)
+                    .background(Color(.secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                }
+                .buttonStyle(.plain)
+                .padding(.horizontal, 20)
+                .padding(.top, 20)
+                .frame(maxWidth: 1000)
+            }
+            ablageInhalt
+        }
+    }
+
+    private var ablageInhalt: some View {
         AblageInhalt(pfad: "", suche: suche, titel: "Ablage", leer: AnyView(leer))
             .padding(20)
             .padding(.bottom, 30)
@@ -408,9 +454,15 @@ struct DokumentZeile: View {
 
     private var unterzeile: String {
         guard dokument.geladen else { return "wird aus iCloud geladen …" }
-        var teile = [dokument.datum.formatted(date: .abbreviated, time: .shortened)]
+        var teile = [dokument.datum.formatted(date: .abbreviated, time: .omitted)]
         if info.seiten > 0 { teile.append(info.seiten == 1 ? "1 Seite" : "\(info.seiten) Seiten") }
         teile.append(ByteCountFormatter.string(fromByteCount: Int64(dokument.bytes), countStyle: .file))
         return teile.joined(separator: " · ")
     }
+}
+
+/// Eine Frage an die Ablage (Sheet-Auslöser).
+struct KIFrage: Identifiable {
+    let id = UUID()
+    var text: String
 }

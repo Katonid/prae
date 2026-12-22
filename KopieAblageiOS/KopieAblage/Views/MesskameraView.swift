@@ -218,6 +218,16 @@ struct ScanAnsicht: View {
     static var verfuegbar: Bool { Messkamera.verfuegbar || Dokumentscanner.verfuegbar }
 
     var body: some View {
+        // Wunsch des Nutzers (1.0.8): Beim Scannen soll der Bildschirm nicht
+        // dunkel werden — solange die Scanansicht offen ist, ist der
+        // Ruhezustand aus.
+        auswahl
+            .onAppear { UIApplication.shared.isIdleTimerDisabled = true }
+            .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
+    }
+
+    @ViewBuilder
+    private var auswahl: some View {
         if scanner == .messkamera && Messkamera.verfuegbar || !Dokumentscanner.verfuegbar {
             MesskameraView(fertig: fertig, abbruch: abbruch)
         } else {

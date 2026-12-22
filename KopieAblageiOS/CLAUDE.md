@@ -17,7 +17,9 @@
   Ecken nachträglich anpassen: 1.0.2 (3); Messkamera + Originalfotos:
   1.0.3 (4); Teilen über eine Kopie: 1.0.4 (5);
   Seitenübersicht: 1.0.5 (6); Ordner: 1.0.6 (7); Schärfe, Kanten,
-  große Seitenübersicht, Teilen neu: 1.0.7 (8).
+  große Seitenübersicht, Teilen neu: 1.0.7 (8); Datum aus dem
+  Dokument + Fragesuche (KI), Bildschirm bleibt beim Scannen an,
+  Umbenennen per langem Druck: 1.0.8 (9).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - **iCloud seit 1.0.1** (Ansage des Nutzers, 12/2026: „iCloud-Abgleich ist
@@ -306,6 +308,67 @@ Miniaturleiste möchte er per Ziehen umsortieren.
 - **Seitenleiste** der Vorschau: größere Miniaturen (66 pt), Ziehen
   sortiert um (`onDrag` + derselbe `Umsortieren`-Delegate).
 
+## Datum aus dem Dokument (1.0.8)
+
+Wunsch des Nutzers, 12/2026: „automatisch das Absendedatum eines
+Dokumentes als Datum der Speicherung übernehmen."
+
+- `Model/Belegdatum.swift` (reine Foundation, mit Tests): alle Daten im
+  Text (26.11.2026, 6.1.26, 26. November 2026, 2026-11-26), je Datum
+  Punkte — „Datum"/„…datum" in der Zeile +4, „Ort, den" +3, „den"/„vom"
+  +1, weit oben auf Seite 1 bis +2, Folgeseiten −1; „ab", „bis", „seit",
+  „fällig", „zahlbar", „gültig", „geboren", „…zeitraum", Frist, Termin,
+  Liefer-/Leistungsdatum −5; Zukunft (> 1 Woche) und vor 1990 zählen
+  nicht. Unter 0 Punkten kein Ergebnis. Beispiel aus dem Bildschirmfoto
+  des Nutzers: Bescheid mit „ab 28.10.2026" — das ist NICHT das Datum.
+- `Sitzung.belegdatum` aus dem Schnelltext aller Seiten. `AblegenView`:
+  Datumswähler unter „Datum voranstellen", vorbelegt mit dem erkannten
+  Datum („aus dem Dokument gelesen"), sonst heute; bleibt, sobald man
+  selbst wählt. Beim Ersetzen nicht (der alte Name trägt sein Datum).
+- `Ablage`: Steht ein Datum vorn im Dateinamen
+  (`Textwerkzeuge.datumImNamen`), gilt es als Datum des Dokuments —
+  Sortierung und Monatsgruppen folgen dem Datum des SCHREIBENS. Ältere,
+  von Hand so benannte Dateien ordnen sich damit auch um. Die Liste zeigt
+  deshalb keine Uhrzeit mehr.
+
+## Fragesuche mit KI (1.0.8)
+
+Wunsch des Nutzers, 12/2026: „eine Art KI-Suchfunktion … Finde alle
+Dokumente, in denen es um Simons Krankenversicherung geht. Oder finde
+alle Nachrichten vom Naturfreundeverein Witten."
+
+- **Alles auf dem Gerät:** `Dienste/KISuche.swift` nutzt Apples
+  Sprachmodell (`FoundationModels`, Apple Intelligence) — kein Text
+  verlässt das Gerät, kein Schlüssel, kein Netz. 1) `plan`: Frage →
+  Begriffsgruppen mit Synonymen (`@Generable KIPlan`, höchstens 4
+  Gruppen); 2) `pruefen`: die besten 12 Treffer als kurze Ausschnitte
+  (Name + 160 Zeichen Anfang + Fundstelle) → Nummern der passenden
+  (`KIAuswahl`). Bestätigte stehen unter „Passt (von der KI geprüft)",
+  abgelehnte rutschen nach „teilweise" — es verschwindet nichts.
+- `Model/Fragesuche.swift` (reine Foundation, mit Tests): `Plan` =
+  Gruppen von Alternativen; `bewerten` sucht in Name UND erkanntem Text
+  (klein, ohne Akzente, ß → ss); genau = alle Gruppen, teilweise = einige.
+  `planOhneKI` (ohne Apple Intelligence): Wörter ohne Füllwörter,
+  „Simons" auch als „simon", Wörter ab 12 Zeichen auch als Wortanfang
+  (60 %) — „Naturfreundeverein" findet so „NaturFreunde".
+- `Views/KISucheView.swift` („Frag die Ablage"): Eingabe, Beispiele,
+  „So hat die KI die Frage verstanden" (Gruppen sichtbar — man sieht,
+  warum etwas gefunden wurde), Ergebnisse mit Fundstelle und Ordner.
+  Erreichbar über das Funkel-Lupe-Symbol oben auf der Startseite und
+  über ein Angebot unter der Suche, sobald dort drei Wörter stehen.
+- Durchsucht werden nur Dokumente, deren Text schon gelesen ist
+  (`Ablage.texte`); die Zahl der übrigen steht unter den Ergebnissen.
+
+## Kleinigkeiten (1.0.8)
+
+- Wunsch des Nutzers: Beim Scannen soll der Bildschirm nicht dunkel
+  werden. `ScanAnsicht` schaltet `isIdleTimerDisabled` beim Erscheinen
+  an und beim Verschwinden aus — jeder Weg zum Scannen (Start, Vorschau,
+  Seitenübersicht) geht über `ScanAnsicht`; ein neuer Weg muss das auch.
+- Wunsch des Nutzers: „Umbenennen … wenn ich in der Browseransicht lange
+  auf den Dateinamen tippe." Das Kontextmenü der Dokumente in
+  `AblageInhalt` (Raster UND Liste) hat „Umbenennen" ganz oben.
+
 ## Zweck (Ansage des Nutzers, 12/2026)
 
 Belege scannen und meist sofort drucken — wie in der Belegmappe: Ecken
@@ -433,8 +496,8 @@ ablegen?" (abschaltbar) → `AblegenView` (Name, OCR, PDF) → Ablage.
 ## Tests ohne iPhone
 
 `sh KopieAblageiOS/Tests/pruefen.sh` übersetzt Format, Seitenlage,
-Bildeinstellung, Textwerkzeuge, Textsatz, Viereck, Vermessung, Ordnung und Kantenschliff mit `Tests/ModellTest.swift` als
-Hauptprogramm (157 Prüfungen, mit Textsatz, Ecken, Vermessung, Ordnern und Kantenschliff). Läuft mit jedem Swift-Compiler, auch unter
+Bildeinstellung, Textwerkzeuge, Textsatz, Viereck, Vermessung, Ordnung, Kantenschliff, Belegdatum und Fragesuche mit `Tests/ModellTest.swift` als
+Hauptprogramm (175 Prüfungen, mit Textsatz, Ecken, Vermessung, Ordnern, Kantenschliff, Datum und Fragesuche). Läuft mit jedem Swift-Compiler, auch unter
 Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die Tests
 laufen.**
 
@@ -504,3 +567,13 @@ Speicher bei 20+ Seiten reicht, ob das Teilen-Blatt jetzt auf iPad UND
 iPhone die Apps zeigt (Popover-Anker oben rechts geschätzt), ob die
 Zwei-Finger-Geste in der Übersicht mit dem Rollen streitet und ob das
 Ziehen in der waagerechten Leiste gut geht.
+
+## Nicht gemessen (1.0.8)
+
+Nicht gesehen: wie oft das Belegdatum an echten Briefen und Bons trifft
+(der Schnelltext liest Ziffern ungenauer als die genaue Erkennung; die
+Punkte und Wortlisten in `Belegdatum` sind Annahmen — bei Fehlgriffen
+dort nachstellen und einen Prüffall ergänzen). Bei der Fragesuche nicht
+gesehen: wie gut Apples Modell die Begriffsgruppen bildet und prüft, wie
+lange es dauert, und ob `@Generable` mit verschachtelten Gruppen sauber
+antwortet; ohne Apple Intelligence greift `planOhneKI`.
