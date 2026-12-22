@@ -241,3 +241,10 @@ struct ScanAnsicht: View {
     }
 }
 
+/// Welcher Scanner hinter „Scannen" steckt (je Gerät, nicht abgeglichen —
+/// iPad und iPhone können verschieden gut messen).
+enum Scannerwahl: String, CaseIterable, Identifiable {
+    case messkamera, apple
+    var id: String { rawValue }
+    var titel: String { self == .messkamera ? "Eigene Kamera mit Messung" : "Apples Dokumentscanner" }
+}
