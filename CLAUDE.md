@@ -137,6 +137,7 @@ gilt.
 | Klangkulisse (Playlisten + Geräusche fürs Krimi-Dinner) | `KlangkulisseiOS/` | Patch + Build je +1 |
 | Belegmappe (Arztrechnungen, Beihilfe + PKV) | `BelegmappeiOS/` | Patch + Build je +1 |
 | Kopie & Ablage (Belege scannen, 1 : 1 drucken, OCR-PDF) | `KopieAblageiOS/` | Patch + Build je +1 |
+| DocFinder (Dokumentensuche; iPhone, iPad und natives macOS) | `DocFinderiOS/` | Patch + Build je +1 |
 | Notfallalarm (Android) | `NotfallalarmAndroid/` | eigener Linux-Bau `notfallalarm-build.yml` |
 | Wörterwerkstatt (Web) | `woerterwerkstatt/` | `js/version.js` + `FASSUNG` in `sw.js` |
 | Terminkonverter (Web) | `terminkonverter/` | `FASSUNG` in `sw.js`, `einzeldatei.html` neu bauen |

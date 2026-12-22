@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<!-- Deutsch, damit auch Systemeigenes deutsch erscheint. -->
+	<key>CFBundleDevelopmentRegion</key>
+	<string>de</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>de</string>
+	</array>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>DocFinder liest die Dokumente der Ordner, die du ausgewählt hast, um sie durchsuchbar zu machen. Verändert wird nichts.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>DocFinder liest die Dokumente der Ordner, die du ausgewählt hast, um sie durchsuchbar zu machen. Verändert wird nichts.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>DocFinder liest die Dokumente der Ordner, die du ausgewählt hast, um sie durchsuchbar zu machen. Verändert wird nichts.</string>
+	<key>NSNetworkVolumesUsageDescription</key>
+	<string>DocFinder liest die Dokumente der Ordner, die du ausgewählt hast, um sie durchsuchbar zu machen. Verändert wird nichts.</string>
+	<key>NSRemovableVolumesUsageDescription</key>
+	<string>DocFinder liest die Dokumente der Ordner, die du ausgewählt hast, um sie durchsuchbar zu machen. Verändert wird nichts.</string>
+	<key>NSFileProviderDomainUsageDescription</key>
+	<string>DocFinder liest die Dokumente der Ordner, die du ausgewählt hast, um sie durchsuchbar zu machen. Verändert wird nichts.</string>
+</dict>
+</plist>
