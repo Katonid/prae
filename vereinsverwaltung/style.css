@@ -182,6 +182,8 @@ ul.spalten { columns: 18rem; padding-left: 1.1rem; }
   box-shadow: 0 0 0 1px rgba(0,0,0,.3); vertical-align: -.05em; }
 .karte-zeichen.ungefaehr { background: rgba(120,130,150,.85); }
 [hidden] { display: none !important; }
+.verdeckt { -webkit-text-security: disc; text-security: disc; }
+label.schalter.bleiben { margin: .8rem 0 .2rem; white-space: normal; }
 
 /* Benutzerkonten (1.4.0) */
 .hinweis.band { margin: 0; border-radius: 0; text-align: center; }

@@ -82,10 +82,12 @@ ob_start(); ?>
     <fieldset>
       <legend>Datenbank</legend>
       <label>Datenbank-Benutzer
-        <input name="db_benutzer" value="<?= e($werte['db_benutzer']) ?>" required autocapitalize="off" autocorrect="off" spellcheck="false">
+        <input name="db_benutzer" value="<?= e($werte['db_benutzer']) ?>" required autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false">
       </label>
       <label>Passwort dieses Benutzers
-        <input type="password" name="db_passwort" value="" autocomplete="new-password">
+        <?php /* Bewusst kein type="password": sonst bot der Passwort-Manager des iPads
+           dieses Datenbank-Passwort später bei jeder Anmeldung an (1.8.4). */ ?>
+        <input type="text" class="verdeckt" name="db_passwort" value="" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" data-1p-ignore data-lpignore="true">
       </label>
       <label>Datenbank
         <input name="db_name" value="<?= e($werte['db_name']) ?>" required autocapitalize="off" autocorrect="off" spellcheck="false">
@@ -94,6 +96,7 @@ ob_start(); ?>
     </fieldset>
     <fieldset>
       <legend>Zugang zur Vereinsverwaltung</legend>
+      <input type="text" name="zugang_name" id="zugang-name" value="Verein" autocomplete="username" hidden>
       <label>Zugangspasswort (mind. 8 Zeichen)
         <input type="password" name="zugang" minlength="8" required autocomplete="new-password">
       </label>
@@ -103,6 +106,15 @@ ob_start(); ?>
     </fieldset>
     <button type="submit" class="knopf">Prüfen und speichern</button>
   </form>
+  <script>
+  // Name für den Passwort-Manager passend zur Datenbank (Vorführung → „Vereinsdemo")
+  (function () {
+    var db = document.querySelector('input[name=db_name]'), n = document.getElementById('zugang-name');
+    if (!db || !n) return;
+    var f = function () { n.value = /demo/i.test(db.value) ? 'Vereinsdemo' : 'Verein'; };
+    db.addEventListener('input', f); f();
+  })();
+  </script>
   <?php endif; ?>
 </div>
 

@@ -198,6 +198,25 @@ bewusst mit Weitergabe der Adressen (ohne Namen) an OpenStreetMap.
   Testfalle: „Anna ihr langes Passwort" für Benutzer `anna` wird zu Recht
   abgelehnt. Playwright: `main form button.knopf` (sonst „Drucken" im
   Listenkopf) und `main a:has-text(…)` (der Name im Kopf ist auch ein Link).
+- **Angemeldet bleiben (seit 1.8.4)**, Nutzer: „Die Passwortabfrage erscheint
+  zu oft". Ursachen: PHP räumt Sitzungen nach `session.gc_maxlifetime`
+  (Vorgabe 24 min) ab, und das Sitzungs-Cookie stirbt mit dem Schließen der
+  Home-Bildschirm-App. Jetzt: Häkchen beim Anmelden (vorbelegt) → Cookie
+  `<sitzungsname>_bleiben` für 30 Tage ab letzter Nutzung, Inhalt
+  `id|ablauf|passwort_stand` + HMAC. Schlüssel aus `db_passwort` +
+  `zugang_hash` + App-Ordner (keine Tabelle nötig). Ungültig bei neuem
+  Passwort (Konto oder Zugangspasswort), abgeschaltetem Konto und – für den
+  gemeinsamen Zugang – sobald es Konten gibt. `bleiben_wiederherstellen()`
+  läuft in index.php vor `angemeldet()`; `sitzung_fuer()` zieht das Cookie
+  mit; „Abmelden" löscht es. Zusätzlich `gc_maxlifetime` = SITZUNG_DAUER.
+- **Passwort-Manager (1.8.4)**: Das iPad schlug bei der Anmeldung das
+  *Datenbank*-Passwort aus der Einrichtung vor. Seitdem ist das Feld dort
+  `type="text"` mit `-webkit-text-security: disc` (Klasse `verdeckt`), und
+  Anmeldung wie Einrichtung haben ein verstecktes Feld
+  `autocomplete="username"` mit „Verein"/„Vereinsdemo" (`app_kurzname()`),
+  damit der Schlüsselbund das Zugangspasswort unter diesem Namen führt.
+  Einen schon gespeicherten falschen Eintrag muss der Nutzer selbst in der
+  Passwörter-App löschen.
 - Zugriff von außen: Empfehlung an den Nutzer ist VPN über die FRITZ!Box
   (WireGuard), KEINE Portfreigabe für Web, phpMyAdmin oder MariaDB.
 

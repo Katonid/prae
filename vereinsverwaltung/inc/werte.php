@@ -123,6 +123,12 @@ function ist_vorfuehrung(): bool
     return $ja;
 }
 
+/** Name auf dem Home-Bildschirm und im Passwort-Manager. */
+function app_kurzname(): string
+{
+    return ist_vorfuehrung() ? 'Vereinsdemo' : 'Verein';
+}
+
 /** Ein Wert: gespeichert, sonst die Vorgabe aus WERTE, sonst ''. */
 function wert(string $schluessel): string
 {
