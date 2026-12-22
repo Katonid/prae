@@ -105,6 +105,19 @@ und startet sie.
     informieren.
 11. Normale iOS-Builds, Archive und App-Store-Veröffentlichungen dürfen
     nicht beeinträchtigt werden.
+12. **Auch lokal installieren** (Ansage des Nutzers, 12/2026): Das zentrale
+    Skript legt jede erfolgreich gebaute macOS-/Catalyst-App zusätzlich
+    dauerhaft auf dem MacBook in `~/Applications` ab. Anforderungen, die
+    bei jeder Änderung am Skript erhalten bleiben:
+    - VOR der Netzwerkübertragung und unabhängig von ihr — auch wenn der
+      Mac mini aus oder nicht erreichbar ist.
+    - Eine vorhandene Fassung DERSELBEN App wird aktualisiert (gleiche
+      Bundle-Id); andere Programme werden nie verändert oder gelöscht.
+    - Die lokale Kopie wird nicht gestartet (Xcode startet schon selbst),
+      laufende Apps werden nie zwangsweise beendet.
+    - Lokale Installation und Übertragung stehen getrennt in der
+      vorhandenen Protokolldatei.
+    - Alle bisherigen Funktionen bleiben; nach jeder Änderung `bash -n`.
 
 **In diesem Repo:**
 
@@ -127,6 +140,9 @@ und startet sie.
   beim Archivieren. Dass dann nichts übertragen wird, muss das zentrale
   Skript selbst entscheiden (`EFFECTIVE_PLATFORM_NAME`, `ACTION`). Hier
   hat es niemand gesehen.
+- Punkt 12 ist hier nur als Anforderung festgehalten: Das Skript liegt
+  allein auf dem MacBook, aus einer Cloud-Sitzung kommt niemand heran. Ob
+  er eingebaut ist, am Skript selbst nachsehen, nicht annehmen.
 - `~/.claude/CLAUDE.md` überlebt in Cloud-Sitzungen nicht; deshalb steht
   die Regel hier noch einmal.
 
