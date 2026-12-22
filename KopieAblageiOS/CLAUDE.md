@@ -19,7 +19,8 @@
   Seitenübersicht: 1.0.5 (6); Ordner: 1.0.6 (7); Schärfe, Kanten,
   große Seitenübersicht, Teilen neu: 1.0.7 (8); Datum aus dem
   Dokument + Fragesuche (KI), Bildschirm bleibt beim Scannen an,
-  Umbenennen per langem Druck: 1.0.8 (9).
+  Umbenennen per langem Druck: 1.0.8 (9); Mac-Fassung (Catalyst):
+  1.0.9 (10).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - **iCloud seit 1.0.1** (Ansage des Nutzers, 12/2026: „iCloud-Abgleich ist
@@ -492,6 +493,28 @@ ablegen?" (abschaltbar) → `AblegenView` (Name, OCR, PDF) → Ablage.
   Reiter „Größe & Lage" / „Bild"; auf breiten Schirmen nebeneinander),
   `Bogenvorschau` (Ziehen, zwei Finger, Doppeltipp, Maßzeile mit %),
   `AblegenView`, `DokumentView` (PDFKit, Treffer gelb), `EinstellungenView`.
+
+## Mac-Fassung (Mac Catalyst, 1.0.9)
+
+Ansage des Nutzers, 12/2026: Apps sollen auch auf dem Mac laufen und nach
+dem Bau von selbst auf den Mac mini kommen (Regel in der `CLAUDE.md` im
+Wurzelverzeichnis).
+
+- Braucht **macOS 26** — folgt aus dem Mindeststand iOS 26 (Glasflächen,
+  `FoundationModels`). Ein Mac mini mit älterem macOS startet die App nicht.
+- **Kein Scannen auf dem Mac:** ARKit gibt es dort nicht, `Messkamera` ist
+  hinter `targetEnvironment(macCatalyst)` nur ein Platzhalter,
+  `VNDocumentCameraViewController.isSupported` ist falsch. „Scannen" zeigt
+  einen Hinweis. Eingang auf dem Mac: „Aus Fotos" und „Öffnen mit" im
+  Finder.
+- **`Eingangsleser` löscht auf dem Mac nichts.** Geöffnet wird dort das
+  Original; die `Inbox`-Regel hätte Dateien des Nutzers aus einem Ordner
+  dieses Namens gelöscht.
+- Eigene Rechte-Datei `Config/KopieAblage-Mac.entitlements` (Sandkasten,
+  gewählte Dateien, Drucken, dieselben drei iCloud-Rechte). Kein Netz,
+  keine Kamera — die App braucht dort beides nicht.
+- **Nicht gemessen:** Signieren mit iCloud auf dem Mac, Aussehen, Bedienung
+  mit der Maus, ob der Druckdialog von macOS 1 : 1 druckt.
 
 ## Tests ohne iPhone
 

@@ -68,6 +68,84 @@ danach bei jeder Arbeitseinheit mitziehen:
    bei neuen Apps gleich beim Anlegen, nie `""` stehen lassen. Sonst
    muss der Nutzer es in Xcode jedes Mal von Hand wählen.
 
+## Automatische Bereitstellung auf dem Mac mini — bei JEDEM Xcode-Projekt
+
+Dauerhafte Ansage des Nutzers, 12/2026, für alle bestehenden, neuen und
+wieder geöffneten Xcode-Projekte, unabhängig von Name und Speicherort. Bei
+jeder Arbeit an einem Projekt ohne Nachfrage prüfen und ergänzen.
+
+Auf dem MacBook des Nutzers liegt das zentral verwaltete Skript
+`$HOME/bin/xcode-macmini-deploy.sh`. Es überträgt eine fertig gebaute
+Mac-App per SSH auf den Mac mini, installiert oder aktualisiert sie dort
+und startet sie.
+
+1. Prüfen, ob die App macOS unterstützt. iOS-/iPadOS-Apps nach Möglichkeit
+   zusätzlich für **Mac Catalyst** einrichten; alle iPhone- und
+   iPad-Funktionen bleiben erhalten.
+2. Prüfen, ob das Scheme schon eine Build Post-Action zur Übertragung hat.
+3. Fehlt sie, eine „Run Script Action" unter „Build → Post-actions" anlegen.
+4. Shell `/bin/bash`; „Provide build settings from" = das App-Target.
+5. Skriptaufruf, genau so:
+
+   ```bash
+   if [ -x "$HOME/bin/xcode-macmini-deploy.sh" ]; then
+       "$HOME/bin/xcode-macmini-deploy.sh"
+   fi
+   ```
+6. Direkt in der `.xcscheme` bzw. im Projekt eintragen — der Nutzer stellt
+   in Xcode nichts von Hand ein.
+7. Die tatsächlichen Target-Namen und -IDs verwenden und am Ende prüfen,
+   ob Projekt und Scheme gültig sind.
+8. Keine doppelten Post-Actions. Ein älteres, eingebettetes
+   Übertragungsskript durch den zentralen Aufruf ersetzen.
+9. Das zentrale Skript nie in Projekte kopieren. Keine privaten
+   Netzwerkadressen, Zugangsdaten oder SSH-Schlüssel in Git.
+10. Die Mac-Fassung soll nach Möglichkeit zur macOS-Version des Mac mini
+    passen. Braucht das größere Änderungen am Quelltext, den Nutzer
+    informieren.
+11. Normale iOS-Builds, Archive und App-Store-Veröffentlichungen dürfen
+    nicht beeinträchtigt werden.
+12. **Auch lokal installieren** (Ansage des Nutzers, 12/2026): Das zentrale
+    Skript legt jede erfolgreich gebaute macOS-/Catalyst-App zusätzlich
+    dauerhaft auf dem MacBook in `~/Applications` ab. Anforderungen, die
+    bei jeder Änderung am Skript erhalten bleiben:
+    - VOR der Netzwerkübertragung und unabhängig von ihr — auch wenn der
+      Mac mini aus oder nicht erreichbar ist.
+    - Eine vorhandene Fassung DERSELBEN App wird aktualisiert (gleiche
+      Bundle-Id); andere Programme werden nie verändert oder gelöscht.
+    - Die lokale Kopie wird nicht gestartet (Xcode startet schon selbst),
+      laufende Apps werden nie zwangsweise beendet.
+    - Lokale Installation und Übertragung stehen getrennt in der
+      vorhandenen Protokolldatei.
+    - Alle bisherigen Funktionen bleiben; nach jeder Änderung `bash -n`.
+
+**In diesem Repo:**
+
+- Eintragen mit `python3 scripts/macmini-postaction.py <Ordner>` (mehrfach
+  ausführbar, ersetzt alte Aktionen), Stand aller Schemes mit
+  `--pruefen`. Nicht von Hand in die XML schreiben.
+- Umgestellt wird eine App, **sobald an ihr gearbeitet wird** — nicht alle
+  auf einmal. Fertig (12/2026): Kopie & Ablage, Reisebuch, Kapitelweise.
+- Vorlage für Catalyst: `UrlaubstagebuchiOS/CLAUDE.md` („DIE APP LÄUFT
+  AUCH AUF DEM MAC") — eigene Rechte-Datei über
+  `CODE_SIGN_ENTITLEMENTS[sdk=macosx*]`, `userInterfaceIdiom` ist `.mac`.
+  Der Bau in GitHub Actions übersetzt die Mac-Fassung von selbst mit.
+- **Kein Catalyst möglich:** Kamerablick (VLCKit hat dafür kein Framework),
+  reine tvOS- und watchOS-Targets. Die früheren Vermerke „kein Mac
+  Catalyst" bei Fotostandorte und Insta360Datum waren nur der damalige
+  Stand und gelten nicht mehr als Verbot.
+- Eine reine Scheme-Änderung ist keine neue Fassung (keine neue
+  Build-Nummer); das Einschalten von Catalyst schon.
+- Die Post-Action läuft nach JEDEM Bau des Schemes, auch für iPhone und
+  beim Archivieren. Dass dann nichts übertragen wird, muss das zentrale
+  Skript selbst entscheiden (`EFFECTIVE_PLATFORM_NAME`, `ACTION`). Hier
+  hat es niemand gesehen.
+- Punkt 12 ist hier nur als Anforderung festgehalten: Das Skript liegt
+  allein auf dem MacBook, aus einer Cloud-Sitzung kommt niemand heran. Ob
+  er eingebaut ist, am Skript selbst nachsehen, nicht annehmen.
+- `~/.claude/CLAUDE.md` überlebt in Cloud-Sitzungen nicht; deshalb steht
+  die Regel hier noch einmal.
+
 ## Bau in GitHub Actions — nur bauen, was sich geändert hat
 
 `.github/workflows/ios-apps-build.yml` baut **nicht mehr alle Apps bei

@@ -1,3 +1,14 @@
+#if targetEnvironment(macCatalyst)
+
+/// Auf dem Mac gibt es kein ARKit und damit keine Messkamera. `ScanAnsicht`
+/// und die Einstellungen fragen nur, ob sie da ist.
+enum Messkamera {
+    static let verfuegbar = false
+    static let mitLidar = false
+}
+
+#else
+
 import ARKit
 import CoreImage
 import RealityKit
@@ -326,3 +337,5 @@ final class Messkamera {
 struct Puffer: @unchecked Sendable {
     let p: CVPixelBuffer
 }
+
+#endif
