@@ -98,7 +98,8 @@ enum Anzeige {
     static func groesse(_ b: Int64) -> String { b.formatted(.byteCount(style: .file)) }
     static func ordner(_ pfad: String) -> String { Pfad.ordner(pfad).replacingOccurrences(of: "/", with: " › ") }
     static func dauer(_ s: TimeInterval) -> String {
-        Duration.seconds(s).formatted(.units(allowed: s < 60 ? [.seconds] : [.days, .hours, .minutes], width: .abbreviated, maximumUnitCount: 2))
+        let einheiten: Set<Duration.UnitsFormatStyle.Unit> = s < 60 ? [.seconds] : [.days, .hours, .minutes]
+        return Duration.seconds(s).formatted(.units(allowed: einheiten, width: .abbreviated, maximumUnitCount: 2))
     }
     static func kopieren(_ text: String) {
         #if os(macOS)
