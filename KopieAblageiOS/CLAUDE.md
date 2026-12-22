@@ -18,7 +18,8 @@
   1.0.3 (4); Teilen über eine Kopie: 1.0.4 (5);
   Seitenübersicht: 1.0.5 (6); Ordner: 1.0.6 (7); Schärfe, Kanten,
   große Seitenübersicht, Teilen neu: 1.0.7 (8); Datum aus dem
-  Dokument + Fragesuche (KI): 1.0.8 (9).
+  Dokument + Fragesuche (KI), Bildschirm bleibt beim Scannen an,
+  Umbenennen per langem Druck: 1.0.8 (9).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - **iCloud seit 1.0.1** (Ansage des Nutzers, 12/2026: „iCloud-Abgleich ist
@@ -357,6 +358,16 @@ alle Nachrichten vom Naturfreundeverein Witten."
   über ein Angebot unter der Suche, sobald dort drei Wörter stehen.
 - Durchsucht werden nur Dokumente, deren Text schon gelesen ist
   (`Ablage.texte`); die Zahl der übrigen steht unter den Ergebnissen.
+
+## Kleinigkeiten (1.0.8)
+
+- Wunsch des Nutzers: Beim Scannen soll der Bildschirm nicht dunkel
+  werden. `ScanAnsicht` schaltet `isIdleTimerDisabled` beim Erscheinen
+  an und beim Verschwinden aus — jeder Weg zum Scannen (Start, Vorschau,
+  Seitenübersicht) geht über `ScanAnsicht`; ein neuer Weg muss das auch.
+- Wunsch des Nutzers: „Umbenennen … wenn ich in der Browseransicht lange
+  auf den Dateinamen tippe." Das Kontextmenü der Dokumente in
+  `AblageInhalt` (Raster UND Liste) hat „Umbenennen" ganz oben.
 
 ## Zweck (Ansage des Nutzers, 12/2026)
 
