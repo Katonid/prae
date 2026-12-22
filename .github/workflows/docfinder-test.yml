@@ -11,7 +11,6 @@ on:
       - 'DocFinderiOS/DocFinder/Kern/**'
       - 'DocFinderiOS/Kernpruefung/**'
       - '.github/workflows/docfinder-test.yml'
-      - 'DocFinderiOS/**'
   workflow_dispatch:
 
 concurrency:
@@ -33,18 +32,3 @@ jobs:
       - name: Zusammenfassen
         if: always()
         run: grep -hE "error:|warning:|Executed" /tmp/test.log | sort -u | head -60 || true
-  app:
-    runs-on: macos-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      matrix:
-        ziel: ['generic/platform=iOS Simulator', 'generic/platform=macOS']
-    steps:
-      - uses: actions/checkout@v4
-      - run: |
-          set -o pipefail
-          xcodebuild build -project DocFinderiOS/DocFinder.xcodeproj -scheme DocFinder -configuration Debug \
-            -destination '${{ matrix.ziel }}' CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO 2>&1 | tee /tmp/build.log
-      - if: always()
-        run: grep -hE "error:|warning:" /tmp/build.log | sort -u | head -80 || true

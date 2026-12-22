@@ -147,7 +147,8 @@ struct Ordnerquelle: Quellenanbieter {
     /// OneDrive) die Datei geladen hat — mit Frist, damit eine hängende
     /// Verbindung nicht den ganzen Lauf anhält.
     static func koordiniertLaden(_ url: URL, wartezeit: TimeInterval) async throws {
-        let koordinator = NSFileCoordinator()
+        // `cancel()` darf laut Apple von jedem Faden gerufen werden.
+        nonisolated(unsafe) let koordinator = NSFileCoordinator()
         let frist = Task {
             try await Task.sleep(for: .seconds(wartezeit))
             koordinator.cancel()

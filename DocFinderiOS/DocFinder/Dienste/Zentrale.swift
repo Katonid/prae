@@ -391,7 +391,10 @@ final class Zentrale {
         let austausch = Indexaustausch(ordner: cloud, geraet: Self.geraet, geraetename: Self.geraetename, ablage: Self.arbeitsordner)
         // 1. Zurückgezogene Freigaben
         for q in (Self.laden("rueckzuege") as [Quelle]?) ?? [] {
-            if quelle(q.id)?.abgleichErlaubt == true || (await abseits { try await austausch.zurueckziehen(q) }) == nil {
+            // Inzwischen wieder erlaubt? Dann gibt es nichts zurückzuziehen.
+            var erledigt = quelle(q.id)?.abgleichErlaubt == true
+            if !erledigt { erledigt = await abseits { try await austausch.zurueckziehen(q) } == nil }
+            if erledigt {
                 var offen: [Quelle] = Self.laden("rueckzuege") ?? []
                 offen.removeAll { $0.id == q.id }
                 Self.sichern("rueckzuege", offen)

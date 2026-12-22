@@ -31,7 +31,7 @@ final class Suchmodell {
     @ObservationIgnored private weak var zentrale: Zentrale?
     @ObservationIgnored private var roh: [Rohtreffer] = []
     @ObservationIgnored private var aufgabe: Task<Void, Never>?
-    private static let seite = 60
+    nonisolated private static let seite = 60
 
     init(_ zentrale: Zentrale) { self.zentrale = zentrale }
 
