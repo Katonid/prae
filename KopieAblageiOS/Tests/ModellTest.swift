@@ -500,5 +500,30 @@ do {
            && Textwerkzeuge.datumImNamen("2026-13-01 x", kalender: kal) == nil, "Kein Datum vorn im Namen")
 }
 
+// MARK: Fragesuche
+
+do {
+    let p1 = Fragesuche.planOhneKI("Finde alle Dokumente, in denen es um Simons Krankenversicherung geht.")
+    pruefe(p1.gruppen.count == 2, "Ohne KI: zwei Merkmale (\(p1.gruppen))")
+    pruefe(p1.gruppen.first?.contains("simon") == true, "Genitiv-s: Simons → simon")
+    let p2 = Fragesuche.planOhneKI("Finde alle Nachrichten vom Naturfreundeverein Witten")
+    pruefe(p2.gruppen.count == 2 && p2.gruppen[0].contains(where: { "naturfreunde".hasPrefix($0) }),
+           "Langes Wort auch als Wortanfang (\(p2.gruppen))")
+    let doks: [(name: String, text: String)] = [
+        ("2026-03-01 Beitrag", "Techniker Krankenkasse Versicherter Simon Muster Beitragsbescheid"),
+        ("2026-04-02 Arzt", "Praxis Dr. Sommer Rechnung für Anna Muster"),
+        ("2026-05-03 Einladung", "NaturFreunde Witten e.V. Einladung zur Jahreshauptversammlung"),
+        ("2026-06-04 Kasse Anna", "Techniker Krankenkasse Versicherte Anna Muster"),
+    ]
+    let ki = Fragesuche.Plan(gruppen: [["Simon"], ["Krankenversicherung", "Krankenkasse", "TK"]])
+    let t = Fragesuche.bewerten(ki, dokumente: doks)
+    pruefe(t.first?.index == 0 && t.first?.gruppen == 2, "Simon + Krankenkasse oben")
+    pruefe(t.contains { $0.index == 3 && $0.gruppen == 1 } && !t.contains { $0.index == 1 }, "Annas Kasse nur teilweise, Arzt gar nicht")
+    let t2 = Fragesuche.bewerten(p2, dokumente: doks)
+    pruefe(t2.first?.index == 2 && t2.first?.gruppen == 2, "Naturfreunde Witten ohne KI gefunden")
+    pruefe(Fragesuche.normiert("Gebühr STRASSE Straße") == "gebuhr strasse strasse", "Normieren: Akzente, ß")
+    pruefe(Fragesuche.bewerten(Fragesuche.Plan(gruppen: []), dokumente: doks).isEmpty, "Leerer Plan → nichts")
+}
+
 print("\(geprueft) Prüfungen, \(fehler) Fehler")
 exit(fehler == 0 ? 0 : 1)
