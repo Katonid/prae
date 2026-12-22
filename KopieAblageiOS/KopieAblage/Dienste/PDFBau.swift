@@ -45,7 +45,7 @@ enum PDFBau {
                 k.beginPage(withBounds: rahmen, pageInfo: [:])
                 // Als JPEG eingebettet statt als rohe Pixel — ein Bruchteil
                 // der Größe, ohne sichtbaren Unterschied.
-                let jpeg = s.bild.jpegData(compressionQuality: 0.78).flatMap(UIImage.init(data:)) ?? s.bild
+                let jpeg = s.bild.jpegData(compressionQuality: 0.86).flatMap(UIImage.init(data:)) ?? s.bild
                 jpeg.draw(in: rahmen)
                 textebene(s.zeilen, seite: rahmen, in: k.cgContext)
             }

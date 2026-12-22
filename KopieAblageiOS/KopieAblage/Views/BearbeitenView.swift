@@ -1,5 +1,6 @@
 import PhotosUI
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Nach dem Scannen: Druckvorschau mit Bild- und Lageeinstellungen,
 /// dann Drucken — und danach die Frage, ob abgelegt werden soll.
@@ -31,6 +32,7 @@ struct BearbeitenView: View {
     @State private var seitenOffen = false
     @State private var seitenErgebnis: SeitenView.Ergebnis?
     @State private var uebersichtGezeigt = false
+    @State private var gezogen: Scanseite?
 
     var body: some View {
         NavigationStack {
@@ -90,7 +92,9 @@ struct BearbeitenView: View {
             } message: {
                 Text("Die gescannten Seiten werden nicht gespeichert.")
             }
-            .sheet(isPresented: $seitenOffen, onDismiss: nachUebersicht) {
+            // Bildschirmfüllend (Rückmeldung des Nutzers 1.0.6: als Blatt
+            // auf dem iPad zu klein, viel Platz verschenkt).
+            .fullScreenCover(isPresented: $seitenOffen, onDismiss: nachUebersicht) {
                 SeitenView(sitzung: sitzung) { e in
                     seitenErgebnis = e
                     seitenOffen = false
@@ -200,7 +204,7 @@ struct BearbeitenView: View {
                         Text("Seiten")
                             .font(.caption2.weight(.medium))
                     }
-                    .frame(width: 52, height: 54)
+                    .frame(width: 56, height: 66)
                     .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 6))
                 }
                 .buttonStyle(.plain)
@@ -213,8 +217,9 @@ struct BearbeitenView: View {
                         Image(uiImage: s.anzeige)
                             .resizable()
                             .scaledToFit()
-                            .frame(height: 54)
-                            .frame(minWidth: 30)
+                            .frame(height: 66)
+                            .frame(minWidth: 36)
+                            .opacity(gezogen?.id == s.id ? 0.35 : 1)
                             .overlay(alignment: .bottomTrailing) {
                                 Text("\(i + 1)")
                                     .font(.caption2.bold())
@@ -227,6 +232,15 @@ struct BearbeitenView: View {
                                         lineWidth: s.id == sitzung.aktuelle?.id ? 2.5 : 1))
                     }
                     .buttonStyle(.plain)
+                    // Gedrückt halten und ziehen: Reihenfolge direkt in der
+                    // Leiste ändern (Wunsch des Nutzers, 1.0.6).
+                    .onDrag {
+                        gezogen = s
+                        return NSItemProvider(object: s.id.uuidString as NSString)
+                    } preview: {
+                        Image(uiImage: s.anzeige).resizable().scaledToFit().frame(height: 110)
+                    }
+                    .onDrop(of: [.text], delegate: Umsortieren(ziel: s, sitzung: sitzung, gezogen: $gezogen))
                     .contextMenu {
                         Button("Nach vorn", systemImage: "arrow.left") { sitzung.verschieben(s, um: -1) }
                             .disabled(i == 0)
@@ -250,12 +264,18 @@ struct BearbeitenView: View {
                 } label: {
                     Image(systemName: "plus")
                         .font(.title3)
-                        .frame(width: 40, height: 54)
+                        .frame(width: 44, height: 66)
                         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 6))
                 }
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 8)
+            .animation(.snappy, value: sitzung.seiten.map(\.id))
+        }
+        // Losgelassen neben den Seiten: Ziehen beenden.
+        .onDrop(of: [.text], isTargeted: nil) { _ in
+            gezogen = nil
+            return true
         }
         .background(Color(.systemGroupedBackground))
     }

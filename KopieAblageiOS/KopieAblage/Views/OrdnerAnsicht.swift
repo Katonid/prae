@@ -229,8 +229,10 @@ struct AblageInhalt: View {
 
     @ViewBuilder
     private func menue(_ d: Ablagedokument) -> some View {
-        ShareLink(item: TeilbaresPDF(url: d.url, name: d.name), preview: SharePreview(d.name)) { Label("Teilen", systemImage: "square.and.arrow.up") }
-            .disabled(!d.geladen)
+        Button("Teilen", systemImage: "square.and.arrow.up") {
+            Task { await Teilen.pdf(d.url, name: d.name) }
+        }
+        .disabled(!d.geladen)
         Button("Verschieben nach …", systemImage: "folder") {
             verschieben = Verschiebeauftrag(art: .dokument(d))
         }
