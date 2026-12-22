@@ -48,6 +48,7 @@ on:
           - Belegmappe
           - CadUsdEur
           - Chronik
+          - DocFinder
           - Fernweh
           - FlightMate
           - Galerie360
@@ -162,7 +163,13 @@ jobs:
         id: mac
         run: |
           projekt="${{ matrix.ordner }}/${{ matrix.app }}.xcodeproj/project.pbxproj"
-          if ! grep -q "SUPPORTS_MACCATALYST = YES" "$projekt"; then
+          # Zwei Wege auf den Mac: Catalyst oder ein eigenes macOS-Ziel
+          # (SUPPORTED_PLATFORMS mit macosx, bisher nur DocFinder).
+          if grep -q "SUPPORTS_MACCATALYST = YES" "$projekt"; then
+            ziel='platform=macOS,variant=Mac Catalyst'
+          elif grep -q "SUPPORTED_PLATFORMS = .*macosx" "$projekt"; then
+            ziel='generic/platform=macOS'
+          else
             echo "Diese App ist nicht für den Mac gebaut - uebersprungen."
             exit 0
           fi
@@ -171,7 +178,7 @@ jobs:
             -project "${{ matrix.ordner }}/${{ matrix.app }}.xcodeproj" \
             -scheme "${{ matrix.app }}" \
             -configuration Debug \
-            -destination 'platform=macOS,variant=Mac Catalyst' \
+            -destination "$ziel" \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             2>&1 | tee /tmp/mac-build.log

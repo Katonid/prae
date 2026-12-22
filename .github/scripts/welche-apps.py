@@ -55,6 +55,7 @@ APPS = [
     ("BelegmappeiOS", "Belegmappe"),
     ("CadUsdEuriOS", "CadUsdEur"),
     ("ChronikiOS", "Chronik"),
+    ("DocFinderiOS", "DocFinder"),
     ("FernwehiOS", "Fernweh"),
     ("FlightMateiOS", "FlightMate"),
     ("Galerie360iOS", "Galerie360"),
