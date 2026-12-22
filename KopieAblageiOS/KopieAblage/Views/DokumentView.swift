@@ -67,8 +67,10 @@ struct DokumentView: View {
             }
             .toolbar {
                 ToolbarItemGroup(placement: .primaryAction) {
-                    ShareLink(item: TeilbaresPDF(url: dokument.url, name: dokument.name), preview: SharePreview(dokument.name))
-                        .disabled(pdf == nil)
+                    Button("Teilen", systemImage: "square.and.arrow.up") {
+                        Task { await Teilen.pdf(dokument.url, name: dokument.name, anker: .obenRechts) }
+                    }
+                    .disabled(pdf == nil)
                     Button("Drucken", systemImage: "printer") { Task { await drucken() } }
                     Menu("Mehr", systemImage: "ellipsis.circle") {
                         Button("Seiten ordnen, löschen, hinzufügen", systemImage: "square.grid.2x2") {

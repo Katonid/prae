@@ -84,7 +84,7 @@ struct TextDruckView: View {
                     Menu("Mehr", systemImage: "ellipsis.circle") {
                         Button("Als PDF ablegen", systemImage: "tray.and.arrow.down") { ablegen() }
                         if let teilen {
-                            ShareLink(item: teilen) { Label("PDF teilen", systemImage: "square.and.arrow.up") }
+                            Button("PDF teilen", systemImage: "square.and.arrow.up") { Teilen.datei(teilen, anker: .obenRechts) }
                         }
                     }
                     .disabled(leer)

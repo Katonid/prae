@@ -16,7 +16,8 @@
   Erste Fassung: 1.0.0 (1); iCloud und neue Gestaltung: 1.0.1 (2);
   Ecken nachträglich anpassen: 1.0.2 (3); Messkamera + Originalfotos:
   1.0.3 (4); Teilen über eine Kopie: 1.0.4 (5);
-  Seitenübersicht: 1.0.5 (6); Ordner: 1.0.6 (7).
+  Seitenübersicht: 1.0.5 (6); Ordner: 1.0.6 (7); Schärfe, Kanten,
+  große Seitenübersicht, Teilen neu: 1.0.7 (8).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - **iCloud seit 1.0.1** (Ansage des Nutzers, 12/2026: „iCloud-Abgleich ist
@@ -171,7 +172,18 @@ der Mediathek („nur in der App").
   sie unter Application Support; sie ziehen NICHT nach, wenn iCloud
   später dazukommt (dann wird aus dem PDF nachbearbeitet).
 
-## Teilen (Lehre 1.0.4)
+## Teilen (Lehre 1.0.7 — ersetzt 1.0.4)
+
+Bildschirmfoto des Nutzers (iPad, 1.0.6): Auch mit `TeilbaresPDF`
+(`Transferable` + `FileRepresentation`) zeigte `ShareLink` nur die
+Kopfzeile (Symbol + Name) und KEINE Apps. SwiftUI legt die Datei erst an,
+wenn das Blatt schon offen ist; auf dem iPad bleibt die Auswahl dann leer.
+Seit 1.0.7: `Dienste/Teilen.swift` — erst koordiniert kopieren (tmp/Teilen/
+<UUID>/Name.pdf), DANN `UIActivityViewController` mit der fertigen
+Datei-URL, vom obersten ViewController aus, Popover am Teilen-Knopf
+(`.obenRechts`) oder mittig. **Kein `ShareLink` für Dateien mehr.**
+
+## Teilen (Lehre 1.0.4, überholt)
 
 Bildschirmfoto des Nutzers (iPad, 1.0.3): Das Teilen-Symbol öffnete nur
 die Kopfzeile „Kopie senden" (Zusammenarbeiten-Wahl), aber **keine Apps**.
@@ -255,6 +267,44 @@ bewusst nicht — außerhalb der App unsichtbar; wäre eine spätere Ergänzung.
   Beim Ersetzen ausgeblendet (das Dokument bleibt, wo es ist).
   `DokumentView` → Mehr → „Verschieben nach …".
 - Die Ansicht (Raster/Liste) gilt für alle Ordner gleich.
+
+## Schärfe, Kanten, Seitenübersicht (1.0.7)
+
+Rückmeldung des Nutzers, 12/2026 (Bildschirmfoto iPad): Scans könnten
+schärfer sein (der Schärfe-Regler half), der Rahmen schießt oft über das
+Blatt hinaus (Hintergrund bleibt stehen), die Miniaturen der
+Seitenübersicht sind zu klein, um Seiten zu erkennen, und in der
+Miniaturleiste möchte er per Ziehen umsortieren.
+
+- **Schärfe:** Kamerabild bleibt ganz (bis 4200 px statt 3000;
+  `Scanseite.quellkante`), Arbeitsbild 3400 px (`arbeitskante`, A4 ≈
+  290 dpi). Die Vorschau zeigt nach 250 ms Ruhe dieselbe Einstellung auf
+  `fein` (2400 px) — 1400 px wirkten auf dem großen iPad weich.
+  Schärfe = `unsharpMask`, Radius wächst mit der Bildgröße (2,4 px bei
+  3400), Stärke = Regler × 1,6 — Vorschau und Druck sehen gleich aus;
+  `sharpenLuminance` wirkte in festen Bildpunkten und war im großen
+  Druckbild kaum zu sehen. PDF-JPEG 0,86 (vorher 0,78), Originalfotos 0,9.
+  Quelle und Original liegen als JPEG im Speicher (`Bildwerk.gepackt`) —
+  sonst rund 100 MB je Seite. Hinweis: Ein Dokument OHNE Originalfotos
+  („Größe wie abgelegt") wird aus dem PDF nachbearbeitet und ist schon
+  einmal komprimiert — das wird nicht schärfer.
+- **Kanten:** `Model/Kantenschliff.swift` (reine Foundation, mit Tests,
+  `Graubild`): je Kante 48 Querprofile, 6 % nach innen, 2,5 % nach außen
+  (für die Prüfung 10 px weiter gemessen); gesucht wird der Sprung hell →
+  dunkel, dessen Außenseite dunkel BLEIBT (Textzeilen am Rand fallen so
+  heraus; Lehre aus dem ersten Testlauf: ohne die 10 px Zusatzmessung
+  blieb die Kante an einer dicken Textzeile hängen), der äußerste
+  gewinnt; Gerade mit Ausreißer-Abwurf; Ecken aus den Schnittpunkten.
+  Nicht gefunden (heller Tisch, Bildrand) → Kante bleibt. Eingebaut in
+  `Bildwerk.ecken(in:)` (Fotos, Messkamera, „Erkennen") und für die
+  Live-Ecken der Messkamera (`Bildwerk.verfeinert`). Graubild ≤ 1600 px.
+- **Seitenübersicht** jetzt Vollbild; Kartenbreite 140–620 pt
+  (`@AppStorage("seitenKachel")`, Lupe ±, zwei Finger). Antippen →
+  `Grossansicht` (TabView zum Blättern, `ZoomBild` = UIScrollView mit
+  Zoom und Doppeltipp, Pfeile rücken die Seite, Menü). Das Kontextmenü
+  der Karten ist weg (langes Drücken = Ziehen); alles steht im •••-Menü.
+- **Seitenleiste** der Vorschau: größere Miniaturen (66 pt), Ziehen
+  sortiert um (`onDrag` + derselbe `Umsortieren`-Delegate).
 
 ## Zweck (Ansage des Nutzers, 12/2026)
 
@@ -383,8 +433,8 @@ ablegen?" (abschaltbar) → `AblegenView` (Name, OCR, PDF) → Ablage.
 ## Tests ohne iPhone
 
 `sh KopieAblageiOS/Tests/pruefen.sh` übersetzt Format, Seitenlage,
-Bildeinstellung, Textwerkzeuge, Textsatz, Viereck, Vermessung und Ordnung mit `Tests/ModellTest.swift` als
-Hauptprogramm (151 Prüfungen, mit Textsatz, Ecken, Vermessung und Ordnern). Läuft mit jedem Swift-Compiler, auch unter
+Bildeinstellung, Textwerkzeuge, Textsatz, Viereck, Vermessung, Ordnung und Kantenschliff mit `Tests/ModellTest.swift` als
+Hauptprogramm (157 Prüfungen, mit Textsatz, Ecken, Vermessung, Ordnern und Kantenschliff). Läuft mit jedem Swift-Compiler, auch unter
 Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die Tests
 laufen.**
 
@@ -444,3 +494,13 @@ Kontextmenü (beides langes Drücken) gut zu treffen ist, und wie gut der
 Ordnervorschlag an echten Belegen trifft (`mindestens`, `vorsprung` und
 die `stopp`-Liste sind Annahmen — bei falschen Vorschlägen dort
 nachstellen und die Tests ergänzen).
+
+## Nicht gemessen (1.0.7)
+
+Nicht gesehen: ob der Kantenschliff an echten Belegen trifft (Schatten,
+gewellte Ränder, Tisch mit Maserung — Stellschrauben `schwelle`, die 6 %/
+2,5 %, `stellen`), wie scharf 4200/3400 px wirklich drucken, ob der
+Speicher bei 20+ Seiten reicht, ob das Teilen-Blatt jetzt auf iPad UND
+iPhone die Apps zeigt (Popover-Anker oben rechts geschätzt), ob die
+Zwei-Finger-Geste in der Übersicht mit dem Rollen streitet und ob das
+Ziehen in der waagerechten Leiste gut geht.

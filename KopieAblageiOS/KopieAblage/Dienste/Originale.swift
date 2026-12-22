@@ -69,7 +69,7 @@ enum Originale {
                     try? fm.removeItem(at: ort)
                     try fm.createDirectory(at: ort, withIntermediateDirectories: true)
                     for (i, s) in paket.seiten.enumerated() {
-                        guard let jpeg = s.foto.jpegData(compressionQuality: 0.85) else { continue }
+                        guard let jpeg = s.foto.jpegData(compressionQuality: 0.9) else { continue }
                         try jpeg.write(to: ort.appendingPathComponent(dateiname(i)), options: .atomic)
                     }
                     let json = try JSONEncoder().encode(paket.seiten.map(\.angaben))

@@ -409,5 +409,62 @@ do {
            "Häufiger Absender im selben Ordner zählt voll")
 }
 
+// MARK: Kantenschliff
+
+do {
+    let wahr: [(Double, Double)] = [(100, 80), (500, 90), (495, 630), (95, 620)]
+    func innerhalb(_ x: Double, _ y: Double) -> Bool {
+        var vz = 0.0
+        for i in 0..<4 {
+            let a = wahr[i], b = wahr[(i + 1) % 4]
+            let k = (b.0 - a.0) * (y - a.1) - (b.1 - a.1) * (x - a.0)
+            if vz == 0 { vz = k } else if k * vz < 0 { return false }
+        }
+        return true
+    }
+    func bild(papier: UInt8, grund: UInt8) -> Graubild {
+        let w = 600, h = 700
+        var px = [UInt8](repeating: 0, count: w * h)
+        var zufall: UInt32 = 12345
+        for y in 0..<h {
+            for x in 0..<w {
+                zufall = zufall &* 1103515245 &+ 12345
+                let rauschen = Int((zufall >> 16) % 13) - 6
+                var wert = Int(innerhalb(Double(x), Double(y)) ? papier : grund) + rauschen
+                // „Text": kurze dunkle Striche nahe am oberen und linken Rand.
+                if innerhalb(Double(x), Double(y)) {
+                    if (100...112).contains(y), x % 14 < 8, x > 130, x < 460 { wert = 40 }
+                    if (120...128).contains(x), y % 16 < 9, y > 130, y < 580 { wert = 40 }
+                }
+                px[y * w + x] = UInt8(max(0, min(255, wert)))
+            }
+        }
+        return Graubild(breite: w, hoehe: h, pixel: px)
+    }
+    func viereck(_ p: [(Double, Double)]) -> Viereck {
+        Viereck(obenLinks: .init(x: p[0].0 / 600, y: p[0].1 / 700), obenRechts: .init(x: p[1].0 / 600, y: p[1].1 / 700),
+                untenRechts: .init(x: p[2].0 / 600, y: p[2].1 / 700), untenLinks: .init(x: p[3].0 / 600, y: p[3].1 / 700))
+    }
+    func abstand(_ v: Viereck) -> Double {
+        zip(v.punkte, wahr).map { hypot($0.x * 600 - $1.0, $0.y * 700 - $1.1) }.max() ?? 99
+    }
+    let tisch = bild(papier: 225, grund: 70)
+    let zuGross = viereck([(86, 64), (516, 76), (510, 646), (80, 636)])
+    let a = Kantenschliff.verfeinert(zuGross, in: tisch)
+    pruefe(abstand(a) <= 3, "Zu großer Rahmen wird an den Blattrand gezogen (\(abstand(a)) px)")
+    let zuKlein = viereck([(106, 87), (493, 97), (489, 623), (102, 613)])
+    let b = Kantenschliff.verfeinert(zuKlein, in: tisch)
+    pruefe(abstand(b) <= 3, "Zu kleiner Rahmen geht hinaus bis zum Rand (\(abstand(b)) px)")
+    let genau = Kantenschliff.verfeinert(viereck(wahr), in: tisch)
+    pruefe(abstand(genau) <= 2, "Richtiger Rahmen bleibt (\(abstand(genau)) px)")
+    // Heller Tisch: kein Sprung von hell nach dunkel — nichts ändern
+    // (die Textstriche dürfen nicht als Rand gelten).
+    let hell = bild(papier: 225, grund: 238)
+    pruefe(Kantenschliff.verfeinert(zuGross, in: hell) == zuGross, "Heller Tisch: Ecken bleiben")
+    let leer = Graubild(breite: 600, hoehe: 700, pixel: [UInt8](repeating: 128, count: 600 * 700))
+    pruefe(Kantenschliff.verfeinert(zuGross, in: leer) == zuGross, "Ohne Kontrast: Ecken bleiben")
+    pruefe(Kantenschliff.verfeinert(.ganz, in: tisch).flaeche > 0.5, "Ganzes Bild bleibt brauchbar")
+}
+
 print("\(geprueft) Prüfungen, \(fehler) Fehler")
 exit(fehler == 0 ? 0 : 1)

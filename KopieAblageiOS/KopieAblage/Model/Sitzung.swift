@@ -39,12 +39,21 @@ enum Groessenherkunft: String, Codable {
 @Observable
 final class Scanseite: Identifiable {
     let id = UUID()
-    /// Aufrecht, höchstens 3000 px — daraus werden Druck und PDF gerechnet.
+    /// Aufrecht, höchstens `arbeitskante` — daraus werden Druck und PDF gerechnet.
     private(set) var original: UIImage
     /// Kleiner (1400 px), für die Vorschau beim Verstellen der Regler.
     private(set) var klein: UIImage
-    /// `klein` mit der aktuellen Einstellung — das zeigt die Vorschau.
+    /// `klein` mit der aktuellen Einstellung — das zeigt die Vorschau beim
+    /// Verstellen; danach dieselbe Einstellung auf `fein` (scharf genug für
+    /// das große iPad, Lehre 1.0.6: 1400 px wirkten dort weich).
     var anzeige: UIImage
+    private(set) var fein: UIImage
+
+    /// Seit 1.0.7: 3400 px lange Kante (A4 ≈ 290 dpi) statt 3000, die
+    /// Quelle bis 4200 px (das volle 12-MP-Kamerabild bleibt ganz).
+    nonisolated static let arbeitskante: CGFloat = 3400
+    nonisolated static let quellkante: CGFloat = 4200
+    nonisolated static let feinkante: CGFloat = 2400
     var einstellung: Bildeinstellung
 
     /// Echte Größe in mm (geschätzt oder eingestellt) — so groß wird die
@@ -84,10 +93,13 @@ final class Scanseite: Identifiable {
     private var festeGroesse: CGSize?
 
     init(bild: UIImage, einstellung: Bildeinstellung) {
-        let o = Bildwerk.verkleinert(bild, kante: 3000)
-        let k = Bildwerk.verkleinert(o, kante: 1400)
+        let q = Bildwerk.gepackt(Bildwerk.verkleinert(bild, kante: Scanseite.quellkante))
+        let o = Bildwerk.gepackt(Bildwerk.verkleinert(q, kante: Scanseite.arbeitskante))
+        let f = Bildwerk.verkleinert(o, kante: Scanseite.feinkante)
+        let k = Bildwerk.verkleinert(f, kante: 1400)
         original = o
-        quelle = o
+        quelle = q
+        fein = f
         klein = k
         anzeige = k
         self.einstellung = einstellung
@@ -103,7 +115,7 @@ final class Scanseite: Identifiable {
         istFoto = eingang.foto
         festeGroesse = eingang.groesseMM
         if let q = eingang.quelle, let e = eingang.ecken {
-            quelle = Bildwerk.verkleinert(q, kante: 3000)
+            quelle = Bildwerk.gepackt(Bildwerk.verkleinert(q, kante: Scanseite.quellkante))
             ecken = e
             erkannteEcken = e
             vonFoto = true
@@ -134,8 +146,9 @@ final class Scanseite: Identifiable {
         bereit = false
         let bild = await Bildwerk.geradeGezogen(quelle, ecken: neu)
         guard ecken == neu else { return }   // inzwischen wieder verstellt
-        original = Bildwerk.verkleinert(bild, kante: 3000)
-        klein = Bildwerk.verkleinert(original, kante: 1400)
+        original = Bildwerk.gepackt(Bildwerk.verkleinert(bild, kante: Scanseite.arbeitskante))
+        fein = Bildwerk.verkleinert(original, kante: Scanseite.feinkante)
+        klein = Bildwerk.verkleinert(fein, kante: 1400)
         anzeige = klein
         schnelltext = []
         if let k = mmJePx {
@@ -222,12 +235,13 @@ final class Scanseite: Identifiable {
     /// Dreht Bild und Größe um 90° im Uhrzeigersinn.
     func drehen(bogen: Bogen) {
         let warGleich = quelle === original
-        original = Bildwerk.gedreht(original)
-        quelle = warGleich ? original : Bildwerk.gedreht(quelle)
+        original = Bildwerk.gepackt(Bildwerk.gedreht(original))
+        quelle = warGleich ? original : Bildwerk.gepackt(Bildwerk.gedreht(quelle))
         ecken = ecken.gedreht
         erkannteEcken = erkannteEcken?.gedreht
         festeGroesse = festeGroesse.map { CGSize(width: $0.height, height: $0.width) }
         klein = Bildwerk.gedreht(klein)
+        fein = Bildwerk.gedreht(fein)
         anzeige = Bildwerk.gedreht(anzeige)
         let b = originalBreite
         originalBreite = originalHoehe
@@ -242,7 +256,14 @@ final class Scanseite: Identifiable {
         let k = klein
         let fertig = await Task.detached(priority: .userInitiated) { Bildwerk.anwenden(e, auf: k) }.value
         // Inzwischen weiter verstellt? Dann kommt gleich die nächste Runde.
-        if e == einstellung { anzeige = fertig }
+        guard e == einstellung else { return }
+        anzeige = fertig
+        // Kurz Ruhe am Regler → dieselbe Einstellung in scharf.
+        try? await Task.sleep(for: .milliseconds(250))
+        guard !Task.isCancelled, e == einstellung else { return }
+        let f = fein
+        let scharf = await Task.detached(priority: .userInitiated) { Bildwerk.anwenden(e, auf: f) }.value
+        if e == einstellung, f === fein { anzeige = scharf }
     }
 
     /// Das Bild in voller Größe mit der Einstellung — für Druck und PDF.

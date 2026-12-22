@@ -228,8 +228,8 @@ final class Messkamera {
         var ecken = await Bildwerk.ecken(in: roh)
         // Weicht die Erkennung am großen Bild stark vom Live-Bild ab (ein
         // anderes Rechteck im Hintergrund), gilt, was man gesehen hat.
-        if let e = ecken, let l = gedrehtLive, weg(e, l) > 0.1 { ecken = l }
-        if ecken == nil { ecken = gedrehtLive }
+        if let e = ecken, let l = gedrehtLive, weg(e, l) > 0.1 { ecken = await Bildwerk.verfeinert(l, in: roh) }
+        if ecken == nil, let l = gedrehtLive { ecken = await Bildwerk.verfeinert(l, in: roh) }
         guard let e = ecken, e.flaeche > 0.04 else {
             return Eingangsbild(bild: roh)
         }
@@ -314,9 +314,10 @@ final class Messkamera {
     nonisolated private static func bild(_ puffer: Puffer, ausrichtung: CGImagePropertyOrientation) -> UIImage? {
         let ci = CIImage(cvPixelBuffer: puffer.p).oriented(ausrichtung)
         guard let cg = kontext.createCGImage(ci, from: ci.extent) else { return nil }
-        // Gleich auf die Arbeitsgröße — die Ecken sind relativ, und die
-        // Seite rechnet ohnehin mit höchstens 3000 px.
-        return Bildwerk.verkleinert(UIImage(cgImage: cg), kante: 3000)
+        // Das volle Kamerabild (12 MP = 4032 px) bleibt ganz — verkleinert
+        // wurde bis 1.0.6 auf 3000 px, das kostete Schärfe (Rückmeldung
+        // des Nutzers).
+        return Bildwerk.verkleinert(UIImage(cgImage: cg), kante: Scanseite.quellkante)
     }
 }
 
