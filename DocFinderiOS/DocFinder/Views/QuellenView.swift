@@ -127,14 +127,11 @@ struct Abgleichwahl: View {
 struct OneDriveView: View {
     @Environment(Zentrale.self) private var zentrale
     @Environment(\.dismiss) private var schliessen
-    @Environment(\.webAuthenticationSession) private var websitzung
     @AppStorage(MicrosoftEinstellung.schluessel) private var app = ""
     @State private var konto: Konto?
     @State private var name = "OneDrive"
     @State private var unterordner = ""
     @State private var abgleich = false
-    @State private var laeuft = false
-    @State private var fehler: String?
 
     var body: some View {
         NavigationStack {
@@ -154,11 +151,7 @@ struct OneDriveView: View {
                         }
                         .buttonStyle(.plain)
                     }
-                    Button { Task { await anmelden() } } label: {
-                        if laeuft { ProgressView().controlSize(.small) } else { Label("Bei Microsoft anmelden …", systemImage: "person.badge.plus") }
-                    }
-                    .disabled(laeuft || !MicrosoftEinstellung.eingerichtet)
-                    if let fehler { Text(fehler).font(.footnote).foregroundStyle(.red) }
+                    Anmeldeknopf(titel: "Bei Microsoft anmelden …") { konto = $0 }
                 }
                 Section {
                     TextField("Name", text: $name)
@@ -181,6 +174,25 @@ struct OneDriveView: View {
         }
         .frame(minWidth: 460, minHeight: 520)
     }
+}
+
+/// Anmeldung auf Microsofts eigener Seite; die App bekommt nur ein Token.
+struct Anmeldeknopf: View {
+    @Environment(Zentrale.self) private var zentrale
+    @Environment(\.webAuthenticationSession) private var websitzung
+    @AppStorage(MicrosoftEinstellung.schluessel) private var app = ""
+    var titel: LocalizedStringKey
+    var fertig: (Konto) -> Void
+    @State private var laeuft = false
+    @State private var fehler: String?
+
+    var body: some View {
+        Button { Task { await anmelden() } } label: {
+            if laeuft { ProgressView().controlSize(.small) } else { Label(titel, systemImage: "person.badge.plus") }
+        }
+        .disabled(laeuft || UUID(uuidString: app.trimmingCharacters(in: .whitespacesAndNewlines)) == nil)
+        if let fehler { Text(fehler).font(.footnote).foregroundStyle(.red) }
+    }
 
     private func anmelden() async {
         laeuft = true
@@ -191,7 +203,7 @@ struct OneDriveView: View {
             let rueckruf = try await websitzung.authenticate(
                 using: MicrosoftOAuth.anmeldeseite(app: MicrosoftEinstellung.app, pruefwort: wort, zustand: zustand),
                 callbackURLScheme: "docfinder", preferredBrowserSession: nil)
-            konto = try await zentrale.anmeldungAbschliessen(rueckruf, pruefwort: wort, zustand: zustand)
+            fertig(try await zentrale.anmeldungAbschliessen(rueckruf, pruefwort: wort, zustand: zustand))
         } catch let e as ASWebAuthenticationSessionError where e.code == .canceledLogin {
         } catch { fehler = error.localizedDescription }
     }

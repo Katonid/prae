@@ -144,7 +144,10 @@ final class Zentrale {
         for q in quellen where q.aktiv && q.rolle == .hauptgeraet && !beschaedigt.contains(q.id) {
             // Von Hand Angehaltenes läuft erst auf Knopfdruck weiter.
             if fortschritt[q.id]?.phase == .angehalten { continue }
-            let zuletzt = letzterVersuch[q.id] ?? Date(timeIntervalSince1970: statistik[q.id]?.letzterAbgleich ?? 0)
+            guard let s = statistik[q.id] else { continue }     // noch nicht gelesen
+            // Von einem Neustart unterbrochen? Dann gleich weiter.
+            if letzterVersuch[q.id] == nil, s.ausstehend > 0 { indizieren(q.id); continue }
+            let zuletzt = letzterVersuch[q.id] ?? Date(timeIntervalSince1970: s.letzterAbgleich)
             if Date().timeIntervalSince(zuletzt) > Double(minuten) * 60 { indizieren(q.id) }
         }
     }
@@ -421,6 +424,7 @@ final class Zentrale {
                 var q = m.quelle
                 q.rolle = .uebernommen
                 q.aktiv = quelle(id)?.aktiv ?? true
+                q.konto = quelle(id)?.konto          // Anmeldung gilt nur hier
                 if let i = quellen.firstIndex(where: { $0.id == id }) { quellen[i] = q } else { quellen.append(q) }
                 quellenSichern()
                 beschaedigt.remove(id)

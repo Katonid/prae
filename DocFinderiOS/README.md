@@ -1,0 +1,132 @@
+# DocFinder
+
+Findet Dokumente an dem, was **in** ihnen steht — über iCloud Drive,
+OneDrive, NAS und Festplatten hinweg. Der Mac liest einmal alles ein, iPhone
+und iPad übernehmen den fertigen Suchindex und suchen darin auch ohne Netz und
+bei ausgeschaltetem Mac.
+
+Voraussetzung: macOS 15, iOS/iPadOS 18, Xcode 16.4 oder neuer.
+
+## 1. In Xcode öffnen (einmalig)
+
+1. `DocFinderiOS/DocFinder.xcodeproj` öffnen. **Nicht** den Ordner
+   `Kernpruefung` — das ist nur der Prüfstand für die automatischen Tests.
+2. Ziel **DocFinder** → *Signing & Capabilities* → *iCloud*: Bei „iCloud
+   Documents“ muss der Haken sitzen und unter *Containers*
+   `iCloud.de.familie.docfinder` angehakt sein. Ist er rot: einmal auf den
+   Kreispfeil; fehlt er: mit **+** genau diesen Namen anlegen.
+
+Team und automatisches Signieren sind eingetragen.
+
+## 2. Auf den Mac
+
+Oben als Ziel **My Mac** wählen, **Run** (▶). Zum dauerhaften Benutzen:
+*Product › Archive* → *Distribute App* → *Custom* → *Copy App* bzw. *Direct
+Distribution*, dann in den Ordner „Programme“ ziehen — oder über TestFlight.
+In den Einstellungen gibt es „Beim Anmelden starten“.
+
+## 3. Auf iPhone und iPad
+
+Gerät als Ziel wählen, **Run** — oder beide Fassungen über TestFlight
+(*Archive* → *App Store Connect*).
+
+## 4. Quellen einbinden und indizieren
+
+Auf dem Mac: **Quellen** → **+** → **Ordner …** und wählen:
+
+| Was | Wo im Dateiwähler |
+|---|---|
+| iCloud Drive (ganz oder ein Ordner) | Seitenleiste „iCloud Drive“ |
+| OneDrive über die Microsoft-App | Seitenleiste „OneDrive“ |
+| Synology/NAS | erst im Finder verbinden (`⌘K`, `smb://…`), dann unter „Orte“ |
+| Festplatte, SSD, beliebiger Ordner | wie gewohnt |
+
+Die Indizierung **startet von selbst**. Zuerst sind alle Dateinamen
+durchsuchbar, dann kommen Office und Text, dann PDFs, zuletzt Bilder. Sie
+lässt sich jederzeit anhalten; nach einem Neustart geht es dort weiter, wo sie
+stand. Danach werden nur neue und geänderte Dateien gelesen (Vorgabe:
+stündlich). Bei geschlossenem Fenster läuft DocFinder in der Menüleiste weiter.
+
+## 5. Index auf iPhone und iPad übernehmen
+
+Je Quelle gibt es den Schalter **„Index auf meine anderen Geräte
+übertragen“** — beim Hinzufügen und später in der Quelle. Die Vorgabe ist
+**aus**: Der Index enthält den Text der Dokumente.
+
+- **Ein:** Eine Kopie des Index liegt in deiner privaten iCloud (im Behälter
+  der App, nicht sichtbar in iCloud Drive). iPhone und iPad mit derselben
+  Apple-ID holen sie beim Öffnen der App von selbst.
+- **Aus:** Der Index bleibt auf diesem Gerät. So für Dienstliches und
+  Schulisches. Beim Ausschalten werden vorhandene Kopien gelöscht.
+
+Will man auf iPhone oder iPad das **Original** öffnen, fragt DocFinder einmal
+je Quelle, wo der Ordner dort liegt. Der Text ist auch ohne das lesbar.
+
+Apple verschlüsselt iCloud-Daten bei der Übertragung und auf den Servern. Eine
+zusätzliche eigene Verschlüsselung hat die Kopie nicht. Wer auch Apple
+ausschließen will, schaltet in den iPhone-Einstellungen den „Erweiterten
+Datenschutz“ ein.
+
+## 6. OneDrive direkt (ohne die OneDrive-App)
+
+Der einfachere Weg ist Punkt 4: den Ordner der OneDrive-App wählen. Der
+direkte Weg lohnt, wenn nicht alles auf dem Mac liegen soll. Microsoft
+verlangt dafür eine eigene, kostenlose App-Registrierung:
+
+1. <https://entra.microsoft.com> → *Identität › Anwendungen ›
+   App-Registrierungen* → **Neue Registrierung**.
+2. Name „DocFinder“. Unterstützte Kontotypen: **Konten in einem beliebigen
+   Organisationsverzeichnis und persönliche Microsoft-Konten**.
+3. Umleitungs-URI: Plattform **Öffentlicher Client/nativ (mobil und
+   Desktop)**, Wert `docfinder://anmeldung`.
+4. *API-Berechtigungen* → Microsoft Graph → *Delegiert*: `Files.Read`,
+   `User.Read`, `offline_access`. Mehr nicht, keine Schreibrechte.
+5. Die **Anwendungs-ID (Client)** in DocFinder eintragen: *Quellen › + ›
+   OneDrive-Konto*. Sie ist kein Geheimnis. Ein „Clientgeheimnis“ braucht es
+   **nicht**.
+
+Mehrere Konten gehen nebeneinander. Bei Schul- oder Firmenkonten kann die
+Administration Apps sperren; DocFinder sagt dann, dass eine Freigabe fehlt.
+
+## Suchen
+
+| Eingabe | Findet |
+|---|---|
+| `miete strom` | beide Wörter irgendwo im Dokument |
+| `„große Bleiche“` | genau diese Wortfolge |
+| `Miete ODER Pacht`, `Miete \| Pacht` | eins von beiden |
+| `Rechnung -Telekom`, `Rechnung NICHT Telekom` | das eine ohne das andere |
+| `(Miete ODER Pacht) 2024` | mit Klammern |
+
+`versicher` findet auch „Kranken**versicher**ung“ (abschaltbar unter
+*Genauigkeit*). Müller = Mueller, Straße = Strasse. Am Zeilenende getrennte
+Wörter werden zusammengesetzt. „Schreibfehler tolerieren“ verzeiht 1 bis 2
+Buchstaben, auch solche der Texterkennung.
+
+## Stand: was geprüft ist und was nicht
+
+**Automatisch getestet** (`Kernpruefung/`, läuft bei jeder Änderung auf einem
+Mac in GitHub Actions, nur mit erfundenen Dokumenten): alle Formen der Suche;
+Lesen von PDF, DOCX, XLSX, PPTX, DOC, XLS, PPT, ODT, ODS, ODP, RTF, HTML, EML,
+Text; Texterkennung auf gescannten PDF-Seiten und Bildern; Umbenennen,
+Verschieben, Ändern, Löschen; Anhalten und Fortsetzen; nicht erreichbares
+Laufwerk; Übertragung auf ein zweites Gerät samt Abbruch, Beschädigung,
+Rückzug und Gerätewechsel. Der OneDrive-Ablauf ist gegen eine
+**nachgespielte** Schnittstelle getestet.
+
+**Nur übersetzt, noch auf keinem Gerät ausprobiert:** Oberfläche, Signieren,
+echte iCloud, echte Microsoft-Anmeldung, Laden und Wieder-Auslagern von
+Dateien, die nur in der Cloud liegen, NAS nach Neustart.
+
+**Mit Einschränkung:** Pages/Numbers/Keynote — Apple legt das Format nicht
+offen; geprüft nur mit nachgebauten Daten. Alte PPT: ohne Tabelleninhalte in
+eingebetteten Objekten.
+
+**Noch nicht vorhanden:** SharePoint und mit dir geteilte OneDrive-Dateien,
+Dropbox, Google Drive, WebDAV; Outlook-MSG; Indizieren im Hintergrund auf
+iPhone/iPad (lässt iOS für so lange Arbeiten nicht zu); andere Sprachen.
+
+**Gemessen** (Linux-Rechner, 100.000 erfundene Dokumente mit je 250 Wörtern):
+übliche Suchen 0,1–0,3 s; sehr allgemeine Silben wie „ung“ 2 s, drei
+sehr allgemeine Wörter zusammen 7 s. Index 603 MB, Übertragungskopie 190 MB.
+Echte Bestände haben mehr Text je Dokument und werden entsprechend größer.

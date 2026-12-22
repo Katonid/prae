@@ -41,8 +41,9 @@ struct QuelleView: View {
             }
             if q.art == .onedriveKonto {
                 LabeledContent("Anmeldung") {
-                    Text(zentrale.konten.contains { $0.id == q.konto } ? "Angemeldet" : "Auf diesem Gerät nicht angemeldet")
+                    Text(zentrale.konten.first { $0.id == q.konto }?.name ?? "Auf diesem Gerät nicht angemeldet")
                 }
+                Anmeldeknopf(titel: "Bei Microsoft (neu) anmelden …") { zentrale.kontoZuordnen(id, $0) }
             } else {
                 LabeledContent("Ordner auf diesem Gerät") { Text(zentrale.lesezeichen.hat(id) ? "Zugeordnet" : "Nicht zugeordnet") }
                 Button(zentrale.lesezeichen.hat(id) ? "Ordner neu zuordnen …" : "Ordner zuordnen …") { ordnerwahl = true }
