@@ -35,7 +35,8 @@ struct SeitenView: View {
     static let kachelBereich: ClosedRange<Double> = 140...620
 
     private var spalten: [GridItem] {
-        [GridItem(.adaptive(minimum: kachel, maximum: kachel * 1.35), spacing: 18, alignment: .top)]
+        let breite = CGFloat(kachel)
+        return [GridItem(.adaptive(minimum: breite, maximum: breite * 1.35), spacing: 18, alignment: .top)]
     }
 
     var body: some View {
@@ -48,17 +49,7 @@ struct SeitenView: View {
 
                     LazyVGrid(columns: spalten, spacing: 22) {
                         ForEach(Array(sitzung.seiten.enumerated()), id: \.element.id) { i, s in
-                            karte(s, nummer: i + 1)
-                                .onDrag {
-                                    gezogen = s
-                                    return NSItemProvider(object: s.id.uuidString as NSString)
-                                } preview: {
-                                    Image(uiImage: s.anzeige)
-                                        .resizable()
-                                        .scaledToFit()
-                                        .frame(width: min(kachel, 220))
-                                }
-                                .onDrop(of: [.text], delegate: Umsortieren(ziel: s, sitzung: sitzung, gezogen: $gezogen))
+                            ziehbar(s, nummer: i + 1)
                         }
                         hinzufuegenKarte
                     }
@@ -77,7 +68,8 @@ struct SeitenView: View {
                     .onChanged { w in
                         let start = kachelBeimZoom ?? kachel
                         if kachelBeimZoom == nil { kachelBeimZoom = kachel }
-                        kachel = min(max(start * w.magnification, Self.kachelBereich.lowerBound), Self.kachelBereich.upperBound)
+                        let neu = start * Double(w.magnification)
+                        kachel = min(max(neu, Self.kachelBereich.lowerBound), Self.kachelBereich.upperBound)
                     }
                     .onEnded { _ in kachelBeimZoom = nil }
             )
@@ -174,6 +166,24 @@ struct SeitenView: View {
 
     // MARK: Karten
 
+    private var vorschauBreite: CGFloat { CGFloat(min(kachel, 220)) }
+    private var kartenHoehe: CGFloat { CGFloat(kachel * 1.6) }
+
+    /// Eine Karte, die sich zum Umsortieren ziehen lässt.
+    private func ziehbar(_ s: Scanseite, nummer: Int) -> some View {
+        karte(s, nummer: nummer)
+            .onDrag {
+                gezogen = s
+                return NSItemProvider(object: s.id.uuidString as NSString)
+            } preview: {
+                Image(uiImage: s.anzeige)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: vorschauBreite)
+            }
+            .onDrop(of: [.text], delegate: Umsortieren(ziel: s, sitzung: sitzung, gezogen: $gezogen))
+    }
+
     private func karte(_ s: Scanseite, nummer: Int) -> some View {
         let letzte = nummer == sitzung.seiten.count
         return VStack(spacing: 8) {
@@ -188,7 +198,7 @@ struct SeitenView: View {
                 .overlay {
                     if !s.bereit { Scanstrahl() }
                 }
-                .frame(maxHeight: kachel * 1.6)
+                .frame(maxHeight: kartenHoehe)
                 .opacity(gezogen?.id == s.id ? 0.35 : 1)
                 .scaleEffect(gezogen?.id == s.id ? 0.94 : 1)
             }
