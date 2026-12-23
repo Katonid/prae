@@ -15,7 +15,7 @@ struct Ordnerquelle: Quellenanbieter {
     var wartezeit: TimeInterval = 600
 
     /// Ordner, die wie eine einzige Datei behandelt werden.
-    static let dokumentpakete: Set<String> = ["pages", "numbers", "key"]
+    static let dokumentpakete: Set<String> = ["pages", "numbers", "key", "epub"]
     /// Ordner, in die nicht hineingesehen wird.
     static let verschlossen: Set<String> = [
         "app", "photoslibrary", "photolibrary", "bundle", "framework", "xcodeproj", "xcworkspace", "playground", "musiclibrary",

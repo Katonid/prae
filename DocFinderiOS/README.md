@@ -51,6 +51,20 @@ lässt sich jederzeit anhalten; nach einem Neustart geht es dort weiter, wo sie
 stand. Danach werden nur neue und geänderte Dateien gelesen (Vorgabe:
 stündlich). Bei geschlossenem Fenster läuft DocFinder in der Menüleiste weiter.
 
+### Welche Quelle zuerst?
+
+Es wird immer eine Quelle zur Zeit eingelesen, in der Reihenfolge der Liste.
+Quellen lassen sich dort **verschieben**. **Jetzt zuerst einlesen** (in der
+Quelle oder per Rechtsklick/langem Druck) unterbricht die laufende Quelle; sie
+macht danach dort weiter, wo sie stand. Die Reihenfolge übersteht Neustarts.
+
+### E-Books
+
+Gelesen werden EPUB, Kindle (MOBI, AZW, AZW3, PRC) und FB2; als Fundstelle
+steht das Kapitel dabei. **Gekaufte Bücher mit Kopierschutz** (Apple Books,
+Amazon, Adobe) sind nur über den Dateinamen zu finden, ebenso KFX. Auf iPhone
+und iPad öffnet der Pfeil das Teilen-Blatt, dort „Bücher“ wählen.
+
 ### Ganzes iCloud Drive
 
 In der Seitenleiste des Dialogs **iCloud Drive** anklicken und **Auswählen**.
@@ -146,6 +160,7 @@ Buchstaben, auch solche der Texterkennung.
 **Automatisch getestet** (`Kernpruefung/`, läuft bei jeder Änderung auf einem
 Mac in GitHub Actions, nur mit erfundenen Dokumenten): alle Formen der Suche;
 Lesen von PDF, DOCX, XLSX, PPTX, DOC, XLS, PPT, ODT, ODS, ODP, RTF, HTML, EML,
+EPUB, MOBI, AZW3, FB2 (mit Calibre erzeugte Bücher),
 Text; Texterkennung auf gescannten PDF-Seiten und Bildern; Umbenennen,
 Verschieben, Ändern, Löschen; Anhalten und Fortsetzen; nicht erreichbares
 Laufwerk; Übertragung auf ein zweites Gerät samt Abbruch, Beschädigung,

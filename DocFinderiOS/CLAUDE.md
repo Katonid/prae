@@ -34,6 +34,20 @@
 - Neues Format: Leser in `Kern/Formate`, Eintrag in `Formate.leser` UND
   `Formatgruppe`. Neue Quelle: `Quellenart` + Umsetzung von
   `Quellenanbieter` + Zweig in `Zentrale.anbieter`.
+- **Ein neues Format liest auch alte Bestände nach:** `laufVorbereiten` stellt
+  Dokumente wieder an, die mit genau dem Hinweis „Format … wird nicht gelesen“
+  liegen. Wortlaut von `formatHinweis` deshalb nicht ändern, ohne das
+  mitzuziehen.
+- **Reihenfolge der Quellen = `Zentrale.quellen`** (gespeichert, verschiebbar).
+  `Kern/Laufplan.swift` wählt danach; `vorziehen` unterbricht und stellt das
+  Unterbrochene wieder an. Die Automatik beginnt erst, wenn die Statistik
+  ALLER Quellen geladen ist — sonst gewinnt nach einem Neustart der Zufall
+  (Meldung des Nutzers, 1.0.1).
+- **E-Books** (`EBuch.swift`): EPUB auch als Ordner (Apple Bücher), darum in
+  `Ordnerquelle.dokumentpakete`. Kopierschutz wird genannt, nie umgangen;
+  `encryption.xml` allein heißt noch nichts (verschleierte Schriften). Nicht
+  gelesen: KFX und die HUFF/CDIC-Packung. Proben `buch.*` stammen aus Calibre
+  (`ebook-convert buch.html buch.epub`; MOBI mit `--mobi-file-type both`).
 - Testproben erzeugt `Kernpruefung/Tests/proben-erzeugen.py` (LibreOffice).
   Nur Erfundenes, nie echte Dokumente.
 
@@ -95,9 +109,10 @@
   iCloud), Bildschirm mit Vision lesen, per CGEvent klicken — die
   Bedienungshilfen liefern für SwiftUI-Knöpfe keine Namen.
 
-## Nicht gemessen (Stand 1.0.1)
+## Nicht gemessen (Stand 1.0.2)
 
 Auf dem Mac des Nutzers startet die App (1.0.0). Offen: Signieren auf iOS, echter Abgleich, echte Microsoft-Anmeldung, `evictUbiquitousItem`
 unter reinem Leserecht, Öffnen aus dem Lese-Sandkasten in Word/Vorschau
 (könnte dort schreibgeschützt ankommen — Ausweg „Im Finder zeigen“),
-Lesezeichen auf NAS nach Neustart, echte Pages/Numbers/Keynote-Dateien.
+Lesezeichen auf NAS nach Neustart, echte Pages/Numbers/Keynote-Dateien,
+E-Books aus anderer Quelle als Calibre, das Teilen-Blatt für E-Books.

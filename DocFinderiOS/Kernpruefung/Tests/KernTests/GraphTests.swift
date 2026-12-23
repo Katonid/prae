@@ -6,6 +6,8 @@ import FoundationNetworking
 
 /// Spielt Microsoft Graph nach — kein Netz, keine echten Konten.
 final class Attrappe: Netz, Tokenquelle, @unchecked Sendable {
+    /// Der Indexierer fragt mehrgleisig; ohne Schloss stürzt der Test ab und zu ab.
+    private let schloss = NSLock()
     var antworten: [(Int, String, [String: String])] = []
     var anfragen: [URLRequest] = []
     var erneuert = 0
@@ -15,13 +17,14 @@ final class Attrappe: Netz, Tokenquelle, @unchecked Sendable {
     func dazu(_ text: String) { dazu(200, text) }
     func dazu(_ code: Int, _ text: String, _ kopf: [String: String] = [:]) { antworten.append((code, text, kopf)) }
     func senden(_ a: URLRequest) async throws -> (Data, HTTPURLResponse) {
-        anfragen.append(a)
+        schloss.withLock { anfragen.append(a) }
         let s = a.url!.absoluteString
         if let id = s.components(separatedBy: "/items/").dropFirst().first, dateien[id] != nil {
             return (Data("{\"@microsoft.graph.downloadUrl\":\"https://ablage.example/\(id)\"}".utf8), antwort(a, 200, [:]))
         }
-        guard !antworten.isEmpty else { throw URLError(.notConnectedToInternet) }
-        let (c, t, k) = antworten.removeFirst()
+        guard let (c, t, k) = schloss.withLock({ antworten.isEmpty ? nil : antworten.removeFirst() }) else {
+            throw URLError(.notConnectedToInternet)
+        }
         return (Data(t.utf8), antwort(a, c, k))
     }
     func laden(_ a: URLRequest) async throws -> (URL, HTTPURLResponse) {
@@ -35,8 +38,7 @@ final class Attrappe: Netz, Tokenquelle, @unchecked Sendable {
     }
     func token(erneuern: Bool) async throws -> String {
         if let tokenFehler { throw tokenFehler }
-        if erneuern { erneuert += 1 }
-        return "t\(erneuert)"
+        return schloss.withLock { if erneuern { erneuert += 1 }; return "t\(erneuert)" }
     }
 }
 

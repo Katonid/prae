@@ -24,7 +24,19 @@ struct QuellenView: View {
 
     var body: some View {
         List(selection: $auswahl) {
-            ForEach(zentrale.quellen) { q in Quellenzeile(quelle: q).tag(q.id) }
+            ForEach(zentrale.quellen) { q in
+                Quellenzeile(quelle: q).tag(q.id)
+                    .contextMenu {
+                        if q.rolle == .hauptgeraet, q.aktiv, zentrale.laufend != q.id {
+                            Button("Jetzt zuerst einlesen", systemImage: "arrow.up.to.line") { zentrale.vorziehen(q.id) }
+                        }
+                    }
+            }
+            .onMove { zentrale.verschieben($0, nach: $1) }
+            if zentrale.quellen.count(where: { $0.rolle == .hauptgeraet }) > 1 {
+                Text("Eingelesen wird von oben nach unten, immer eine Quelle zur Zeit. Zum Ändern verschieben.")
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
             if zentrale.ausgeblendete > 0 {
                 Button("Entfernte Quellen anderer Geräte wieder zeigen") { zentrale.ausgeblendeteZeigen() }.font(.footnote)
             }
