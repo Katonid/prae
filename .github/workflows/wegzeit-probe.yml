@@ -45,6 +45,17 @@ jobs:
           a='        stelle = 0\n        ausgabe += 1\n    }\n\n    var gewaehlt'
           assert a in s
           open(p,'w').write(s.replace(a,a.replace('stelle = 0','stelle = (verlauf?.laenge ?? 0) * UserDefaults.standard.double(forKey: "probe")\n        Task { try? await Task.sleep(for: .seconds(70)); let q = UserDefaults.standard.double(forKey: "danach"); if q > 0 { stelle = (verlauf?.laenge ?? 0) * q } }')))
+          p='WegzeitiOS/Wegzeit/Views/Kartenansicht.swift'; s=open(p).read()
+          for k in ('MKImageryMapConfiguration','MKHybridMapConfiguration'):
+              a=f'return {k}(elevationStyle: .realistic)'; assert a in s
+              s=s.replace(a,f'return {k}(elevationStyle: UserDefaults.standard.bool(forKey: "flach") ? .flat : .realistic)')
+          open(p,'w').write(s)
+          p='WegzeitiOS/Wegzeit/Views/KarteView.swift'; s=open(p).read()
+          a='            let r = MKMultiPolylineRenderer(multiPolyline: linie)\n'; assert a in s
+          s=s.replace(a,'            let einzeln = UserDefaults.standard.bool(forKey: "einzeln")\n            let r: MKOverlayPathRenderer = einzeln ? MKPolylineRenderer(polyline: linie.polylines[0]) : MKMultiPolylineRenderer(multiPolyline: linie)\n')
+          a='level: .aboveLabels)\n\n            zeichen'; assert a in s
+          s=s.replace(a,'level: UserDefaults.standard.bool(forKey: "strassen") ? .aboveRoads : .aboveLabels)\n\n            zeichen')
+          open(p,'w').write(s)
           P
       - name: Bauen und ansehen
         run: |
@@ -68,17 +79,13 @@ jobs:
           foto $T 0-leer 30
           cp *.gpx "$(xcrun simctl get_app_container $T $B data)/Documents/"
           W="Wanderung Tegelberg.gpx"
-          foto $T 1-karte 45 -zuletzt "$W" -probe 0.2
-          foto $T 2-satellit-a 45 -zuletzt "$W" -probe 0.8 -ansicht satellit -pausenUeberspringen YES
-          g 60 sample Wegzeit 3 -file bilder/satellit-sample.txt >/dev/null || true
-          sleep 20; g 45 xcrun simctl io $T screenshot bilder/2-satellit-b.png || true
-          foto $T 4-rad-a 60 -zuletzt "Zwei Tage.gpx" -probe 0.99 -ansicht rad
-          sleep 45; g 45 xcrun simctl io $T screenshot bilder/4-rad-b.png || true
-          foto $T 5-banff-hybrid 60 -zuletzt "Banff.gpx" -probe 0.2 -danach 0.8 -ansicht hybrid
-          sleep 30; g 45 xcrun simctl io $T screenshot bilder/5-banff-bewegt.png || true
-          mkdir -p /tmp/neu; sed 's/Banff/Neu/' Banff.gpx > /tmp/neu/Neu.gpx
-          g 150 xcrun simctl openurl $T "file:///tmp/neu/Neu.gpx" || true
-          for k in a b; do sleep 45; g 45 xcrun simctl io $T screenshot bilder/7-oeffnen-$k.png || true; done
+          W="Banff.gpx"
+          foto $T 1-real 50 -zuletzt "$W" -ansicht hybrid
+          foto $T 2-flach 50 -zuletzt "$W" -ansicht hybrid -flach YES
+          foto $T 3-einzeln 50 -zuletzt "$W" -ansicht hybrid -einzeln YES
+          foto $T 4-strassen 50 -zuletzt "$W" -ansicht hybrid -strassen YES
+          foto $T 5-satflach 50 -zuletzt "$W" -ansicht satellit -flach YES
+          foto $T 6-karte 50 -zuletzt "$W" -ansicht karte
           cp ~/Library/Logs/DiagnosticReports/*Wegzeit* bilder/ 2>/dev/null || true
           for f in bilder/*.png; do sips -Z 1100 "$f" >/dev/null; done
       - uses: actions/upload-artifact@v4
