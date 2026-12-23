@@ -25,11 +25,13 @@ enum Kartenansicht: String, CaseIterable, Identifiable {
     }
 
     /// Apples Kartenart; unter einer freien Karte liegt die flache.
+    /// Satellitenbilder NICHT mit `.realistic`: Darauf zeichnet MapKit die
+    /// Tracklinie um ein Mehrfaches zu dick (im Simulator verglichen).
     var grundkarte: MKMapConfiguration {
         switch self {
         case .karte: return MKStandardMapConfiguration(elevationStyle: .realistic)
-        case .satellit: return MKImageryMapConfiguration(elevationStyle: .realistic)
-        case .hybrid: return MKHybridMapConfiguration(elevationStyle: .realistic)
+        case .satellit: return MKImageryMapConfiguration(elevationStyle: .flat)
+        case .hybrid: return MKHybridMapConfiguration(elevationStyle: .flat)
         case .gelaende, .rad: return MKStandardMapConfiguration(elevationStyle: .flat)
         }
     }

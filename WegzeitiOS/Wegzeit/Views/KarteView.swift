@@ -40,10 +40,8 @@ struct KarteView: UIViewRepresentable {
         }
     }
 
-    /// Eine Karte ohne Größe kennt keinen Maßstab: Linien, die dann schon
-    /// dazukommen, zeichnet MapKit für den falschen und vergrößert sie nur –
-    /// sie stehen viel zu dick da. Der Auftrag wartet deshalb auf das erste
-    /// Layout.
+    /// Eine Karte ohne Größe kann keinen Ausschnitt einpassen. Der Auftrag
+    /// wartet deshalb auf das erste Layout.
     final class Karte: MKMapView {
         var sobaldSichtbar: (() -> Void)? {
             didSet { ausfuehren() }
@@ -102,7 +100,6 @@ struct KarteView: UIViewRepresentable {
             linien.append(Linie(track.abschnitte, .rand))
             let linie = Linie(track.abschnitte, .track)
             linien.append(linie)
-            // Erst der Ausschnitt, dann die Linien – aus demselben Grund.
             rahmen = linie.boundingMapRect
             zeigeAlles(auf: karte, bewegt: false)
             karte.addOverlays(linien, level: .aboveLabels)

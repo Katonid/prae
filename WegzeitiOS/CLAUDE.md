@@ -42,3 +42,7 @@
 - Abgeschnittene Dateien werden bis zur Bruchstelle gezeigt. Der Parser
   meldet das Abbrechen nicht überall als Fehler — deshalb zählen auch die
   offenen Marken (`pfad`).
+- **Satellit und Hybrid bleiben auf `elevationStyle: .flat`.** Mit
+  `.realistic` zeichnet MapKit die Tracklinie dort um ein Mehrfaches zu dick
+  (im Simulator bei gleichem Track verglichen; Zeichenart und Ebene der
+  Linie waren ohne Einfluss). Preis: kein plastisches Gelände beim Kippen.
