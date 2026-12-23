@@ -13,13 +13,14 @@
   Name ist ein Vorschlag, den der Nutzer nicht ausgesucht hat; ändern über
   `INFOPLIST_KEY_CFBundleDisplayName` und den Titel in `HauptView`.
 - **Versionierung:** Patch + Build je +1 bei jeder neuen Fassung (Debug und
-  Release). Erste Fassung: 1.0.0 (1).
+  Release). Erste Fassung: 1.0.0 (1); iCloud: 1.0.1 (2).
 - **iOS 18**, nicht 26: Der Mac mini läuft mit macOS 15.7, und Catalyst mit
   iOS 18 startet dort. Keine Schnittstellen ab iOS 26 ohne `#available`.
-- Mac Catalyst mit eigener Rechte-Datei (`Config/Wegzeit-Mac.entitlements`);
-  iOS hat bewusst KEINE. Post-Action für den Mac mini ist eingetragen.
-- **Kein iCloud-Abgleich** (nicht verlangt). Eingelesenes liegt als Kopie im
-  Dokumente-Ordner, sichtbar in der Dateien-App.
+- Mac Catalyst mit eigener Rechte-Datei (`Config/Wegzeit-Mac.entitlements`;
+  iOS: `Config/Wegzeit.entitlements`). Post-Action für den Mac mini ist eingetragen.
+- **iCloud seit 1.0.1 (2)** (Ansage des Nutzers, 12/2026: ein importierter
+  Track soll sich „auch auf all meine anderen Geräte über die iCloud
+  verteilen"). Siehe „iCloud".
 
 ## Aufbau
 
@@ -46,3 +47,24 @@
   `.realistic` zeichnet MapKit die Tracklinie dort um ein Mehrfaches zu dick
   (im Simulator bei gleichem Track verglichen; Zeichenart und Ebene der
   Linie waren ohne Einfluss). Preis: kein plastisches Gelände beim Kippen.
+
+## iCloud (1.0.1)
+
+- Bauweise wie „Kopie & Ablage": Dateien in iCloud Drive (`CloudDocuments`),
+  Behälter `iCloud.de.familie.wegzeit`, sichtbarer Ordner „Wegzeit". Kein
+  CloudKit, kein Schlüssel-Wert-Speicher — nur Rechte, die die App-Id trägt.
+  Abgeglichen werden nur die GPX-Dateien, nicht Kartenansicht und Regler.
+- Einmalig in Xcode: Ziel → Signing & Capabilities → iCloud → „iCloud
+  Documents", Container anhaken bzw. anlegen. Der Bau in GitHub Actions
+  sagt darüber nichts.
+- `Ablage` zeigt erst den Ordner auf dem Gerät und schaltet um, sobald der
+  Behälter gefunden ist. **Erst umschalten, dann umziehen** — sonst bliebe
+  liegen, was währenddessen eingelesen wird. Ohne iCloud bleibt alles auf dem
+  Gerät; der Grund steht unter der Dateiliste, und bei jeder Rückkehr in die
+  App wird neu gesucht.
+- Namen vergibt `Kern/Ablageplatz.swift`: gleicher Name und gleicher Inhalt
+  = dieselbe Datei, sonst „Name 2". Wurde dieselbe Datei auf zwei Geräten
+  eingelesen, bevor die Wolke dem zweiten bekannt war, kann sie doppelt
+  erscheinen (iCloud benennt dann selbst um).
+- **Nicht gemessen:** der Abgleich zwischen echten Geräten. Der Simulator hat
+  kein iCloud und prüft nur den Weg ohne.

@@ -100,6 +100,17 @@ pruefe("Kein GPX", lies("<html><body/></html>") == nil && lies("hallo") == nil &
 do { _ = try GPXLeser.lesen(Data(gpx("").utf8)); pruefe("Leer", false) }
 catch { pruefe("Leer: eigene Meldung", (error as? GPXFehler) == .ohneStrecke) }
 
+// Name in der Ablage
+let voll = ["Tour.gpx": Data("a".utf8), "Tour 2.gpx": Data("b".utf8), "Fern.gpx": nil]
+func platz(_ stamm: String, _ s: String) -> Ablageplatz {
+    Ablageplatz.suchen(stamm: stamm, daten: Data(s.utf8), belegt: { voll.keys.contains($0) }, inhalt: { voll[$0] ?? nil })
+}
+pruefe("Ablage: freier Name", platz("Neu", "a") == .frei("Neu.gpx"))
+pruefe("Ablage: dieselbe Datei nicht doppelt", platz("Tour", "a") == .schonDa("Tour.gpx"))
+pruefe("Ablage: dieselbe Datei unter „2“", platz("Tour", "b") == .schonDa("Tour 2.gpx"))
+pruefe("Ablage: gleicher Name, anderer Inhalt", platz("Tour", "c") == .frei("Tour 3.gpx"))
+pruefe("Ablage: Vorhandenes nicht lesbar", platz("Fern", "a") == .frei("Fern 2.gpx"))
+
 // Tempo
 var viele = ""
 for i in 0..<50_000 {

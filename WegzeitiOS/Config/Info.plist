@@ -12,7 +12,21 @@
 		<string>de</string>
 	</array>
 
-	<!-- Die eingelesenen Dateien in der Dateien-App zeigen. -->
+	<!-- Der Ordner „Wegzeit“ in iCloud Drive (Rechte: Config/*.entitlements). -->
+	<key>NSUbiquitousContainers</key>
+	<dict>
+		<key>iCloud.de.familie.wegzeit</key>
+		<dict>
+			<key>NSUbiquitousContainerIsDocumentScopePublic</key>
+			<true/>
+			<key>NSUbiquitousContainerName</key>
+			<string>Wegzeit</string>
+			<key>NSUbiquitousContainerSupportedFolderLevels</key>
+			<string>Any</string>
+		</dict>
+	</dict>
+
+	<!-- Ohne iCloud: die eingelesenen Dateien in der Dateien-App zeigen. -->
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>

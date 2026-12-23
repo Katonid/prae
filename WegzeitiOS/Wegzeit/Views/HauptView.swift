@@ -4,6 +4,7 @@ import UniformTypeIdentifiers
 struct HauptView: View {
     @Environment(Modell.self) private var modell
     @Environment(\.verticalSizeClass) private var hoehe
+    @Environment(\.scenePhase) private var phase
     @AppStorage("ansicht") private var ansicht = Kartenansicht.karte
     @State private var waehltDatei = false
     @State private var zeigtListe = false
@@ -50,7 +51,10 @@ struct HauptView: View {
             zeigtListe = false
             modell.einlesen([adresse])
         }
-        .task { modell.zuletztOeffnen() }
+        // Auch bei der Rückkehr: iCloud kann inzwischen eingeschaltet sein.
+        .task(id: phase) {
+            if phase == .active { await modell.starten() }
+        }
     }
 
     private var titel: String {
@@ -119,7 +123,6 @@ struct DateilisteView: View {
     let neueOeffnen: () -> Void
     @Environment(Modell.self) private var modell
     @Environment(\.dismiss) private var schliessen
-    @State private var namen: [String] = []
     @State private var willOeffnen = false
 
     var body: some View {
@@ -129,12 +132,12 @@ struct DateilisteView: View {
                     willOeffnen = true
                     schliessen()
                 }
-                if !namen.isEmpty {
-                    Section("Eingelesen") {
-                        ForEach(namen, id: \.self) { name in
-                            zeile(name)
-                        }
-                    }
+                Section {
+                    ForEach(modell.ablage.eintraege) { zeile($0) }
+                } header: {
+                    if !modell.ablage.eintraege.isEmpty { Text("Eingelesen") }
+                } footer: {
+                    Text(ortstext)
                 }
             }
             .navigationTitle("Dateien")
@@ -145,13 +148,22 @@ struct DateilisteView: View {
                 }
             }
         }
-        .onAppear { namen = Ablage.namen() }
+        .onAppear { modell.ablage.neuLaden() }
         // Der Dateiwähler geht erst auf, wenn dieses Blatt ganz zu ist.
         .onDisappear { if willOeffnen { neueOeffnen() } }
     }
 
-    private func zeile(_ name: String) -> some View {
-        Button {
+    private var ortstext: String {
+        switch modell.ablage.ort {
+        case .suche: "iCloud wird gesucht …"
+        case .wolke: "Liegt in iCloud Drive im Ordner „Wegzeit“ und erscheint auf allen deinen Geräten. Auch Löschen gilt überall."
+        case .geraet(let grund): "\(grund) Die Dateien liegen nur auf diesem Gerät."
+        }
+    }
+
+    private func zeile(_ eintrag: Ablage.Eintrag) -> some View {
+        let name = eintrag.name
+        return Button {
             modell.oeffnen(name)
             schliessen()
         } label: {
@@ -159,6 +171,11 @@ struct DateilisteView: View {
                 Text((name as NSString).deletingPathExtension)
                     .foregroundStyle(Color.primary)
                 Spacer()
+                if !eintrag.geladen {
+                    Image(systemName: "icloud.and.arrow.down")
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel("Wird aus iCloud geladen")
+                }
                 if name == modell.dateiname {
                     Image(systemName: "checkmark").accessibilityLabel("Geöffnet")
                 }
@@ -173,7 +190,6 @@ struct DateilisteView: View {
     }
 
     private func loeschen(_ name: String) {
-        modell.loeschen(name)
-        namen = Ablage.namen()
+        Task { await modell.loeschen(name) }
     }
 }
