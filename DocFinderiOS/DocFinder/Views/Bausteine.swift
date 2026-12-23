@@ -27,6 +27,7 @@ extension Formatgruppe {
         case .text: return "doc.text"
         case .tabelle: return "tablecells"
         case .praesentation: return "rectangle.on.rectangle"
+        case .ebuch: return "book"
         case .bild: return "photo"
         case .mail: return "envelope"
         case .web: return "chevron.left.forwardslash.chevron.right"
@@ -38,6 +39,7 @@ extension Formatgruppe {
         case .text: return .blue
         case .tabelle: return .green
         case .praesentation: return .orange
+        case .ebuch: return .brown
         case .bild: return .purple
         case .mail: return .teal
         case .web: return .gray
@@ -49,6 +51,7 @@ extension Formatgruppe {
         case .text: return "Textdokumente"
         case .tabelle: return "Tabellen"
         case .praesentation: return "Präsentationen"
+        case .ebuch: return "E-Books"
         case .bild: return "Bilder"
         case .mail: return "E-Mails"
         case .web: return "Web und Daten"

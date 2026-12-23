@@ -132,15 +132,27 @@ private struct Laufabschnitt: View {
                 }
                 Button("Anhalten", systemImage: "pause") { zentrale.anhalten(quelle.id) }
             } else if zentrale.warteschlange.contains(quelle.id) {
-                Text("Wartet, bis eine andere Quelle fertig ist")
+                if zentrale.plan.wechselt, zentrale.quellen.first(where: { zentrale.warteschlange.contains($0.id) })?.id == quelle.id {
+                    Text("Gleich dran. Die angefangene Datei wird noch zu Ende gelesen.")
+                } else {
+                    Text("Wartet, bis eine andere Quelle fertig ist")
+                    Button("Jetzt zuerst einlesen", systemImage: "arrow.up.to.line") { zentrale.vorziehen(quelle.id) }
+                }
                 Button("Nicht mehr warten") { zentrale.anhalten(quelle.id) }
             } else {
                 if f?.phase == .fehler, let m = f?.meldung { Label(m, systemImage: "exclamationmark.triangle").foregroundStyle(.orange) }
                 if f?.phase == .angehalten { Label("Angehalten. Der Fortschritt ist gespeichert.", systemImage: "pause.circle") }
-                Button((zentrale.statistik[quelle.id]?.ausstehend ?? 0) > 0 ? "Fortsetzen" : "Jetzt aktualisieren", systemImage: "play") {
-                    zentrale.indizieren(quelle.id)
+                let offen = (zentrale.statistik[quelle.id]?.ausstehend ?? 0) > 0
+                if zentrale.laufend != nil {
+                    Button("Jetzt zuerst einlesen", systemImage: "arrow.up.to.line") { zentrale.vorziehen(quelle.id) }.disabled(!quelle.aktiv)
+                    Button("Danach einlesen", systemImage: "text.append") { zentrale.indizieren(quelle.id) }.disabled(!quelle.aktiv)
+                } else {
+                    // Wer hier fortsetzt, will DIESE Quelle — auch nach einem Neustart.
+                    Button(offen ? "Fortsetzen" : "Jetzt aktualisieren", systemImage: "play") {
+                        if offen { zentrale.vorziehen(quelle.id) } else { zentrale.indizieren(quelle.id) }
+                    }
+                    .disabled(!quelle.aktiv)
                 }
-                .disabled(!quelle.aktiv)
             }
         }
     }

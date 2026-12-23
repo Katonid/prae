@@ -364,6 +364,12 @@ final class Indexdatenbank: @unchecked Sendable {
     func laufVorbereiten() throws {
         try db.vorgang {
             try db.tu("UPDATE dokumente SET status=0, versuche=0, erneut=0 WHERE status=2 AND erneut=1")
+            // Formate, die erst eine neuere Fassung der App lesen kann. Der
+            // Vergleich mit dem Hinweis lässt andere Ablehnungen in Ruhe.
+            for endung in try alleEndungen() where Formate.lesbar(endung) {
+                try db.tu("UPDATE dokumente SET status=0, fehler='', versuche=0, erneut=0, vorrang=? WHERE status=3 AND endung=? AND fehler=?",
+                          Self.vorrang(endung), endung, Self.formatHinweis(endung))
+            }
             let stand = try neuerStand()
             try db.tu("""
                 UPDATE dokumente SET status=2, fehler='Beim Lesen wurde die App wiederholt beendet', stand=?

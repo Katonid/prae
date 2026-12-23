@@ -25,8 +25,9 @@ final class Zentrale {
     private(set) var abgleich: [String: Abgleichstand] = [:]
     /// Quellen, deren Datenbank beschädigt ist.
     private(set) var beschaedigt: Set<String> = []
-    private(set) var warteschlange: [String] = []
-    private(set) var laufend: String?
+    let plan = Laufplan()
+    var warteschlange: [String] { plan.wartend }
+    var laufend: String? { plan.laufend }
     private(set) var konten: [Konto] = []
     private(set) var cloudBereit: Bool?
     /// Steigt mit jeder Änderung am Index — die Suche fragt dann neu.
@@ -41,11 +42,11 @@ final class Zentrale {
     @ObservationIgnored let lesezeichen = Lesezeichen()
     @ObservationIgnored private var cloud: ICloudOrdner?
     @ObservationIgnored private var beobachter: ICloudBeobachter?
-    @ObservationIgnored private var laufaufgabe: Task<Void, Never>?
     @ObservationIgnored private var abgleichaufgabe: Task<Void, Never>?
     @ObservationIgnored private var abgleichNochmal = false
     @ObservationIgnored private var wachhalter: NSObjectProtocol?
     @ObservationIgnored private var gestartet = false
+    @ObservationIgnored private var automatikBereit = false
 
     private static let ablage = URL.applicationSupportDirectory.appendingPathComponent("DocFinder", isDirectory: true)
     static let arbeitsordner = FileManager.default.temporaryDirectory.appendingPathComponent("docfinder", isDirectory: true)
@@ -76,6 +77,9 @@ final class Zentrale {
         register = Indexregister(ordner: Self.ablage.appendingPathComponent("Index", isDirectory: true))
         quellen = Self.laden("quellen") ?? []
         konten = Self.laden("konten") ?? []
+        plan.reihenfolge = { [weak self] in self?.quellen.map(\.id) ?? [] }
+        plan.arbeit = { [weak self] in await self?.laufen($0) }
+        plan.beschaeftigt = { [weak self] in self?.wachhalten($0) }
         // Reste eines abgebrochenen Laufs.
         try? FileManager.default.removeItem(at: Self.arbeitsordner)
         try? FileManager.default.createDirectory(at: Self.arbeitsordner, withIntermediateDirectories: true)
@@ -125,6 +129,10 @@ final class Zentrale {
             beobachter = ICloudBeobachter { [weak self] in self?.abgleichen() }
             abgleichen()
         }
+        // Erst wenn der Stand ALLER Quellen bekannt ist, geht es los. Sonst
+        // begänne die, deren Datenbank zufällig zuerst antwortet.
+        for q in quellen where statistik[q.id] == nil { await statistikHolen(q.id) }
+        automatikBereit = true
         // Automatik: jede Minute nachsehen, ob etwas fällig ist.
         Task { [weak self] in
             while let self {
@@ -143,6 +151,7 @@ final class Zentrale {
 
     static let intervallSchluessel = "automatikMinuten"
     private func faelligeEinreihen() {
+        guard automatikBereit else { return }
         let minuten = UserDefaults.standard.object(forKey: Self.intervallSchluessel) as? Int ?? 60
         guard minuten > 0 else { return }
         for q in quellen where q.aktiv && q.rolle == .hauptgeraet && !beschaedigt.contains(q.id) {
@@ -157,12 +166,12 @@ final class Zentrale {
     }
     @ObservationIgnored private var letzterVersuch: [String: Date] = [:]
 
-    func statistikLaden(_ id: String) {
+    func statistikLaden(_ id: String) { Task { await statistikHolen(id) } }
+
+    private func statistikHolen(_ id: String) async {
         guard register.vorhanden(id), let i = index(id) else { statistik[id] = Indexstatistik(); return }
-        Task {
-            let s = await Task.detached { try? i.statistik() }.value
-            if let s, statistik[id] != s { statistik[id] = s }
-        }
+        let s = await Task.detached { try? i.statistik() }.value
+        if let s, statistik[id] != s { statistik[id] = s }
     }
 
     // MARK: Quellen verwalten
@@ -241,9 +250,8 @@ final class Zentrale {
     func neuAufbauen(_ id: String) {
         guard let q = quelle(id) else { return }
         anhalten(id)
-        let aufgabe = laufaufgabe
         Task {
-            if laufend == id { await aufgabe?.value }
+            await plan.auslaufen(id)
             register.loeschen(id)
             beschaedigt.remove(id)
             statistik[id] = Indexstatistik()
@@ -275,43 +283,39 @@ final class Zentrale {
                             auslagern: UserDefaults.standard.object(forKey: "auslagern") as? Bool ?? true)
     }
 
+    private func bereitZumLesen(_ id: String) -> Bool {
+        guard let q = quelle(id) else { return false }
+        return q.aktiv && q.rolle == .hauptgeraet
+    }
+
     func indizieren(_ id: String) {
-        guard let q = quelle(id), q.aktiv, q.rolle == .hauptgeraet, laufend != id, !warteschlange.contains(id) else { return }
-        fortschritt[id] = nil
+        guard bereitZumLesen(id), plan.einreihen(id) else { return }
         letzterVersuch[id] = Date()
-        warteschlange.append(id)
-        weiter()
+    }
+
+    /// Diese Quelle zuerst: an die Spitze der Liste, Laufendes unterbrechen.
+    /// Der Fortschritt der unterbrochenen Quelle bleibt; sie kommt danach.
+    func vorziehen(_ id: String) {
+        guard bereitZumLesen(id), let i = quellen.firstIndex(where: { $0.id == id }) else { return }
+        quellen.insert(quellen.remove(at: i), at: 0)
+        quellenSichern()
+        letzterVersuch[id] = Date()
+        plan.vorziehen(id)
+    }
+
+    /// Die Liste der Quellen IST die Reihenfolge beim Einlesen.
+    func verschieben(_ von: IndexSet, nach: Int) {
+        quellen.move(fromOffsets: von, toOffset: nach)
+        quellenSichern()
     }
 
     func alleIndizieren() { for q in quellen { indizieren(q.id) }; abgleichen() }
-
-    func anhalten(_ id: String) {
-        warteschlange.removeAll { $0 == id }
-        if laufend == id { laufaufgabe?.cancel() }
-    }
-    func allesAnhalten() { warteschlange = []; laufaufgabe?.cancel() }
-
-    /// Quellen laufen nacheinander: Mehrere gleichzeitig brächten nichts als
-    /// Gedränge auf Platte, Netz und Prozessor.
-    private func weiter() {
-        guard laufaufgabe == nil, !warteschlange.isEmpty else { return }
-        laufaufgabe = Task {
-            wachhalten(true)
-            while !warteschlange.isEmpty {
-                let id = warteschlange.removeFirst()
-                laufend = id
-                await laufen(id)
-                laufend = nil
-                if Task.isCancelled { break }
-            }
-            wachhalten(false)
-            laufaufgabe = nil
-            weiter()
-        }
-    }
+    func anhalten(_ id: String) { plan.anhalten(id) }
+    func allesAnhalten() { plan.allesAnhalten() }
 
     private func laufen(_ id: String) async {
         guard let q = quelle(id), let index = index(id) else { return }
+        fortschritt[id] = nil
         let quellenanbieter: any Quellenanbieter
         do { quellenanbieter = try anbieter(q) }
         catch {
@@ -536,7 +540,8 @@ final class Zentrale {
                 #if os(macOS)
                 _ = try await NSWorkspace.shared.open(u, configuration: NSWorkspace.OpenConfiguration())
                 #else
-                gezeigt = u
+                // Die Übersicht zeigt keine E-Books; im Teilen-Blatt steht „Bücher“.
+                if Formatgruppe.zu(d.endung) == .ebuch { Teilen.zeigen(u) } else { gezeigt = u }
                 #endif
             } catch { hinweis = "Die Datei lässt sich nicht öffnen: \(error.localizedDescription)" }
         }

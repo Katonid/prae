@@ -146,6 +146,8 @@ enum Indexierer {
         } catch let e as Auszugsfehler {
             switch e {
             case .verschluesselt: return .abgelehnt(.verschluesselt, "Mit einem Kennwort geschützt", erneut: false)
+            case .kopierschutz:
+                return .abgelehnt(.verschluesselt, "E-Book mit Kopierschutz – nur der Name ist durchsuchbar", erneut: false)
             case .nichtUnterstuetzt(let g): return .abgelehnt(.nichtUnterstuetzt, g, erneut: false)
             case .beschaedigt(let g): return .abgelehnt(.fehler, g.isEmpty ? "Die Datei ist beschädigt" : g, erneut: false)
             case .zuGross: return .abgelehnt(.nichtUnterstuetzt, "Zu groß zum Lesen – nur der Name ist durchsuchbar", erneut: false)

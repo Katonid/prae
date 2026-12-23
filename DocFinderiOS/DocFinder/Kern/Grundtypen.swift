@@ -90,6 +90,8 @@ struct Auszug: Sendable {
 enum Auszugsfehler: Error, Equatable {
     case nichtUnterstuetzt(String)
     case verschluesselt
+    /// Gekauftes E-Book mit Kopierschutz (DRM).
+    case kopierschutz
     case beschaedigt(String)
     case zuGross
 }
