@@ -17,6 +17,7 @@ struct VorschauView: View {
     @State private var original: URL?
     @State private var originalfehler: String?
     @State private var laedt = false
+    @State private var ladeaufgabe: Task<Void, Never>?
     @State private var ordnerwahl = false
 
     var body: some View {
@@ -44,6 +45,12 @@ struct VorschauView: View {
         #endif
         .toolbar { werkzeuge }
         .task(id: anfrage) { await laden() }
+        // Hier und nicht an der Originalansicht: Die wechselt beim Laden ihr
+        // Aussehen und bräche damit ihre eigene Aufgabe ab (bis 1.0.2 schlug
+        // deshalb jeder erste Versuch fehl).
+        .onChange(of: reiter, initial: true) {
+            if reiter == .original, original == nil, originalfehler == nil, zentrale.originalErreichbar(dokument) { Task { await originalLaden() } }
+        }
         .ordnerwahl($ordnerwahl) {
             if case .success(let u) = $0 { zentrale.zuordnen(dokument.quelle, u); Task { await originalLaden() } }
         }
@@ -120,7 +127,7 @@ struct VorschauView: View {
 
     private func springen(_ f: Fundstelle) {
         ziel = stellen.firstIndex { $0.art.rawValue == f.art && $0.nummer == f.nummer && $0.titel == f.titel }
-        reiter = dokument.endung == "pdf" && zentrale.originalErreichbar(dokument) ? .original : .text
+        reiter = [.pdf, .bild].contains(Originaldokument.art(dokument.endung)) && zentrale.originalErreichbar(dokument) ? .original : .text
     }
 
     private func laden() async {
@@ -140,11 +147,8 @@ struct VorschauView: View {
 
     @ViewBuilder private var originalansicht: some View {
         if let original {
-            if dokument.endung == "pdf" {
-                PDFAnsicht(url: original, seite: ziel.flatMap { stellen.indices.contains($0) ? stellen[$0].nummer : nil } ?? fundstellen.first?.nummer ?? 1,
-                           woerter: Markierer(anfrage).muster.map(\.original))
-            } else { Schnellansicht(url: original) }
-        } else if laedt {
+            Originaldokument(url: original, endung: dokument.endung, markierung: markierung, hatFundstellen: !fundstellen.isEmpty) { reiter = .text }
+        } else if laedt || (originalfehler == nil && zentrale.originalErreichbar(dokument)) {
             VStack(spacing: 12) {
                 ProgressView()
                 Text("Original wird bereitgestellt …").foregroundStyle(.secondary)
@@ -157,8 +161,13 @@ struct VorschauView: View {
                 Button("Erneut versuchen") { Task { await originalLaden() } }
                 if zentrale.quelle(dokument.quelle)?.art != .onedriveKonto { Button("Ordner neu zuordnen") { ordnerwahl = true } }
             }
-            .task { if originalfehler == nil { await originalLaden() } }
         }
+    }
+
+    private var markierung: Markierung {
+        let seiten = fundstellen.filter { $0.art == Textstelle.Art.seite.rawValue }
+        let gewaehlt = ziel.flatMap { stellen.indices.contains($0) ? stellen[$0].nummer : nil }
+        return Markierung(anfrage: anfrage, seiten: seiten.map { .init(nummer: $0.nummer, ocr: $0.ocr) }, start: gewaehlt ?? seiten.first?.nummer ?? 1)
     }
 
     private var zuordnungshinweis: some View {
@@ -175,10 +184,16 @@ struct VorschauView: View {
     }
 
     private func originalLaden() async {
-        guard !laedt else { return }
+        // Wer während des Ladens fragt, wartet auf dasselbe Ergebnis.
+        if let ladeaufgabe { await ladeaufgabe.value; return }
         laedt = true
         originalfehler = nil
-        do { original = try await zentrale.original(dokument) } catch { originalfehler = error.localizedDescription }
+        let aufgabe = Task {
+            do { original = try await zentrale.original(dokument) } catch { originalfehler = error.localizedDescription }
+        }
+        ladeaufgabe = aufgabe
+        await aufgabe.value
+        ladeaufgabe = nil
         laedt = false
     }
 
