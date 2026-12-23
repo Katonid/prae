@@ -77,6 +77,7 @@ APPS = [
     ("TagesspuriOS", "Tagesspur"),
     ("TankbuchiOS", "Tankbuch"),
     ("UrlaubstagebuchiOS", "Urlaubstagebuch"),
+    ("WegzeitiOS", "Wegzeit"),
 ]
 
 # Ändert sich davon etwas, wird alles gebaut.
