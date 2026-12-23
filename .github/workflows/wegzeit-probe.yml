@@ -61,23 +61,23 @@ jobs:
             g 90 xcrun simctl launch $d $B "$@" || true
             sleep $w; g 45 xcrun simctl io $d screenshot "bilder/$n.png" || true
           }
-          for d in $T $P; do
+          for d in $T; do
             g 120 xcrun simctl boot $d || true; g 300 xcrun simctl bootstatus $d -b || true
             g 150 xcrun simctl install $d bau/Build/Products/Debug-iphonesimulator/Wegzeit.app
           done
-          foto $T 0-leer 15
-          for d in $T $P; do cp *.gpx "$(xcrun simctl get_app_container $d $B data)/Documents/"; done
+          foto $T 0-leer 30
+          cp *.gpx "$(xcrun simctl get_app_container $T $B data)/Documents/"
           W="Wanderung Tegelberg.gpx"
-          foto $T 1-karte 30 -zuletzt "$W" -probe 0.2
-          foto $T 2-satellit 25 -zuletzt "$W" -probe 0.8 -ansicht satellit -pausenUeberspringen YES
-          foto $T 3-gelaende 30 -zuletzt "$W" -probe 0.4 -ansicht gelaende
-          foto $T 4-rad-zweitage 30 -zuletzt "Zwei Tage.gpx" -probe 0.99 -ansicht rad
-          foto $T 5-banff-hybrid 30 -zuletzt "Banff.gpx" -probe 0.5 -ansicht hybrid
-          foto $P 6-ipad 40 -zuletzt "$W" -probe 0.2
+          foto $T 1-karte 45 -zuletzt "$W" -probe 0.2
+          foto $T 2-satellit-a 45 -zuletzt "$W" -probe 0.8 -ansicht satellit -pausenUeberspringen YES
+          g 60 sample Wegzeit 3 -file bilder/satellit-sample.txt >/dev/null || true
+          sleep 20; g 45 xcrun simctl io $T screenshot bilder/2-satellit-b.png || true
+          foto $T 4-rad-a 60 -zuletzt "Zwei Tage.gpx" -probe 0.99 -ansicht rad
+          sleep 45; g 45 xcrun simctl io $T screenshot bilder/4-rad-b.png || true
+          foto $T 5-banff-hybrid 60 -zuletzt "Banff.gpx" -probe 0.5 -ansicht hybrid
           mkdir -p /tmp/neu; sed 's/Banff/Neu/' Banff.gpx > /tmp/neu/Neu.gpx
-          g 60 xcrun simctl openurl $T "file:///tmp/neu/Neu.gpx" || true
-          sleep 15; g 45 xcrun simctl io $T screenshot bilder/7-oeffnen.png || true
-          ls "$(xcrun simctl get_app_container $T $B data)/Documents" | tee bilder/dokumente.txt
+          g 150 xcrun simctl openurl $T "file:///tmp/neu/Neu.gpx" || true
+          for k in a b; do sleep 45; g 45 xcrun simctl io $T screenshot bilder/7-oeffnen-$k.png || true; done
           cp ~/Library/Logs/DiagnosticReports/*Wegzeit* bilder/ 2>/dev/null || true
           for f in bilder/*.png; do sips -Z 1100 "$f" >/dev/null; done
       - uses: actions/upload-artifact@v4

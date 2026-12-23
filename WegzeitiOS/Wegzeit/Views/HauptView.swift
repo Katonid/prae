@@ -108,6 +108,7 @@ struct HauptView: View {
                 .padding(.vertical, 2)
                 .background(.white.opacity(0.75), in: .rect(cornerRadius: 4))
                 .padding(4)
+                .padding(.bottom, 24)  // Apples „Rechtl. Informationen“ frei lassen
                 .allowsHitTesting(false)
         }
     }

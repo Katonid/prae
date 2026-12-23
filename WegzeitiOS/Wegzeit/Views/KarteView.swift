@@ -11,21 +11,50 @@ struct KarteView: UIViewRepresentable {
 
     func makeCoordinator() -> Zeichner { Zeichner() }
 
-    func makeUIView(context: Context) -> MKMapView {
-        let karte = MKMapView()
+    func makeUIView(context: Context) -> Karte {
+        let karte = Karte()
         karte.delegate = context.coordinator
         karte.showsScale = true
         return karte
     }
 
-    func updateUIView(_ karte: MKMapView, context: Context) {
+    func updateUIView(_ karte: Karte, context: Context) {
         let z = context.coordinator
         z.ansichtSetzen(ansicht, auf: karte)
+        // Erst zeichnen, wenn die Karte eine Größe hat (siehe `Karte`).
+        karte.sobaldSichtbar = { [weak karte] in
+            guard let karte else { return }
+            aktualisieren(karte, z)
+        }
+    }
+
+    private func aktualisieren(_ karte: Karte, _ z: Zeichner) {
         z.trackSetzen(modell, auf: karte)
         z.punktSetzen(modell.stand, auf: karte)
         if z.einpassen != einpassen {
             z.einpassen = einpassen
             z.zeigeAlles(auf: karte, bewegt: true)
+        }
+    }
+
+    /// Eine Karte ohne Größe kennt keinen Maßstab: Linien, die dann schon
+    /// dazukommen, zeichnet MapKit für den falschen und vergrößert sie nur –
+    /// sie stehen viel zu dick da. Der Auftrag wartet deshalb auf das erste
+    /// Layout.
+    final class Karte: MKMapView {
+        var sobaldSichtbar: (() -> Void)? {
+            didSet { ausfuehren() }
+        }
+
+        override func layoutSubviews() {
+            super.layoutSubviews()
+            ausfuehren()
+        }
+
+        private func ausfuehren() {
+            guard !bounds.isEmpty, let auftrag = sobaldSichtbar else { return }
+            sobaldSichtbar = nil
+            auftrag()
         }
     }
 
@@ -70,8 +99,10 @@ struct KarteView: UIViewRepresentable {
             linien.append(Linie(track.abschnitte, .rand))
             let linie = Linie(track.abschnitte, .track)
             linien.append(linie)
-            karte.addOverlays(linien, level: .aboveLabels)
+            // Erst der Ausschnitt, dann die Linien – aus demselben Grund.
             rahmen = linie.boundingMapRect
+            zeigeAlles(auf: karte, bewegt: false)
+            karte.addOverlays(linien, level: .aboveLabels)
 
             zeichen = datei.wegpunkte.map { Zeichen(.wegpunkt, bei: $0.ort, titel: $0.name) }
             zeichen.append(Zeichen(.ende, bei: ende))
@@ -79,7 +110,6 @@ struct KarteView: UIViewRepresentable {
             karte.addAnnotations(zeichen)
             punkt.coordinate = Zeichen.ort(start)
             karte.addAnnotation(punkt)
-            zeigeAlles(auf: karte, bewegt: false)
         }
 
         func punktSetzen(_ stand: Verlauf.Stand?, auf karte: MKMapView) {
