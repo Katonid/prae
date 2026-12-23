@@ -5,10 +5,19 @@ on:
     paths: ['.github/workflows/wegzeit-probe.yml']
 jobs:
   probe:
-    runs-on: macos-latest
-    timeout-minutes: 40
+    runs-on: ${{ matrix.laeufer }}
+    timeout-minutes: 50
+    strategy:
+      fail-fast: false
+      matrix:
+        laeufer: [macos-latest, macos-15-intel]
     steps:
       - uses: actions/checkout@v4
+      - name: Neuestes Xcode
+        run: |
+          ls -d /Applications/Xcode*.app
+          [ "${{ matrix.laeufer }}" = macos-latest ] || sudo xcode-select -s "$(ls -d /Applications/Xcode_*.app | grep -vi beta | sort -V | tail -1)"
+          xcodebuild -version
       - name: Mac-Fassung
         run: |
           set -o pipefail
@@ -74,7 +83,7 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: bilder
+          name: bilder-${{ matrix.laeufer }}
           path: |
             bilder
             *.log
