@@ -21,6 +21,9 @@ struct KarteView: UIViewRepresentable {
     func updateUIView(_ karte: Karte, context: Context) {
         let z = context.coordinator
         z.ansichtSetzen(ansicht, auf: karte)
+        // SwiftUI ruft nur dann wieder an, wenn die Werte HIER gelesen werden
+        // und nicht erst im aufgeschobenen Auftrag.
+        _ = (modell.ausgabe, modell.stelle)
         // Erst zeichnen, wenn die Karte eine Größe hat (siehe `Karte`).
         karte.sobaldSichtbar = { [weak karte] in
             guard let karte else { return }

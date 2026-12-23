@@ -44,7 +44,7 @@ jobs:
           p='WegzeitiOS/Wegzeit/Modell.swift'; s=open(p).read()
           a='        stelle = 0\n        ausgabe += 1\n    }\n\n    var gewaehlt'
           assert a in s
-          open(p,'w').write(s.replace(a,a.replace('stelle = 0','stelle = (verlauf?.laenge ?? 0) * UserDefaults.standard.double(forKey: "probe")')))
+          open(p,'w').write(s.replace(a,a.replace('stelle = 0','stelle = (verlauf?.laenge ?? 0) * UserDefaults.standard.double(forKey: "probe")\n        Task { try? await Task.sleep(for: .seconds(70)); let q = UserDefaults.standard.double(forKey: "danach"); if q > 0 { stelle = (verlauf?.laenge ?? 0) * q } }')))
           P
       - name: Bauen und ansehen
         run: |
@@ -74,7 +74,8 @@ jobs:
           sleep 20; g 45 xcrun simctl io $T screenshot bilder/2-satellit-b.png || true
           foto $T 4-rad-a 60 -zuletzt "Zwei Tage.gpx" -probe 0.99 -ansicht rad
           sleep 45; g 45 xcrun simctl io $T screenshot bilder/4-rad-b.png || true
-          foto $T 5-banff-hybrid 60 -zuletzt "Banff.gpx" -probe 0.5 -ansicht hybrid
+          foto $T 5-banff-hybrid 60 -zuletzt "Banff.gpx" -probe 0.2 -danach 0.8 -ansicht hybrid
+          sleep 30; g 45 xcrun simctl io $T screenshot bilder/5-banff-bewegt.png || true
           mkdir -p /tmp/neu; sed 's/Banff/Neu/' Banff.gpx > /tmp/neu/Neu.gpx
           g 150 xcrun simctl openurl $T "file:///tmp/neu/Neu.gpx" || true
           for k in a b; do sleep 45; g 45 xcrun simctl io $T screenshot bilder/7-oeffnen-$k.png || true; done
