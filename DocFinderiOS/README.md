@@ -155,6 +155,23 @@ zeigt wie bisher die Vorschau mit den Fundstellen.
 Wörter werden zusammengesetzt. „Schreibfehler tolerieren“ verzeiht 1 bis 2
 Buchstaben, auch solche der Texterkennung.
 
+### Fundstellen im geöffneten Dokument
+
+Unter **Original** sind die Suchwörter gelb markiert, die aktuelle Stelle
+orange. Mit den Pfeilen (Mac: ⌘G und ⇧⌘G) geht es zur nächsten und vorigen.
+
+| Dateiart | Mac | iPhone/iPad |
+|---|---|---|
+| PDF, gescannte PDFs, Bilder | ja | ja |
+| Word (DOCX, DOC), RTF, Text, HTML | ja | ja |
+| ODT | ja | nur im Text |
+| PowerPoint (PPTX, PPT) | nur im Text | ja |
+| Excel, Pages, Numbers, Keynote, E-Books | nur im Text | nur im Text |
+
+Word-Dateien erscheinen auf dem Mac mit Markierungen vereinfacht, ohne Bilder;
+**Originallayout** zeigt sie wie gewohnt. In gescannten Seiten dauert das
+Markieren einige Sekunden. Die Dateien werden dabei nicht verändert.
+
 ## Stand: was geprüft ist und was nicht
 
 **Automatisch getestet** (`Kernpruefung/`, läuft bei jeder Änderung auf einem

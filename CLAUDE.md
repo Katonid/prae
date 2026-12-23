@@ -141,9 +141,13 @@ und startet sie.
   beim Archivieren. Dass dann nichts übertragen wird, muss das zentrale
   Skript selbst entscheiden (`EFFECTIVE_PLATFORM_NAME`, `ACTION`). Hier
   hat es niemand gesehen.
-- Punkt 12 ist hier nur als Anforderung festgehalten: Das Skript liegt
-  allein auf dem MacBook, aus einer Cloud-Sitzung kommt niemand heran. Ob
-  er eingebaut ist, am Skript selbst nachsehen, nicht annehmen.
+- Punkt 12 ist eingebaut (23.12.2026, vom Nutzer bestätigt): Das Skript legt
+  erst örtlich in `~/Applications` ab, beendet dann auf dem Mac mini die alte
+  Fassung höflich (sonst holt `open` nur die laufende alte nach vorn —
+  DocFinder lebt in der Menüleiste weiter), überträgt und startet. Protokoll:
+  `~/Library/Logs/Xcode-MacMini-Deploy.log`, Zeilen `[MacBook]`/`[Mac mini]`.
+  Aus einer Cloud-Sitzung kommt niemand an das Skript; Änderungen bekommt der
+  Nutzer als Befehl zum Einfügen, die Adresse übernimmt dieser aus dem alten.
 - `~/.claude/CLAUDE.md` überlebt in Cloud-Sitzungen nicht; deshalb steht
   die Regel hier noch einmal.
 

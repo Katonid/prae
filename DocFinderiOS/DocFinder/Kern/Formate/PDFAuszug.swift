@@ -50,7 +50,10 @@ enum PDFAuszug {
     }
 
     /// Seite als Graubild, rund 250 dpi.
-    private static func bild(_ seite: PDFPage) -> CGImage? {
+    private static func bild(_ seite: PDFPage) -> CGImage? { bildMitLage(seite)?.bild }
+
+    /// Dazu die Umrechnung von Bildanteilen (0…1) in Seitenkoordinaten.
+    static func bildMitLage(_ seite: PDFPage) -> (bild: CGImage, zurueck: CGAffineTransform)? {
         guard let ref = seite.pageRef else { return nil }
         let kasten = ref.getBoxRect(.cropBox)
         let quer = ref.rotationAngle % 180 != 0
@@ -64,9 +67,11 @@ enum PDFAuszug {
         k.fill(CGRect(x: 0, y: 0, width: b, height: h))
         k.interpolationQuality = .high
         k.scaleBy(x: faktor, y: faktor)
-        k.concatenate(ref.getDrawingTransform(.cropBox, rect: CGRect(origin: .zero, size: masse), rotate: 0, preserveAspectRatio: true))
+        let lage = ref.getDrawingTransform(.cropBox, rect: CGRect(origin: .zero, size: masse), rotate: 0, preserveAspectRatio: true)
+        k.concatenate(lage)
         k.drawPDFPage(ref)
-        return k.makeImage()
+        guard let bild = k.makeImage() else { return nil }
+        return (bild, CGAffineTransform(scaleX: masse.width, y: masse.height).concatenating(lage.inverted()))
     }
 }
 #endif

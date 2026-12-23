@@ -29,7 +29,30 @@ enum Bildtext {
         return Auszug(stellen: stellen, ocrSeiten: stellen.count, hinweis: gelesen < anzahl ? "Einzelne Seiten waren nicht lesbar" : nil)
     }
 
-    static func erkennen(_ bild: CGImage) throws -> String {
+    static func seitenzahl(_ url: URL) -> Int {
+        guard let q = CGImageSourceCreateWithURL(url as CFURL, nil) else { return 0 }
+        let n = CGImageSourceGetCount(q)
+        return url.pathExtension.lowercased().hasPrefix("tif") ? n : min(1, n)
+    }
+
+    static func bild(_ url: URL, _ i: Int, kante: Int = 4000) -> CGImage? {
+        guard let q = CGImageSourceCreateWithURL(url as CFURL, nil), i >= 0, i < CGImageSourceGetCount(q) else { return nil }
+        return CGImageSourceCreateThumbnailAtIndex(q, i, [
+            kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceThumbnailMaxPixelSize: kante,
+            kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceShouldCacheImmediately: true] as [CFString: Any] as CFDictionary)
+    }
+
+    /// Wo die Suchwörter im Bild stehen, je Fundstelle in Anteilen (0…1,
+    /// Ursprung unten links). Über Zeilen getrennte Wörter fehlen.
+    static func rahmen(_ bild: CGImage, _ markierer: Markierer) -> [[CGRect]] {
+        ((try? zeilen(bild)) ?? []).flatMap { z in
+            markierer.bereiche(z.string).compactMap { b in (try? z.boundingBox(for: b)).flatMap { $0 }.map { [$0.boundingBox] } }
+        }
+    }
+
+    static func erkennen(_ bild: CGImage) throws -> String { try zeilen(bild).map(\.string).joined(separator: "\n") }
+
+    private static func zeilen(_ bild: CGImage) throws -> [VNRecognizedText] {
         let anfrage = VNRecognizeTextRequest()
         anfrage.recognitionLevel = .accurate
         anfrage.recognitionLanguages = ["de-DE", "en-US"]
@@ -37,7 +60,6 @@ enum Bildtext {
         do { try VNImageRequestHandler(cgImage: bild).perform([anfrage]) }
         catch { throw Auszugsfehler.beschaedigt("Die Texterkennung ist gescheitert") }
         return (anfrage.results ?? []).compactMap { $0.topCandidates(1).first }.filter { $0.confidence >= 0.3 }
-            .map(\.string).joined(separator: "\n")
     }
 }
 #endif

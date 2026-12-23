@@ -38,6 +38,15 @@
   Dokumente wieder an, die mit genau dem Hinweis „Format … wird nicht gelesen“
   liegen. Wortlaut von `formatHinweis` deshalb nicht ändern, ohne das
   mitzuziehen.
+- **Original mit Fundstellen** (`Views/Fundansicht.swift`, 1.0.3): PDF und
+  Bilder über PDFKit mit Marken NUR in der Anzeige; gesucht wird in einem
+  eigenen `PDFDocument` abseits des Hauptfadens und nur auf Seiten, die der
+  Index nennt. Gemessen 12/2026: `WKWebView` öffnet Word und PowerPoint nur auf
+  iOS, Excel steckt dort in Unterfenstern ohne Zugriff. Auf dem Mac liest
+  `NSAttributedString` DOCX/DOC/ODT, ohne Bilder. In der Web-Ansicht ist alles
+  Nachladen aus dem Netz gesperrt — so lassen.
+- **Laden nie mit `.task` an einer Ansicht, die beim Laden verschwindet.** Das
+  brach das Bereitstellen des Originals ab (bis 1.0.2, jeder erste Versuch).
 - **Reihenfolge der Quellen = `Zentrale.quellen`** (gespeichert, verschiebbar).
   `Kern/Laufplan.swift` wählt danach; `vorziehen` unterbricht und stellt das
   Unterbrochene wieder an. Die Automatik beginnt erst, wenn die Statistik
@@ -109,7 +118,7 @@
   iCloud), Bildschirm mit Vision lesen, per CGEvent klicken — die
   Bedienungshilfen liefern für SwiftUI-Knöpfe keine Namen.
 
-## Nicht gemessen (Stand 1.0.2)
+## Nicht gemessen (Stand 1.0.3)
 
 Auf dem Mac des Nutzers startet die App (1.0.0). Offen: Signieren auf iOS, echter Abgleich, echte Microsoft-Anmeldung, `evictUbiquitousItem`
 unter reinem Leserecht, Öffnen aus dem Lese-Sandkasten in Word/Vorschau

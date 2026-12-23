@@ -1,4 +1,3 @@
-import PDFKit
 import SwiftUI
 #if os(macOS)
 import QuickLookUI
@@ -6,57 +5,7 @@ import QuickLookUI
 import QuickLook
 #endif
 
-/// PDF-Seite mit markierten Suchwörtern.
-struct PDFAnsicht {
-    var url: URL
-    var seite: Int
-    var woerter: [String]
-
-    @MainActor fileprivate func anlegen() -> PDFView {
-        let v = PDFView()
-        v.autoScales = true
-        v.displayMode = .singlePageContinuous
-        return v
-    }
-
-    @MainActor fileprivate func anwenden(_ v: PDFView, _ stand: Stand) {
-        if stand.url != url {
-            stand.url = url
-            stand.seite = 0
-            v.document = PDFDocument(url: url)
-            v.autoScales = true
-        }
-        guard let d = v.document, stand.seite != seite, let ziel = d.page(at: seite - 1) else { return }
-        stand.seite = seite
-        // Nur die Zielseite absuchen: Bei tausend Seiten stünde sonst alles.
-        let text = (ziel.string ?? "") as NSString
-        var marken: [PDFSelection] = []
-        for wort in woerter where !wort.isEmpty {
-            var ab = 0
-            while ab < text.length, marken.count < 200 {
-                let r = text.range(of: wort, options: [.caseInsensitive, .diacriticInsensitive], range: NSRange(location: ab, length: text.length - ab))
-                guard r.location != NSNotFound, r.length > 0 else { break }
-                if let s = ziel.selection(for: r) { s.color = .systemYellow; marken.append(s) }
-                ab = r.location + r.length
-            }
-        }
-        v.highlightedSelections = marken
-        // Erst nach dem Einmessen springen, sonst bleibt die erste Seite stehen.
-        DispatchQueue.main.async {
-            if let m = marken.first { v.go(to: m) } else { v.go(to: ziel) }
-        }
-    }
-
-    final class Stand { var url: URL?; var seite = 0 }
-    func makeCoordinator() -> Stand { Stand() }
-}
-
 #if os(macOS)
-extension PDFAnsicht: NSViewRepresentable {
-    func makeNSView(context: Context) -> PDFView { anlegen() }
-    func updateNSView(_ v: PDFView, context: Context) { anwenden(v, context.coordinator) }
-}
-
 struct Schnellansicht: NSViewRepresentable {
     var url: URL
     func makeNSView(context: Context) -> QLPreviewView { QLPreviewView(frame: .zero, style: .normal) ?? QLPreviewView() }
@@ -74,11 +23,6 @@ enum Teilen {
     }
 }
 #else
-extension PDFAnsicht: UIViewRepresentable {
-    func makeUIView(context: Context) -> PDFView { anlegen() }
-    func updateUIView(_ v: PDFView, context: Context) { anwenden(v, context.coordinator) }
-}
-
 struct Schnellansicht: UIViewControllerRepresentable {
     var url: URL
     func makeUIViewController(context: Context) -> QLPreviewController {
