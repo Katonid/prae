@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<!-- Nur für die Mac-Fassung (CODE_SIGN_ENTITLEMENTS[sdk=macosx*]).
-	     iOS braucht für diese App keine Rechte-Datei. -->
+	<!-- Nur für die Mac-Fassung (CODE_SIGN_ENTITLEMENTS[sdk=macosx*]):
+	     iOS kennt die Sandkasten-Rechte nicht. -->
 	<key>com.apple.security.app-sandbox</key>
 	<true/>
 	<!-- Ohne dieses Recht kommt aus dem Dateiwähler stillschweigend nichts an. -->
@@ -12,5 +12,19 @@
 	<!-- Karten laden. -->
 	<key>com.apple.security.network.client</key>
 	<true/>
+	<!-- iCloud Drive (nur Dateien, kein CloudKit, kein Schlüssel-Wert-Speicher).
+	     iOS- und Mac-Datei müssen hier gleich sein. -->
+	<key>com.apple.developer.icloud-container-identifiers</key>
+	<array>
+		<string>iCloud.de.familie.wegzeit</string>
+	</array>
+	<key>com.apple.developer.icloud-services</key>
+	<array>
+		<string>CloudDocuments</string>
+	</array>
+	<key>com.apple.developer.ubiquity-container-identifiers</key>
+	<array>
+		<string>iCloud.de.familie.wegzeit</string>
+	</array>
 </dict>
 </plist>

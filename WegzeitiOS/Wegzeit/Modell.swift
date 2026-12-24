@@ -5,6 +5,7 @@ import SwiftUI
 /// Was gerade offen ist und wo der Regler steht.
 @MainActor @Observable
 final class Modell {
+    let ablage = Ablage()
     private(set) var dateiname: String?
     private(set) var datei: GPXDatei?
     private(set) var verlauf: Verlauf?
@@ -34,29 +35,63 @@ final class Modell {
 
     // MARK: Öffnen
 
+    /// Beim Start und bei jeder Rückkehr in die App: erst das Zuletzt
+    /// Geöffnete vom Gerät, dann iCloud suchen und dort weitermachen.
+    func starten() async {
+        zuletztOeffnen()
+        umbenannt(await ablage.verbinden())
+        zuletztOeffnen()
+    }
+
     /// Holt Dateien in die App und zeigt die erste, die sich lesen lässt.
     func einlesen(_ adressen: [URL]) {
-        var erste: String?
-        var fehler: [String] = []
-        for adresse in adressen {
-            do {
-                let name = try Ablage.uebernehmen(adresse)
-                if erste == nil { erste = name }
-            } catch {
-                fehler.append("\(adresse.lastPathComponent): \(error.localizedDescription)")
+        auftrag += 1
+        let meiner = auftrag
+        laedt = true
+        Task {
+            var erste: String?
+            var fehler: [String] = []
+            let ordner = ablage.ordner
+            for adresse in adressen {
+                do {
+                    let name = try await Task.detached(priority: .userInitiated) {
+                        try Ablage.uebernehmen(adresse, in: ordner)
+                    }.value
+                    if erste == nil { erste = name }
+                } catch {
+                    fehler.append("\(adresse.lastPathComponent): \(error.localizedDescription)")
+                }
             }
+            // Inzwischen hat sich iCloud gefunden: Neues hinterherschicken.
+            if ordner != ablage.ordner {
+                let neu = await ablage.nachziehen()
+                umbenannt(neu)
+                erste = erste.map { neu[$0] ?? $0 }
+            }
+            ablage.neuLaden()
+            if !fehler.isEmpty { meldung = fehler.joined(separator: "\n") }
+            guard meiner == auftrag else { return }
+            laedt = false
+            if let erste { oeffnen(erste) } else { zuletztOeffnen() }
         }
-        if !fehler.isEmpty { meldung = fehler.joined(separator: "\n") }
-        if let erste { oeffnen(erste) }
+    }
+
+    /// Beim Umzug nach iCloud war der Name dort schon vergeben.
+    private func umbenannt(_ namen: [String: String]) {
+        if let alt = dateiname, let neu = namen[alt] { dateiname = neu }
+        if let alt = UserDefaults.standard.string(forKey: "zuletzt"), let neu = namen[alt] {
+            UserDefaults.standard.set(neu, forKey: "zuletzt")
+        }
     }
 
     func oeffnen(_ name: String) {
         auftrag += 1
         let meiner = auftrag
         laedt = true
+        let adresse = ablage.adresse(name)
         Task {
             let ergebnis = await Task.detached(priority: .userInitiated) {
-                Result { try GPXLeser.lesen(Data(contentsOf: Ablage.adresse(name))) }
+                Result { try GPXLeser.lesen(Ablage.lesen(adresse)) }
             }.value
             // Inzwischen wurde etwas anderes geöffnet.
             guard meiner == auftrag else { return }
@@ -73,24 +108,29 @@ final class Modell {
                 }
                 await zoneSuchen(meiner)
             case .failure(let fehler):
+                // Unter dem Lesen nach iCloud umgezogen: dort noch einmal.
+                if adresse != ablage.adresse(name) { return oeffnen(name) }
                 meldung = "„\(name)“: \(fehler.localizedDescription)"
             }
         }
     }
 
-    func zuletztOeffnen() {
+    private func zuletztOeffnen() {
+        ablage.neuLaden()
         guard datei == nil, !laedt, let name = UserDefaults.standard.string(forKey: "zuletzt"),
-              FileManager.default.fileExists(atPath: Ablage.adresse(name).path) else { return }
+              ablage.eintraege.contains(where: { $0.name == name }) else { return }
         oeffnen(name)
     }
 
-    func loeschen(_ name: String) {
+    func loeschen(_ name: String) async {
+        let adresse = ablage.adresse(name)
         do {
-            try FileManager.default.removeItem(at: Ablage.adresse(name))
+            try await Task.detached(priority: .userInitiated) { try Ablage.loeschen(adresse) }.value
         } catch {
             meldung = error.localizedDescription
             return
         }
+        ablage.neuLaden()
         guard name == dateiname else { return }
         auftrag += 1
         datei = nil
@@ -136,66 +176,5 @@ final class Modell {
         guard let treffer = try? await CLGeocoder().reverseGeocodeLocation(ort).first?.timeZone,
               meiner == auftrag else { return }
         zone = treffer
-    }
-}
-
-/// Eingelesene Dateien liegen als Kopie im Dokumente-Ordner der App, in der
-/// Dateien-App sichtbar unter „Auf meinem iPhone › Wegzeit“.
-enum Ablage {
-    static let ordner = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-
-    static func adresse(_ name: String) -> URL { ordner.appendingPathComponent(name) }
-
-    /// Neueste zuerst.
-    static func namen() -> [String] {
-        let alle = (try? FileManager.default.contentsOfDirectory(
-            at: ordner, includingPropertiesForKeys: [.contentModificationDateKey],
-            options: .skipsHiddenFiles)) ?? []
-        return alle.filter { $0.pathExtension.lowercased() == "gpx" }
-            .map { ($0.lastPathComponent,
-                    (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?
-                        .contentModificationDate ?? .distantPast) }
-            .sorted { $0.1 > $1.1 }
-            .map(\.0)
-    }
-
-    /// Liest, prüft und kopiert. Gibt den Namen in der Ablage zurück.
-    static func uebernehmen(_ quelle: URL) throws -> String {
-        // Dateien aus fremden Ordnern sind ohne diese Freigabe nicht lesbar.
-        let frei = quelle.startAccessingSecurityScopedResource()
-        defer { if frei { quelle.stopAccessingSecurityScopedResource() } }
-
-        // Schon unsere eigene (in der Dateien-App in unserem Ordner angetippt).
-        let eltern = quelle.deletingLastPathComponent().resolvingSymlinksInPath().path
-        if eltern == ordner.resolvingSymlinksInPath().path,
-           quelle.pathExtension.lowercased() == "gpx" {
-            return quelle.lastPathComponent
-        }
-
-        // Koordiniert, damit iCloud eine ausgelagerte Datei erst herunterlädt.
-        var daten: Data?
-        var lesefehler: Error?
-        var koordination: NSError?
-        NSFileCoordinator().coordinate(readingItemAt: quelle, error: &koordination) { url in
-            do { daten = try Data(contentsOf: url) } catch { lesefehler = error }
-        }
-        // Was iOS uns in den Posteingang gelegt hat, ist nur eine Kopie.
-        if eltern == ordner.appendingPathComponent("Inbox").resolvingSymlinksInPath().path {
-            try? FileManager.default.removeItem(at: quelle)
-        }
-        if let fehler = koordination ?? lesefehler { throw fehler }
-        guard let daten else { throw GPXFehler.unlesbar }
-        _ = try GPXLeser.lesen(daten)  // nichts Unlesbares ablegen
-
-        let stamm = quelle.deletingPathExtension().lastPathComponent
-        var name = stamm + ".gpx"
-        var nr = 2
-        while FileManager.default.fileExists(atPath: adresse(name).path) {
-            if (try? Data(contentsOf: adresse(name))) == daten { return name }  // schon da
-            name = "\(stamm) \(nr).gpx"
-            nr += 1
-        }
-        try daten.write(to: adresse(name), options: .atomic)
-        return name
     }
 }
