@@ -266,6 +266,17 @@ struct Indexaustausch: Sendable {
         return roh
     }
 
+    /// Wie viel für den Stand dieses Manifests noch zu laden ist.
+    func fehlend(_ m: Indexmanifest, _ register: Indexregister) -> Int64 {
+        if m.entfernt { return 0 }
+        if register.vorhanden(m.quelle.id), let i = try? register.index(m.quelle.id), i.instanz == m.instanz {
+            let stand = i.stand
+            if stand == m.bisStand { return 0 }
+            if m.pakete.contains(where: { $0.von == stand }) { return m.pakete.filter { $0.von >= stand }.reduce(0) { $0 + $1.teil.bytes } }
+        }
+        return m.bytes
+    }
+
     /// Bringt die örtliche Kopie auf den Stand des Hauptgeräts. Scheitert
     /// etwas, bleibt der bisherige Index unberührt und durchsuchbar.
     func uebernehmen(_ quelle: String, in register: Indexregister) async throws -> (Uebernahme, Indexmanifest?) {

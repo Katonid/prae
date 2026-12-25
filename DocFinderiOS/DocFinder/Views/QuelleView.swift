@@ -60,13 +60,14 @@ struct QuelleView: View {
                 Toggle("Index auf meine anderen Geräte übertragen", isOn: Binding { q.abgleichErlaubt } set: { zentrale.abgleichSetzen(id, $0) })
             }
             LabeledContent("Stand") {
-                switch zentrale.abgleichstand(q) {
+                if let b = zentrale.empfang[id] { Text("Index wird geladen: \(Anzeige.groesse(b))") }
+                else { switch zentrale.abgleichstand(q) {
                 case .aus: Text("Bleibt auf diesem Gerät")
                 case .keineCloud: Text("iCloud ist nicht verfügbar")
                 case .laeuft: Text("Wird abgeglichen …")
                 case .fehler(let f): Text(f).foregroundStyle(.orange)
                 case .bereit(let d, let g): Text("\(d.formatted(.relative(presentation: .named))) von \(g)")
-                }
+                } }
             }
             if q.rolle == .uebernommen {
                 Button("Dieses Gerät zum Hauptgerät machen …") { wechsel = true }

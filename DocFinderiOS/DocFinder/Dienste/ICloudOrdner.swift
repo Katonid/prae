@@ -32,7 +32,8 @@ struct ICloudOrdner: Austauschordner {
         let u = wurzel.appendingPathComponent(pfad)
         guard namen(u.deletingLastPathComponent()).contains(u.lastPathComponent) else { return nil }
         try? FileManager.default.startDownloadingUbiquitousItem(at: u)
-        try await Ordnerquelle.koordiniertLaden(u, wartezeit: 900)
+        // Ein ganzer Index kann Hunderte MB groß sein, Manifest und Stand nie.
+        try await Ordnerquelle.koordiniertLaden(u, wartezeit: pfad.hasSuffix(".json") ? 60 : 3600)
         return u
     }
 

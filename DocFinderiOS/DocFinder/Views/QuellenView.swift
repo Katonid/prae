@@ -104,6 +104,14 @@ private struct Quellenzeile: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text(quelle.name).font(.headline)
                 Text(status(s)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+                if quelle.rolle == .uebernommen {
+                    // Der Stand oben gilt dem Hauptgerät, diese Zeile der Kopie hier.
+                    if let b = zentrale.empfang[quelle.id] {
+                        Text("Index wird geladen: \(Anzeige.groesse(b))").font(.caption).foregroundStyle(.secondary)
+                    } else if case .fehler(let f) = zentrale.abgleich[quelle.id] {
+                        Text(f).font(.caption).foregroundStyle(.orange)
+                    }
+                }
             }
             Spacer()
             if zentrale.laufend == quelle.id || fernlauf { ProgressView().controlSize(.small) }
@@ -126,7 +134,7 @@ private struct Quellenzeile: View {
             guard let s, gefunden > 0 else { return "Wartet" }
             return s.ausstehend > 0 ? "\(gefunden) Dateien · \(s.ausstehend) ausstehend · wartet" : "\(gefunden) Dateien · wartet auf Aktualisierung"
         }
-        if quelle.rolle == .uebernommen, let l = zentrale.laufstand[quelle.id], let t = gemeldet(l) { return t }
+        if quelle.rolle == .uebernommen, let l = zentrale.laufstand[quelle.id] { return gemeldet(l) }
         if quelle.rolle == .uebernommen, let s, s.ausstehend == 0 {
             // Was das Hauptgerät noch vor sich hat, muss auch hier stehen.
             if s.letzterAbgleich > 0 { return "\(gefunden) Dateien · vollständig" }
@@ -138,15 +146,15 @@ private struct Quellenzeile: View {
 }
 
 private extension Quellenzeile {
-    /// Was das Hauptgerät gerade meldet; nil = es ruht, dann zählt der Index hier.
-    func gemeldet(_ l: Laufstand) -> LocalizedStringKey? {
+    /// Was das Hauptgerät gerade meldet; der Index hier kann älter sein.
+    func gemeldet(_ l: Laufstand) -> LocalizedStringKey {
         switch l.phase {
         case .suchen: return l.frisch() ? "Wird durchgesehen: \(l.gefunden) Dateien" : "\(l.gefunden) Dateien · unterbrochen"
         case .lesen: return l.frisch() ? "\(l.gefunden) Dateien · noch \(l.ausstehend) · wird eingelesen" : "\(l.gefunden) Dateien · noch \(l.ausstehend) · unterbrochen"
         case .wartet: return l.gefunden == 0 ? "Wartet auf dem Hauptgerät" : l.ausstehend > 0 ? "\(l.gefunden) Dateien · \(l.ausstehend) ausstehend · wartet" : "\(l.gefunden) Dateien · wartet auf Aktualisierung"
         case .angehalten: return "\(l.gefunden) Dateien · \(l.ausstehend) ausstehend · angehalten"
         case .fehler: return "\(l.gefunden) Dateien · Problem auf dem Hauptgerät"
-        case .ruht: return l.ausstehend > 0 ? "\(l.gefunden) Dateien · \(l.ausstehend) ausstehend" : nil
+        case .ruht: return l.ausstehend > 0 ? "\(l.gefunden) Dateien · \(l.ausstehend) ausstehend" : "\(l.gefunden) Dateien · vollständig"
         }
     }
 }
