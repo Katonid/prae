@@ -40,6 +40,50 @@ final class AustauschTests: Pruefling {
         _ = try await ipad.uebernehmen("q", in: neu)
         t = try await namen("berberitze", in: neu.index("q")); XCTAssertEqual(t, ["c.txt"])
     }
+    func testNochNieGeleseneQuelleErscheintUndFuelltSich() async throws {
+        let frisch = Indexregister(ordner: ort.appendingPathComponent("frisch"))
+        try await mac.ankuendigen(quelle, in: frisch)
+        let (e, m) = try await ipad.uebernehmen("q", in: ipadRegister)
+        XCTAssertEqual(e, .neu); XCTAssertEqual(m?.quelle.name, "Test"); XCTAssertNil(m?.durchgesehen)
+        var s = try ipadRegister.index("q").statistik()
+        XCTAssertEqual(s.gefunden, 0); XCTAssertEqual(s.letzterAbgleich, 0)
+        // Danach wird gelesen: derselbe Index füllt sich.
+        try schreibe("a.txt", "Holunder")
+        _ = await Indexierer.lauf(try frisch.index("q"), Ordnerquelle(wurzel: dateien), gleichzeitig: 1) { _ in }
+        try await mac.bereitstellen(frisch.index("q"), quelle)
+        _ = try await ipad.uebernehmen("q", in: ipadRegister)
+        let t = try await namen("holunder", in: ipadRegister.index("q")); XCTAssertEqual(t, ["a.txt"])
+        s = try ipadRegister.index("q").statistik()
+        XCTAssertEqual(s.ausstehend, 0); XCTAssertGreaterThan(s.letzterAbgleich, 0)
+    }
+    func testAnkuendigungUeberschreibtKeinenVollenIndex() async throws {
+        try schreibe("a.txt", "Holunder"); try await lauf(); try await mac.bereitstellen(index, quelle)
+        register.loeschen("q")          // Neuaufbau, wartet noch
+        try await mac.ankuendigen(quelle, in: register)
+        XCTAssertFalse(register.vorhanden("q"))
+        _ = try await ipad.uebernehmen("q", in: ipadRegister)
+        let t = try await namen("holunder", in: ipadRegister.index("q")); XCTAssertEqual(t, ["a.txt"])
+    }
+    func testLaufstandReistFuerSichUndVerschwindetMitDerFreigabe() async throws {
+        try schreibe("a.txt", "Holunder"); try await lauf()
+        let s = Laufstand(phase: .lesen, gefunden: 10, ausstehend: 4, zeit: 1000)
+        try await mac.melden(s, quelle)
+        try await mac.bereitstellen(index, quelle)      // räumt Fremdes auf, den Stand nicht
+        let da = try await ipad.laufstand("q"); XCTAssertEqual(da, s)
+        XCTAssertTrue(s.frisch(jetzt: Date(timeIntervalSince1970: 1100)))
+        XCTAssertFalse(s.frisch(jetzt: Date(timeIntervalSince1970: 2000)))
+        try await mac.zurueckziehen(quelle)
+        let weg = try await ipad.laufstand("q"); XCTAssertNil(weg)
+        XCTAssertEqual(try teile, ["manifest.json"])
+    }
+    func testDurchgangOhneAenderungWirdGemeldet() async throws {
+        try schreibe("a.txt", "Holunder"); try await lauf(); try await mac.bereitstellen(index, quelle)
+        _ = try await ipad.uebernehmen("q", in: ipadRegister)
+        try await lauf()
+        let b = try await mac.bereitstellen(index, quelle); XCTAssertEqual(b, .unveraendert)
+        let (e, _) = try await ipad.uebernehmen("q", in: ipadRegister); XCTAssertEqual(e, .aktuell)
+        XCTAssertEqual(try ipadRegister.index("q").durchgesehen, try index.durchgesehen)
+    }
     func testUnterbrocheneUndBeschaedigteUebertragung() async throws {
         try schreibe("a.txt", "Hagebutte"); try await lauf(); try await mac.bereitstellen(index, quelle)
         _ = try await ipad.uebernehmen("q", in: ipadRegister)

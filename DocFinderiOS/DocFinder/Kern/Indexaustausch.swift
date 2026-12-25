@@ -24,9 +24,28 @@ struct Indexmanifest: Codable, Equatable, Sendable {
     var erstellt: Double
     /// Die Freigabe wurde zurückgezogen: Andere Geräte löschen ihre Kopie.
     var entfernt = false
+    /// Wann der Bestand zuletzt ganz durchgesehen wurde. Eigenes Feld, weil
+    /// ein Durchgang ohne Änderung kein Paket ergibt. Fehlt bei App 1.0.3.
+    var durchgesehen: Double?
 
     var bisStand: Int64 { pakete.last?.bis ?? basisStand }
     var bytes: Int64 { (basis?.bytes ?? 0) + pakete.reduce(0) { $0 + $1.teil.bytes } }
+}
+
+/// Wie weit das Hauptgerät gerade ist. Reist als eigene kleine Datei, damit
+/// die anderen Geräte nicht auf das nächste Änderungspaket warten müssen.
+/// Bewusst nur Zahlen — keine Datei- oder Quellennamen.
+struct Laufstand: Codable, Equatable, Sendable {
+    enum Phase: String, Codable, Sendable { case suchen, lesen, wartet, ruht, angehalten, fehler }
+    var phase: Phase
+    var gefunden: Int
+    var ausstehend: Int
+    var zeit: Double
+
+    var laeuft: Bool { phase == .suchen || phase == .lesen }
+    /// Kam lange nichts mehr, schläft das Hauptgerät oder hat kein Netz.
+    func frisch(jetzt: Date = Date()) -> Bool { jetzt.timeIntervalSince1970 - zeit < 600 }
+    func gleicht(_ s: Laufstand) -> Bool { phase == s.phase && gefunden == s.gefunden && ausstehend == s.ausstehend }
 }
 
 /// Der gemeinsame Ordner. In der App liegt er im iCloud-Behälter, im
@@ -94,6 +113,21 @@ struct Indexaustausch: Sendable {
     static let hoechstensPakete = 40
     static let paketanteil = 0.4
 
+    static let standdatei = "stand.json"
+
+    func melden(_ stand: Laufstand, _ quelle: Quelle) async throws {
+        precondition(quelle.abgleichErlaubt && quelle.rolle == .hauptgeraet, "Diese Quelle darf nicht übertragen werden")
+        let u = ablage.appendingPathComponent("stand-\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: u) }
+        try JSONEncoder().encode(stand).write(to: u, options: .atomic)
+        try await ordner.ablegen(u, als: "\(quelle.id)/\(Self.standdatei)")
+    }
+
+    func laufstand(_ quelle: String) async throws -> Laufstand? {
+        guard let u = try await ordner.holen("\(quelle)/\(Self.standdatei)"), let d = try? Data(contentsOf: u) else { return nil }
+        return try? JSONDecoder().decode(Laufstand.self, from: d)
+    }
+
     enum Bereitstellung: Equatable { case unveraendert, paket(Int64), basis(Int64) }
     enum Uebernahme: Equatable { case aktuell, aktualisiert, neu, entfernt, nichtVorhanden }
 
@@ -139,7 +173,12 @@ struct Indexaustausch: Sendable {
            let basis = m.basis, m.bisStand <= index.stand {
             let seit = m.bisStand
             if try !index.hatAenderungen(seit: seit) {
-                if m.quelle != teilbar { m.quelle = teilbar; try await schreiben(m) }
+                let durchgesehen = index.durchgesehen
+                if m.quelle != teilbar || m.durchgesehen != durchgesehen {
+                    m.quelle = teilbar
+                    m.durchgesehen = durchgesehen
+                    try await schreiben(m)
+                }
                 return .unveraendert
             }
             let paketbytes = m.bytes - basis.bytes
@@ -151,6 +190,7 @@ struct Indexaustausch: Sendable {
                 m.pakete.append(.init(teil: teil, von: seit, bis: bis))
                 m.quelle = teilbar
                 m.erstellt = Date().timeIntervalSince1970
+                m.durchgesehen = index.durchgesehen
                 m.geraetename = geraetename
                 try await schreiben(m)
                 return .paket(teil.bytes)
@@ -167,15 +207,24 @@ struct Indexaustausch: Sendable {
         }
         let teil = try await hochladen(roh, quelle.id, "basis-\(stand)")
         let m = Indexmanifest(quelle: teilbar, instanz: index.instanz, basis: teil, basisStand: stand, hauptgeraet: geraet,
-                              geraetename: geraetename, erstellt: Date().timeIntervalSince1970)
+                              geraetename: geraetename, erstellt: Date().timeIntervalSince1970, durchgesehen: index.durchgesehen)
         try await schreiben(m)
         try await aufraeumen(m)
         return .basis(teil.bytes)
     }
 
+    /// Macht eine Quelle bekannt, die noch nie an der Reihe war — mit leerem
+    /// Index. Liegt schon etwas in der iCloud, wird hier gerade neu aufgebaut;
+    /// dann behalten die anderen Geräte vorerst ihren alten, vollen Index.
+    func ankuendigen(_ quelle: Quelle, in register: Indexregister) async throws {
+        guard !register.vorhanden(quelle.id) else { return }
+        if let m = try await manifest(quelle.id), !m.entfernt { return }
+        try await bereitstellen(register.index(quelle.id), quelle)
+    }
+
     /// Löscht Dateien, die das Manifest nicht (mehr) nennt.
     private func aufraeumen(_ m: Indexmanifest) async throws {
-        let behalten = Set(["manifest.json"] + [m.basis?.datei].compactMap { $0 } + m.pakete.map(\.teil.datei))
+        let behalten = Set(["manifest.json"] + (m.entfernt ? [] : [Self.standdatei]) + [m.basis?.datei].compactMap { $0 } + m.pakete.map(\.teil.datei))
         for d in try await ordner.dateien(m.quelle.id) where !behalten.contains(d) { try? await ordner.loeschen("\(m.quelle.id)/\(d)") }
     }
 
@@ -249,11 +298,15 @@ struct Indexaustausch: Sendable {
             try index.paketEinspielen(roh, bisStand: p.bis)
             if ergebnis == .aktuell { ergebnis = .aktualisiert }
         }
+        if let d = m.durchgesehen, d != index.durchgesehen { try index.merken("letzterAbgleich", String(d)) }
         return (ergebnis, m)
     }
 }
 
 extension Indexdatenbank {
+    /// Ende des letzten vollständigen Durchgangs; nil = noch keiner.
+    var durchgesehen: Double? { gemerkt("letzterAbgleich").flatMap(Double.init).flatMap { $0 > 0 ? $0 : nil } }
+
     func hatAenderungen(seit: Int64) throws -> Bool {
         try db.zahl("SELECT EXISTS(SELECT 1 FROM dokumente WHERE stand > ?) OR EXISTS(SELECT 1 FROM geloescht WHERE stand > ?)",
                     seit, seit) == 1

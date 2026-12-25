@@ -75,6 +75,17 @@
   neu. Rückzug hinterlässt ein leeres Manifest mit `entfernt`, damit auch ein
   lange ausgeschaltetes Gerät löscht; offene Rückzüge stehen in
   `rueckzuege.json` und werden wiederholt.
+- **Noch nie gelesene Quellen werden angekündigt** (1.0.4,
+  `Indexaustausch.ankuendigen`: leere Basis). Vorher fehlten sie auf dem iPhone,
+  solange eine große Quelle davor lief. Nie ankündigen, wenn schon ein Manifest
+  liegt — beim Neuaufbau würde sonst der volle Index anderswo geleert.
+- **Die Liste sagt auch auf anderen Geräten, was noch aussteht** („vollständig“
+  nur bei 0 ausstehend UND abgeschlossenem Durchgang, `durchgesehen`).
+- **Der Lauf-Stand reist getrennt vom Index** (`stand.json`, `Laufstand`, etwa
+  jede Minute): nur Zahlen, nie Dateinamen. Eigener Beobachter — hinge er an
+  dem des Manifests, löste jede Meldung einen ganzen Abgleich aus.
+- **`Suchfelder` (Maske „Verknüpfen“) erzeugt nur Suchtext**; neue Verknüpfungen
+  gehören in `Suchausdruck`.
 - **Freigabe je Quelle ist aus, bis der Nutzer sie einschaltet.**
 - **Teilwortsuche über die Tabelle `woerter`**, nicht über Trigramme: erst
   alle Wörter suchen, die das Gesuchte enthalten, dann FTS nach genau diesen
@@ -118,9 +129,9 @@
   iCloud), Bildschirm mit Vision lesen, per CGEvent klicken — die
   Bedienungshilfen liefern für SwiftUI-Knöpfe keine Namen.
 
-## Nicht gemessen (Stand 1.0.3)
+## Nicht gemessen (Stand 1.0.4)
 
-Auf dem Mac des Nutzers startet die App (1.0.0). Offen: Signieren auf iOS, echter Abgleich, echte Microsoft-Anmeldung, `evictUbiquitousItem`
+Beim Nutzer laufen Mac- und iPhone-Fassung, der Abgleich über iCloud kommt an (25.12.2026, 49.390 und 221.505 Dateien). Offen: echte Microsoft-Anmeldung, `evictUbiquitousItem`
 unter reinem Leserecht, Öffnen aus dem Lese-Sandkasten in Word/Vorschau
 (könnte dort schreibgeschützt ankommen — Ausweg „Im Finder zeigen“),
 Lesezeichen auf NAS nach Neustart, echte Pages/Numbers/Keynote-Dateien,

@@ -23,6 +23,8 @@ final class Zentrale {
     private(set) var statistik: [String: Indexstatistik] = [:]
     private(set) var fortschritt: [String: Fortschritt] = [:]
     private(set) var abgleich: [String: Abgleichstand] = [:]
+    /// Quellen anderer Geräte: was deren Hauptgerät zuletzt gemeldet hat.
+    private(set) var laufstand: [String: Laufstand] = [:]
     /// Quellen, deren Datenbank beschädigt ist.
     private(set) var beschaedigt: Set<String> = []
     let plan = Laufplan()
@@ -42,6 +44,10 @@ final class Zentrale {
     @ObservationIgnored let lesezeichen = Lesezeichen()
     @ObservationIgnored private var cloud: ICloudOrdner?
     @ObservationIgnored private var beobachter: ICloudBeobachter?
+    @ObservationIgnored private var standbeobachter: ICloudBeobachter?
+    @ObservationIgnored private var standaufgabe: Task<Void, Never>?
+    @ObservationIgnored private var standNochmal = false
+    @ObservationIgnored private var gemeldet: [String: Laufstand] = [:]
     @ObservationIgnored private var abgleichaufgabe: Task<Void, Never>?
     @ObservationIgnored private var abgleichNochmal = false
     @ObservationIgnored private var wachhalter: NSObjectProtocol?
@@ -126,13 +132,20 @@ final class Zentrale {
         cloud = await ICloudOrdner.finden()
         cloudBereit = cloud != nil
         if cloud != nil {
-            beobachter = ICloudBeobachter { [weak self] in self?.abgleichen() }
+            beobachter = ICloudBeobachter("manifest.json") { [weak self] in self?.abgleichen() }
+            standbeobachter = ICloudBeobachter(Indexaustausch.standdatei) { [weak self] in self?.standAustauschen() }
             abgleichen()
         }
         // Erst wenn der Stand ALLER Quellen bekannt ist, geht es los. Sonst
         // begänne die, deren Datenbank zufällig zuerst antwortet.
         for q in quellen where statistik[q.id] == nil { await statistikHolen(q.id) }
         automatikBereit = true
+        Task { [weak self] in
+            while let self {
+                self.standAustauschen()
+                try? await Task.sleep(for: .seconds(45))
+            }
+        }
         // Automatik: jede Minute nachsehen, ob etwas fällig ist.
         Task { [weak self] in
             while let self {
@@ -146,6 +159,7 @@ final class Zentrale {
     func aktivGeworden() {
         guard gestartet else { return }
         abgleichen()
+        standAustauschen()
         faelligeEinreihen()
     }
 
@@ -216,6 +230,7 @@ final class Zentrale {
     func abgleichSetzen(_ id: String, _ an: Bool) {
         guard let q = quelle(id), q.rolle == .hauptgeraet else { return }
         aendern(id) { $0.abgleichErlaubt = an }
+        gemeldet[id] = nil
         if !an { rueckzugVormerken(q) }
         abgleichen()
     }
@@ -239,6 +254,7 @@ final class Zentrale {
         quellen.removeAll { $0.id == id }
         quellenSichern()
         statistik[id] = nil; fortschritt[id] = nil; abgleich[id] = nil
+        laufstand[id] = nil; gemeldet[id] = nil
         beschaedigt.remove(id)
         indexfassung += 1
     }
@@ -349,9 +365,10 @@ final class Zentrale {
         let ende = await withTaskCancellationHandler { await arbeit.value } onCancel: { arbeit.cancel() }
         takt.cancel()
         fortschritt[id] = ende
-        statistikLaden(id)
+        await statistikHolen(id)
         indexfassung += 1
         abgleichen()
+        standAustauschen()
     }
 
     static var gleichzeitig: Int {
@@ -399,6 +416,8 @@ final class Zentrale {
 
     private func eineRunde(_ cloud: ICloudOrdner) async {
         let austausch = Indexaustausch(ordner: cloud, geraet: Self.geraet, geraetename: Self.geraetename, ablage: Self.arbeitsordner)
+        // Eine noch laufende Standmeldung legte sonst hinter dem Rückzug wieder etwas ab.
+        if (Self.laden("rueckzuege") as [Quelle]?)?.isEmpty == false { await standaufgabe?.value }
         // 1. Zurückgezogene Freigaben
         for q in (Self.laden("rueckzuege") as [Quelle]?) ?? [] {
             // Inzwischen wieder erlaubt? Dann gibt es nichts zurückzuziehen.
@@ -410,7 +429,14 @@ final class Zentrale {
                 Self.sichern("rueckzuege", offen)
             }
         }
-        // 2. Eigene Quellen bereitstellen
+        // 2. Eigene Quellen bereitstellen. Zuerst die noch nie gelesenen
+        // ankündigen: Sonst fehlten sie anderswo, bis sie an der Reihe sind.
+        let bestand = register
+        for q in quellen where q.rolle == .hauptgeraet && q.abgleichErlaubt && !bestand.vorhanden(q.id) && !beschaedigt.contains(q.id) {
+            if let fehler = await abseits({ try await austausch.ankuendigen(q, in: bestand) }) {
+                abgleich[q.id] = .fehler(fehler.localizedDescription)
+            }
+        }
         for q in quellen where q.rolle == .hauptgeraet {
             guard q.abgleichErlaubt else { abgleich[q.id] = .aus; continue }
             guard register.vorhanden(q.id), let index = index(q.id) else { continue }
@@ -450,6 +476,46 @@ final class Zentrale {
                 else if f as? Austauschfehler == .appVeraltet { hinweis = f.localizedDescription }
             }
         }
+    }
+
+    // MARK: Stand der Indizierung melden und empfangen
+
+    /// Meldet den Stand der eigenen Quellen und holt den der übernommenen —
+    /// unabhängig vom Abgleich des Index, der bei großen Quellen lange dauert.
+    private func standAustauschen() {
+        guard let cloud else { return }
+        guard standaufgabe == nil else { standNochmal = true; return }
+        standaufgabe = Task {
+            let austausch = Indexaustausch(ordner: cloud, geraet: Self.geraet, geraetename: Self.geraetename, ablage: Self.arbeitsordner)
+            repeat {
+                standNochmal = false
+                for id in quellen.map(\.id) {
+                    // Jedes Mal frisch nachsehen: Die Freigabe kann inzwischen weg sein.
+                    guard let q = quelle(id) else { continue }
+                    if q.rolle == .uebernommen {
+                        let neu = await Task.detached(priority: .utility) { try? await austausch.laufstand(id) }.value
+                        if let neu, quelle(id) != nil, laufstand[id] != neu { laufstand[id] = neu }
+                    } else if q.abgleichErlaubt, case .bereit = abgleich[id], let s = eigenerStand(q),
+                              s.laeuft || gemeldet[id]?.gleicht(s) != true {
+                        if await abseits({ try await austausch.melden(s, q) }) == nil { gemeldet[id] = s }
+                    }
+                }
+            } while standNochmal
+            standaufgabe = nil
+        }
+    }
+
+    private func eigenerStand(_ q: Quelle) -> Laufstand? {
+        guard let s = statistik[q.id] else { return nil }
+        let f = fortschritt[q.id]
+        var stand = Laufstand(phase: .ruht, gefunden: s.gefunden, ausstehend: s.ausstehend, zeit: Date().timeIntervalSince1970)
+        if laufend == q.id {
+            stand.phase = f?.phase == .lesen ? .lesen : .suchen
+            if stand.phase == .suchen { stand.gefunden = max(s.gefunden, f?.gefunden ?? 0) }
+        } else if warteschlange.contains(q.id) { stand.phase = .wartet }
+        else if f?.phase == .fehler || beschaedigt.contains(q.id) { stand.phase = .fehler }
+        else if f?.phase == .angehalten { stand.phase = .angehalten }
+        return stand
     }
 
     /// Führt Dateiarbeit abseits des Hauptfadens aus; nil = gelungen.
