@@ -64,6 +64,16 @@ final class AustauschTests: Pruefling {
         _ = try await ipad.uebernehmen("q", in: ipadRegister)
         let t = try await namen("holunder", in: ipadRegister.index("q")); XCTAssertEqual(t, ["a.txt"])
     }
+    func testFehlendeBytes() async throws {
+        try schreibe("a.txt", "Holunder"); try await lauf(); try await mac.bereitstellen(index, quelle)
+        var m = try await mac.manifest("q")!
+        XCTAssertEqual(ipad.fehlend(m, ipadRegister), m.bytes, "Noch nichts da: alles")
+        _ = try await ipad.uebernehmen("q", in: ipadRegister)
+        XCTAssertEqual(ipad.fehlend(m, ipadRegister), 0)
+        try schreibe("b.txt", "Schlehe"); try await lauf(); try await mac.bereitstellen(index, quelle)
+        m = try await mac.manifest("q")!
+        XCTAssertEqual(ipad.fehlend(m, ipadRegister), m.pakete.last!.teil.bytes, "Nur das neue Paket")
+    }
     func testLaufstandReistFuerSichUndVerschwindetMitDerFreigabe() async throws {
         try schreibe("a.txt", "Holunder"); try await lauf()
         let s = Laufstand(phase: .lesen, gefunden: 10, ausstehend: 4, zeit: 1000)

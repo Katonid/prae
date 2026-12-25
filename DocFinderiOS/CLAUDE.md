@@ -81,6 +81,11 @@
   liegt — beim Neuaufbau würde sonst der volle Index anderswo geleert.
 - **Die Liste sagt auch auf anderen Geräten, was noch aussteht** („vollständig“
   nur bei 0 ausstehend UND abgeschlossenem Durchgang, `durchgesehen`).
+- **Senden nie vom iCloud-Beobachter auslösen** (1.0.5): Er meldet auch die
+  eigenen Ablagen. Bis 1.0.4 löste so jedes Paket das nächste aus, solange eine
+  Quelle lief, und die Leitung war dauernd belegt. Beobachter → nur
+  `empfangen`/`standHolen`; gesendet wird nach Zeitplan und auf Anlass.
+- **Empfangen: erst alle Quellen eintragen, dann kleine Indexe vor großen.**
 - **Der Lauf-Stand reist getrennt vom Index** (`stand.json`, `Laufstand`, etwa
   jede Minute): nur Zahlen, nie Dateinamen. Eigener Beobachter — hinge er an
   dem des Manifests, löste jede Meldung einen ganzen Abgleich aus.
@@ -129,7 +134,7 @@
   iCloud), Bildschirm mit Vision lesen, per CGEvent klicken — die
   Bedienungshilfen liefern für SwiftUI-Knöpfe keine Namen.
 
-## Nicht gemessen (Stand 1.0.4)
+## Nicht gemessen (Stand 1.0.5)
 
 Beim Nutzer laufen Mac- und iPhone-Fassung, der Abgleich über iCloud kommt an (25.12.2026, 49.390 und 221.505 Dateien). Offen: echte Microsoft-Anmeldung, `evictUbiquitousItem`
 unter reinem Leserecht, Öffnen aus dem Lese-Sandkasten in Word/Vorschau
