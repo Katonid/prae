@@ -63,15 +63,15 @@ struct ICloudOrdner: Austauschordner {
     }
 }
 
-/// Meldet, wenn sich in der iCloud ein Manifest ändert.
+/// Meldet, wenn sich in der iCloud eine Datei dieses Namens ändert.
 @MainActor
 final class ICloudBeobachter {
     private let abfrage = NSMetadataQuery()
     private var marken: [NSObjectProtocol] = []
 
-    init(geaendert: @escaping @MainActor () -> Void) {
+    init(_ datei: String, geaendert: @escaping @MainActor () -> Void) {
         abfrage.searchScopes = [NSMetadataQueryUbiquitousDataScope]
-        abfrage.predicate = NSPredicate(format: "%K == 'manifest.json'", NSMetadataItemFSNameKey)
+        abfrage.predicate = NSPredicate(format: "%K == %@", NSMetadataItemFSNameKey, datei)
         for name in [Notification.Name.NSMetadataQueryDidFinishGathering, .NSMetadataQueryDidUpdate] {
             marken.append(NotificationCenter.default.addObserver(forName: name, object: abfrage, queue: .main) { _ in
                 MainActor.assumeIsolated { geaendert() }

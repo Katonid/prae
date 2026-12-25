@@ -6,6 +6,7 @@ struct TrefferlisteView: View {
     @Binding var auswahl: String?
     var zuQuellen: () -> Void
     @State private var filter = false
+    @State private var maske = false
     @State private var speichern = false
     @State private var name = ""
     @FocusState private var tippt: Bool
@@ -32,6 +33,7 @@ struct TrefferlisteView: View {
             Button("Speichern") { suche.speichern(als: name.isEmpty ? suche.anfrage.text : name) }
             Button("Abbrechen", role: .cancel) {}
         } message: { Text("Suchwörter, Filter und Sortierung werden gemerkt.") }
+        .sheet(isPresented: $maske) { SuchmaskeView().environment(suche) }
         .onChange(of: auswahl) { if auswahl != nil { suche.inVerlauf() } }
         .onAppear { tippt = suche.leer && !zentrale.quellen.isEmpty }
     }
@@ -70,6 +72,10 @@ struct TrefferlisteView: View {
                 }
                 .buttonStyle(.bordered).tint(n > 0 ? .accentColor : nil)
                 .popover(isPresented: $filter) { FilterView().environment(suche).environment(zentrale) }
+                Button("Verknüpfen", systemImage: "plus.forwardslash.minus") { maske = true }
+                    .buttonStyle(.bordered)
+                    .labelStyle(.titleAndIcon)
+                    .help("Alle Wörter, Wortfolge, eines von mehreren, ohne ein Wort")
                 Picker("Bereich", selection: $suche.anfrage.filter.bereich) {
                     Text("Name und Inhalt").tag(Suchfilter.Bereich.alles)
                     Text("Nur Dateiname").tag(Suchfilter.Bereich.name)

@@ -20,6 +20,7 @@ struct QuelleView: View {
                     } footer: { Text("Deine Dokumente sind davon nicht betroffen.") }
                 }
                 if q.rolle == .hauptgeraet { Laufabschnitt(quelle: q) }
+                else if let l = zentrale.laufstand[id] { Fernabschnitt(stand: l) }
                 Zahlen(quelle: q)
                 quelle(q)
                 abgleich(q)
@@ -158,13 +159,55 @@ private struct Laufabschnitt: View {
     }
 }
 
+/// Der Lauf auf dem Hauptgerät, gesehen von einem anderen Gerät.
+private struct Fernabschnitt: View {
+    var stand: Laufstand
+    @State private var jetzt = Date()
+
+    // Kein TimelineView um den Abschnitt: Damit verlöre er Überschrift und Fußzeile.
+    var body: some View {
+        Section {
+            LabeledContent("Stand") { Text(text(jetzt)) }
+            if stand.phase != .suchen, stand.gefunden > 0 {
+                let fertig = max(0, stand.gefunden - stand.ausstehend)
+                ProgressView(value: Double(fertig), total: Double(stand.gefunden))
+                LabeledContent("Bearbeitet", value: "\(fertig) von \(stand.gefunden)")
+            } else { LabeledContent("Gefundene Dateien", value: "\(stand.gefunden)") }
+            LabeledContent("Gemeldet") {
+                Text(Date(timeIntervalSince1970: min(stand.zeit, jetzt.timeIntervalSince1970)).formatted(.relative(presentation: .named)))
+            }
+        } header: { Text("Auf dem Hauptgerät") } footer: {
+            if stand.laeuft {
+                Text(stand.frisch(jetzt: jetzt) ? "Der Stand kommt etwa jede Minute. Neu Gelesenes wird hier etwa alle 20 Minuten durchsuchbar."
+                     : "Seit einer Weile kam nichts mehr. Vielleicht schläft das Hauptgerät oder es hat kein Netz.")
+            }
+        }
+        .monospacedDigit()
+        .task(id: stand) {
+            while !Task.isCancelled { jetzt = Date(); try? await Task.sleep(for: .seconds(15)) }
+        }
+    }
+
+    private func text(_ jetzt: Date) -> LocalizedStringKey {
+        switch stand.phase {
+        case .suchen, .lesen:
+            if !stand.frisch(jetzt: jetzt) { return "Unterbrochen" }
+            return stand.phase == .suchen ? "Bestand wird durchgesehen" : "Wird eingelesen"
+        case .wartet: return "Wartet auf eine andere Quelle"
+        case .angehalten: return "Angehalten"
+        case .fehler: return "Problem, bitte dort nachsehen"
+        case .ruht: return stand.ausstehend == 0 ? "Vollständig" : "Noch nicht fertig"
+        }
+    }
+}
+
 private struct Zahlen: View {
     @Environment(Zentrale.self) private var zentrale
     var quelle: Quelle
 
     var body: some View {
         let s = zentrale.statistik[quelle.id] ?? Indexstatistik()
-        Section("Bestand") {
+        Section(quelle.rolle == .uebernommen ? "Auf diesem Gerät durchsuchbar" : "Bestand") {
             LabeledContent("Gefundene Dateien", value: "\(s.gefunden)")
             LabeledContent("Gelesen", value: "\(s.fertig)")
             if s.ohneText > 0 { NavigationLink { Problemliste(id: quelle.id, titel: "Ohne Text", status: [.ohneText]) } label: { LabeledContent("davon ohne Text", value: "\(s.ohneText)") } }

@@ -47,10 +47,11 @@ indirect enum Suchausdruck: Hashable, Sendable {
 
     enum Zeichen: Equatable { case wort(String), folge(String), auf, zu, und, oder, nicht }
 
+    static let anfuehrung: Set<Character> = ["\u{22}", "\u{201E}", "\u{201C}", "\u{201D}", "»", "«"]
+
     static func zerlegen(_ eingabe: String) -> [Zeichen] {
         var ergebnis: [Zeichen] = []
         let z = Array(eingabe)
-        let anfuehrung: Set<Character> = ["\u{22}", "\u{201E}", "\u{201C}", "\u{201D}", "»", "«"]
         var i = 0
         while i < z.count {
             let c = z[i]

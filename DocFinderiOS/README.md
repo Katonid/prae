@@ -97,7 +97,11 @@ Je Quelle gibt es den Schalter **„Index auf meine anderen Geräte
 
 - **Ein:** Eine Kopie des Index liegt in deiner privaten iCloud (im Behälter
   der App, nicht sichtbar in iCloud Drive). iPhone und iPad mit derselben
-  Apple-ID holen sie beim Öffnen der App von selbst.
+  Apple-ID holen sie beim Öffnen der App von selbst. Auch Quellen, die auf dem
+  Mac noch warten, stehen dort schon in der Liste. „vollständig“ heißt: Alles
+  ist eingelesen; „ausstehend“ zählt, was der Mac noch vor sich hat. Dieser
+  Stand kommt etwa jede Minute, soweit iCloud ihn zügig weiterreicht. Der Index
+  selbst wird während des Einlesens etwa alle 20 Minuten übertragen.
 - **Aus:** Der Index bleibt auf diesem Gerät. So für Dienstliches und
   Schulisches. Beim Ausschalten werden vorhandene Kopien gelöscht.
 
@@ -149,6 +153,13 @@ zeigt wie bisher die Vorschau mit den Fundstellen.
 | `Miete ODER Pacht`, `Miete \| Pacht` | eins von beiden |
 | `Rechnung -Telekom`, `Rechnung NICHT Telekom` | das eine ohne das andere |
 | `(Miete ODER Pacht) 2024` | mit Klammern |
+
+Wer das nicht tippen mag: **Verknüpfen** unter dem Suchfeld öffnet eine Maske mit
+den Feldern „Alle diese Wörter“, „Genau diese Wortfolge“, „Eines dieser Wörter“
+und „Ohne diese Wörter“. Alles gilt für das ganze Dokument, nicht je Seite.
+
+Auch Ausschlüsse greifen mitten im Wort: `-miete` lässt „Vermieter“ mit weg;
+`-"miete"` meint nur das ganze Wort.
 
 `versicher` findet auch „Kranken**versicher**ung“ (abschaltbar unter
 *Genauigkeit*). Müller = Mueller, Straße = Strasse. Am Zeilenende getrennte

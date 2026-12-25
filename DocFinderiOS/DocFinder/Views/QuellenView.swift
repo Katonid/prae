@@ -106,7 +106,7 @@ private struct Quellenzeile: View {
                 Text(status(s)).font(.caption).foregroundStyle(.secondary).monospacedDigit()
             }
             Spacer()
-            if zentrale.laufend == quelle.id { ProgressView().controlSize(.small) }
+            if zentrale.laufend == quelle.id || fernlauf { ProgressView().controlSize(.small) }
             else if zentrale.beschaedigt.contains(quelle.id) || zentrale.fortschritt[quelle.id]?.phase == .fehler {
                 Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).accessibilityLabel("Problem")
             }
@@ -114,12 +114,40 @@ private struct Quellenzeile: View {
         .padding(.vertical, 4)
     }
 
+    private var fernlauf: Bool {
+        guard quelle.rolle == .uebernommen, let l = zentrale.laufstand[quelle.id] else { return false }
+        return l.laeuft && l.frisch()
+    }
+
     private func status(_ s: Indexstatistik?) -> LocalizedStringKey {
         if !quelle.aktiv { return "Ausgeschaltet" }
-        if zentrale.warteschlange.contains(quelle.id) { return "Wartet" }
-        if quelle.rolle == .uebernommen { return "\(s?.gefunden ?? 0) Dateien · von anderem Gerät" }
+        let gefunden = s?.gefunden ?? 0
+        if zentrale.warteschlange.contains(quelle.id) {
+            guard let s, gefunden > 0 else { return "Wartet" }
+            return s.ausstehend > 0 ? "\(gefunden) Dateien · \(s.ausstehend) ausstehend · wartet" : "\(gefunden) Dateien · wartet auf Aktualisierung"
+        }
+        if quelle.rolle == .uebernommen, let l = zentrale.laufstand[quelle.id], let t = gemeldet(l) { return t }
+        if quelle.rolle == .uebernommen, let s, s.ausstehend == 0 {
+            // Was das Hauptgerät noch vor sich hat, muss auch hier stehen.
+            if s.letzterAbgleich > 0 { return "\(gefunden) Dateien · vollständig" }
+            return gefunden == 0 ? "Auf dem Hauptgerät noch nicht eingelesen" : "\(gefunden) Dateien · wird noch durchgesehen"
+        }
         if let s, s.ausstehend > 0 { return "\(s.gefunden) Dateien · \(s.ausstehend) ausstehend" }
         return s?.gefunden == 1 ? "1 Datei" : "\(s?.gefunden ?? 0) Dateien"
+    }
+}
+
+private extension Quellenzeile {
+    /// Was das Hauptgerät gerade meldet; nil = es ruht, dann zählt der Index hier.
+    func gemeldet(_ l: Laufstand) -> LocalizedStringKey? {
+        switch l.phase {
+        case .suchen: return l.frisch() ? "Wird durchgesehen: \(l.gefunden) Dateien" : "\(l.gefunden) Dateien · unterbrochen"
+        case .lesen: return l.frisch() ? "\(l.gefunden) Dateien · noch \(l.ausstehend) · wird eingelesen" : "\(l.gefunden) Dateien · noch \(l.ausstehend) · unterbrochen"
+        case .wartet: return l.gefunden == 0 ? "Wartet auf dem Hauptgerät" : l.ausstehend > 0 ? "\(l.gefunden) Dateien · \(l.ausstehend) ausstehend · wartet" : "\(l.gefunden) Dateien · wartet auf Aktualisierung"
+        case .angehalten: return "\(l.gefunden) Dateien · \(l.ausstehend) ausstehend · angehalten"
+        case .fehler: return "\(l.gefunden) Dateien · Problem auf dem Hauptgerät"
+        case .ruht: return l.ausstehend > 0 ? "\(l.gefunden) Dateien · \(l.ausstehend) ausstehend" : nil
+        }
     }
 }
 
