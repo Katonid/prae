@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Keine eigene Verschlüsselung (Pflicht für jede App dieses Repos). -->
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>de</string>
+	<key>CFBundleLocalizations</key>
+	<array>
+		<string>de</string>
+	</array>
+
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Fotohafen liest deine Fotos, Live Photos und Videos, um sie auf deine DiskStation zu kopieren.</string>
+	<key>NSPhotoLibraryAddUsageDescription</key>
+	<string>Fotohafen sichert Bilder von der DiskStation in deine Fotos-Mediathek, wenn du das antippst.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>Fotohafen überträgt deine Bilder im Heimnetz auf die DiskStation.</string>
+	<!-- Bei „Ausgewählte Fotos“ nicht bei jedem Start erneut fragen; der
+	     Hinweis steht in der App. -->
+	<key>PHPhotoLibraryPreventAutomaticLimitedAccessAlert</key>
+	<true/>
+
+	<!-- Eine DiskStation im Heimnetz hat fast immer ein selbst ausgestelltes
+	     Zertifikat. Ohne diesen Schlüssel lehnt iOS es ab, auch wenn die App
+	     es kennt. Geprüft wird es stattdessen in Dienste/Vertrauen.swift. -->
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSAllowsArbitraryLoads</key>
+		<true/>
+	</dict>
+
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+		<string>processing</string>
+	</array>
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>de.familie.fotohafen.nachsehen</string>
+		<string>de.familie.fotohafen.sichern</string>
+		<string>de.familie.fotohafen.jetzt.*</string>
+	</array>
+</dict>
+</plist>
