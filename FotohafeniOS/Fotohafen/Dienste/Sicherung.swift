@@ -562,9 +562,13 @@ actor Sicherung {
 
     private func anzeigeSchleife() async {
         var vorher = 0
+        var warAktiv = false
         while true {
             let wartend = buch.auftraege().count
-            if wartend > 0 || vorher > 0 || lauf != nil { await melden() }
+            // Auch EINMAL nach dem Ende melden, sonst bleibt „läuft“ stehen.
+            let aktiv = wartend > 0 || lauf != nil
+            if aktiv || warAktiv { await melden() }
+            warAktiv = aktiv
             // Zählen kostet bei großen Mediatheken spürbar Zeit.
             if wartend == 0, vorher > 0 { await zaehlen() }
             vorher = wartend
