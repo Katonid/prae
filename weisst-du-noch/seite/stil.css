@@ -1,0 +1,86 @@
+/* Dunkler Vorführraum; einzige Farbe ist der Datumsstempel alter Kameras. */
+:root {
+  color-scheme: dark;
+  --grund: #0f2229;
+  --flaeche: #1a323b;
+  --schrift: #e9f0ef;
+  --leise: #9db4b8;
+  --stempel: #ff9a4d;
+  font: 17px/1.45 -apple-system, system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; }
+[hidden] { display: none !important; }
+body {
+  background: var(--grund);
+  color: var(--schrift);
+  max-width: 60rem;
+  margin: 0 auto;
+  min-height: 100dvh;
+  padding: calc(env(safe-area-inset-top) + 1.75rem) max(1rem, env(safe-area-inset-right))
+    calc(env(safe-area-inset-bottom) + 1.5rem) max(1rem, env(safe-area-inset-left));
+}
+.fest { overflow: hidden; }
+#gruss, .wann, #hinweis { color: var(--leise); }
+h1 { font: 700 clamp(2.4rem, 11vw, 4rem)/1.05 ui-rounded, -apple-system, system-ui, sans-serif; text-wrap: balance; }
+#hinweis { margin-top: .75rem; max-width: 34rem; }
+section { margin-top: 2.25rem; }
+h2 { font: 600 1.35rem/1.25 ui-rounded, -apple-system, system-ui, sans-serif; }
+.wann { font-size: .94rem; margin-bottom: .75rem; }
+
+/* Jede Kachel wächst nach ihrem Seitenverhältnis, Reihen werden dadurch gleich hoch. */
+.bilder { display: flex; flex-wrap: wrap; gap: .4rem; }
+.kachel {
+  --form: 1.33;
+  position: relative;
+  /* × 100: Unter 1 füllte ein einzelnes Hochformat die Zeile nicht. */
+  flex: calc(var(--form) * 100) 1 calc(var(--form) * 9.5rem);
+  aspect-ratio: var(--form);
+  max-height: 75vh;
+  padding: 0;
+  border: 0;
+  border-radius: .4rem;
+  overflow: hidden;
+  background: var(--flaeche);
+  cursor: pointer;
+}
+.kachel img, .kachel video { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.stempel {
+  font: 600 .8rem/1 ui-monospace, Menlo, monospace;
+  color: var(--stempel);
+  text-shadow: 0 0 4px #000, 0 0 2px #000;
+  white-space: pre;
+}
+.kachel .stempel { position: absolute; right: .6rem; bottom: .6rem; }
+.abspielen {
+  position: absolute; inset: 0; margin: auto;
+  width: 3.4rem; height: 3.4rem; border-radius: 50%;
+  background: #0f2229b8;
+}
+.abspielen::after {
+  content: ""; position: absolute; left: 1.3rem; top: 1rem;
+  border: .7rem solid transparent; border-left: 1.1rem solid var(--schrift); border-right: 0;
+}
+.meldung { margin-top: 2.5rem; }
+.meldung button { margin-top: 1rem; }
+
+nav { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 2.5rem; }
+nav button, .meldung button {
+  font: inherit; color: var(--schrift); background: var(--flaeche);
+  border: 0; border-radius: 1.5rem; min-height: 2.75rem; padding: 0 1.2rem; cursor: pointer;
+}
+:focus-visible { outline: 3px solid var(--stempel); outline-offset: 2px; }
+
+dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 0; border: 0; background: #000; color: var(--schrift); overflow: hidden; }
+#band { display: flex; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: none; }
+#band::-webkit-scrollbar { display: none; }
+figure { flex: 0 0 100%; height: 100%; scroll-snap-align: center; scroll-snap-stop: always; display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top) + 3.5rem) 0 env(safe-area-inset-bottom); }
+figure img, figure video { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
+figcaption { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: .9rem 1rem; }
+figcaption .stempel { margin-left: auto; }
+dialog button { position: absolute; width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: #1a323bcc; color: var(--schrift); font-size: 1.2rem; cursor: pointer; }
+#zu { top: calc(env(safe-area-inset-top) + .4rem); right: .6rem; }
+#links, #rechts { top: 50%; font-size: 1.8rem; line-height: 1; }
+#links { left: .6rem; } #rechts { right: .6rem; }
+/* Am Telefon wird gewischt; Pfeile lägen dort nur auf dem Bild. */
+@media (hover: none) { #links, #rechts { display: none; } }
+@media (prefers-reduced-motion: reduce) { #band { scroll-behavior: auto; } }

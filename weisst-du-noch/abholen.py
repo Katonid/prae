@@ -1,0 +1,521 @@
+#!/usr/bin/env python3
+"""Weißt du noch? – holt Fotos und Videos ab und schreibt die fertige Webseite.
+
+Läuft auf der DiskStation über den Aufgabenplaner (als „root"), einmal pro Nacht:
+
+    python3 /volume1/erinnerungen/weisst-du-noch/abholen.py --name "Vorname"
+
+Zwei Quellen, einzeln oder zusammen:
+  * der Ordner „fotos" neben diesem Skript (samt Unterordnern),
+  * mit --album "https://www.icloud.com/sharedalbum/#…" ein geteiltes
+    iCloud-Album mit eingeschalteter „Öffentlicher Website".
+
+Nur Python-Standardbibliothek, lauffähig ab Python 3.8 (DSM 7).
+"""
+import argparse
+import datetime as dt
+import fcntl
+import hashlib
+import json
+import os
+import re
+import secrets
+import shutil
+import ssl
+import struct
+import subprocess
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+
+FASSUNG = "1.0.0"
+HIER = os.path.dirname(os.path.abspath(__file__))
+BILDER = {".jpg", ".jpeg", ".heic", ".heif", ".png", ".gif", ".webp"}
+VIDEOS = {".mov", ".mp4", ".m4v"}
+
+
+class Fehler(Exception):
+    """Eine Meldung, die der Nutzer verstehen soll."""
+
+
+def melde(text):
+    print(text, flush=True)
+
+
+# ---------------------------------------------------------------- Aufnahmedatum
+
+def exif_zeit(daten):
+    """Aufnahmezeit (Ortszeit der Kamera) aus einem Exif-Block, sonst None."""
+    stelle = -1
+    while True:
+        stelle = daten.find(b"Exif\0\0", stelle + 1)
+        if stelle < 0:
+            return None
+        zeit = _tiff_zeit(daten[stelle + 6:stelle + 6 + 262144])
+        if zeit:
+            return zeit
+
+
+def _tiff_zeit(t):
+    ordnung = {b"II": "<", b"MM": ">"}.get(t[:2])
+    if not ordnung or len(t) < 8:
+        return None
+
+    def verzeichnis(ab):
+        eintraege = {}
+        try:
+            anzahl = struct.unpack_from(ordnung + "H", t, ab)[0]
+            for i in range(anzahl):
+                nr, _, menge, wert = struct.unpack_from(ordnung + "HHII", t, ab + 2 + i * 12)
+                eintraege[nr] = (menge, wert)
+        except struct.error:
+            pass
+        return eintraege
+
+    haupt = verzeichnis(struct.unpack_from(ordnung + "I", t, 4)[0])
+    unter = verzeichnis(haupt[0x8769][1]) if 0x8769 in haupt else {}
+    # DateTimeOriginal, dann DateTimeDigitized. NICHT 0x0132 (DateTime): Das ist
+    # der Zeitpunkt der letzten Bearbeitung und ergäbe falsche Jahrestage.
+    for nr in (0x9003, 0x9004):
+        if nr in unter:
+            ab = unter[nr][1]
+            zeit = lies_zeit(t[ab:ab + 19].decode("ascii", "replace"), "%Y:%m:%d %H:%M:%S")
+            if zeit:
+                return zeit
+    return None
+
+
+def lies_zeit(text, form):
+    try:
+        zeit = dt.datetime.strptime(text, form)
+    except ValueError:
+        return None
+    return zeit if 1900 <= zeit.year <= 2100 else None
+
+
+def png_zeit(pfad):
+    with open(pfad, "rb") as f:
+        if f.read(8) != b"\x89PNG\r\n\x1a\n":
+            return None
+        while True:
+            kopf = f.read(8)
+            if len(kopf) < 8:
+                return None
+            laenge, art = struct.unpack(">I4s", kopf)
+            if art == b"eXIf":
+                return _tiff_zeit(f.read(laenge))
+            f.seek(laenge + 4, 1)
+
+
+def video_zeit(pfad):
+    """Liest nur den Kopf-Block „moov", nie das ganze Video."""
+    groesse = os.path.getsize(pfad)
+    with open(pfad, "rb") as f:
+        ab = 0
+        while ab + 8 <= groesse:
+            f.seek(ab)
+            laenge, art = struct.unpack(">I4s", f.read(8))
+            kopf = 8
+            if laenge == 1:
+                laenge, kopf = struct.unpack(">Q", f.read(8))[0], 16
+            elif laenge == 0:
+                laenge = groesse - ab
+            if laenge < kopf:
+                return None
+            if art == b"moov":
+                return _moov_zeit(f.read(min(laenge - kopf, 64 * 1024 * 1024)))
+            ab += laenge
+    return None
+
+
+def _moov_zeit(moov):
+    # iPhone: Aufnahmezeit mit Zeitzone. Die Ortszeit der Aufnahme zählt.
+    treffer = re.search(rb"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:[+-]\d\d:?\d\d|Z)", moov)
+    if treffer:
+        text = treffer.group(1).decode()
+        zeit = lies_zeit(text, "%Y-%m-%dT%H:%M:%S")
+        if zeit and treffer.group(0).endswith(b"Z"):
+            zeit = nach_ortszeit(zeit)
+        if zeit:
+            return zeit
+    stelle = moov.find(b"mvhd")
+    if stelle < 0:
+        return None
+    try:
+        form = ">Q" if moov[stelle + 4] == 1 else ">I"
+        sekunden = struct.unpack_from(form, moov, stelle + 8)[0]
+        if not sekunden:
+            return None
+        return nach_ortszeit(dt.datetime(1904, 1, 1) + dt.timedelta(seconds=sekunden))
+    except (struct.error, IndexError, OverflowError, ValueError):
+        return None
+
+
+def nach_ortszeit(utc):
+    """UTC → Zeitzone der DiskStation, mit der Sommerzeit des jeweiligen Tages."""
+    return utc.replace(tzinfo=dt.timezone.utc).astimezone().replace(tzinfo=None)
+
+
+def zeit_aus_namen(name):
+    """„IMG_20190714_120301.jpg", „2019-07-14 12.03.01.jpg" (ohne Uhrzeit: 12 Uhr)."""
+    t = re.search(r"(?<!\d)((?:19|20)\d\d)[-_.]?(\d\d)[-_.]?(\d\d)"
+                  r"(?:[ _T-]+(\d\d)[-.:_h]?(\d\d)[-.:_m]?(\d\d))?(?!\d)", name)
+    if not t:
+        return None
+    j, m, d, h, mi, s = t.groups()
+    try:
+        return dt.datetime(int(j), int(m), int(d), int(h or 12), int(mi or 0), int(s or 0))
+    except ValueError:
+        return None
+
+
+def aufnahmezeit(pfad):
+    endung = os.path.splitext(pfad)[1].lower()
+    zeit = None
+    if endung in VIDEOS:
+        zeit = video_zeit(pfad)
+    elif endung == ".png":
+        zeit = png_zeit(pfad)
+    else:
+        with open(pfad, "rb") as f:
+            zeit = exif_zeit(f.read())
+    return zeit or zeit_aus_namen(os.path.basename(pfad))
+
+
+# ---------------------------------------------------------------- Quelle: Ordner
+
+def aus_ordner(ordner, alt, medien):
+    """Liefert (Einträge, Dateien ohne Datum)."""
+    dateien = []
+    for wurzel, unter, namen in os.walk(ordner):
+        # @eaDir und #recycle legt die DiskStation selbst an.
+        unter[:] = sorted(u for u in unter if u[0] not in "@#.")
+        for name in sorted(namen):
+            stamm, endung = os.path.splitext(name)
+            if name[0] != "." and endung.lower() in BILDER | VIDEOS:
+                dateien.append((os.path.join(wurzel, name), stamm, endung.lower()))
+    bilder = {(os.path.dirname(p), s) for p, s, e in dateien if e in BILDER}
+    neu, ohne = {}, []
+    for pfad, stamm, endung in dateien:
+        # Live-Foto: „IMG_1.HEIC" + „IMG_1.MOV" ist EINE Erinnerung.
+        if endung == ".mov" and (os.path.dirname(pfad), stamm) in bilder:
+            continue
+        stand = os.stat(pfad)
+        relativ = os.path.relpath(pfad, ordner)
+        schluessel = "o:%s:%d:%d" % (relativ, stand.st_size, int(stand.st_mtime))
+        fertig = alt.get(schluessel)
+        if fertig and dateien_da(fertig, medien):
+            neu[schluessel] = fertig
+            continue
+        try:
+            zeit = aufnahmezeit(pfad)
+            if not zeit:
+                ohne.append(relativ)
+                continue
+            ziel = secrets.token_hex(16) + endung
+            shutil.copyfile(pfad, os.path.join(medien, ziel + ".teil"))
+            fertigstellen(os.path.join(medien, ziel))
+        except OSError as f:
+            if getattr(f, "errno", None) == 28:
+                raise Fehler("Der Speicherplatz auf der DiskStation ist voll.")
+            melde("  Übersprungen (nicht lesbar): %s – %s" % (relativ, f))
+            if fertig:
+                neu[schluessel] = fertig
+            continue
+        neu[schluessel] = {"datei": ziel, "zeit": zeit.strftime("%Y-%m-%dT%H:%M"),
+                           "art": "video" if endung in VIDEOS else "bild"}
+    return neu, ohne
+
+
+def dateien_da(eintrag, medien):
+    return all(os.path.isfile(os.path.join(medien, eintrag[k]))
+               for k in ("datei", "poster") if eintrag.get(k))
+
+
+def fertigstellen(pfad):
+    os.chmod(pfad + ".teil", 0o644)
+    os.replace(pfad + ".teil", pfad)
+
+
+# ---------------------------------------------------------------- Quelle: iCloud
+
+def tls():
+    kontext = ssl.create_default_context()
+    if not kontext.cert_store_stats()["x509_ca"]:
+        for datei in ("/etc/ssl/certs/ca-certificates.crt", "/etc/ssl/cert.pem"):
+            if os.path.isfile(datei):
+                kontext.load_verify_locations(datei)
+                break
+    return kontext
+
+
+def album_kennung(adresse):
+    treffer = re.search(r"/sharedalbum/[^#]*#([A-Za-z0-9]{8,})", adresse)
+    if not treffer:
+        raise Fehler(
+            "Dieser Album-Link lässt sich nicht lesen. Gebraucht wird die Adresse der "
+            "„Öffentlichen Website“, sie beginnt mit https://www.icloud.com/sharedalbum/#. "
+            "Alben, die ab iOS 27 angelegt oder umgestellt wurden, haben sie nicht mehr – "
+            "dann bitte den Ordner „fotos“ benutzen.")
+    return treffer.group(1)
+
+
+def erster_server(kennung):
+    ziffern = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz"
+    teil = kennung[1:2] if kennung[0] == "A" else kennung[1:3]
+    nummer = 0
+    for z in teil:
+        nummer = nummer * 62 + ziffern.index(z)
+    return "p%02d-sharedstreams.icloud.com" % nummer
+
+
+class Album:
+    def __init__(self, adresse):
+        self.kennung = album_kennung(adresse)
+        self.server = erster_server(self.kennung)
+        self.tls = tls()
+
+    def adresse(self, was):
+        return "https://%s/%s/sharedstreams/%s" % (self.server, self.kennung, was)
+
+    def frage(self, was, inhalt):
+        for _ in range(3):
+            anfrage = urllib.request.Request(
+                self.adresse(was), json.dumps(inhalt).encode(),
+                {"Content-Type": "application/json"})
+            try:
+                with urllib.request.urlopen(anfrage, timeout=60, context=self.tls) as a:
+                    return json.load(a)
+            except urllib.error.HTTPError as f:
+                if f.code == 330:  # „Dein Album liegt auf einem anderen Server"
+                    neu = json.loads(f.read().decode()).get("X-Apple-MMe-Host", "")
+                    if not re.fullmatch(r"[a-z0-9-]+\.icloud\.com", neu):
+                        raise Fehler("iCloud nennt einen unerwarteten Server: %r" % neu)
+                    self.server = neu
+                    continue
+                if f.code in (400, 404):
+                    raise Fehler("iCloud kennt dieses Album nicht (Fehler %d). Ist die "
+                                 "„Öffentliche Website“ noch eingeschaltet?" % f.code)
+                raise Fehler("iCloud antwortet mit Fehler %d." % f.code)
+            except (OSError, ValueError) as f:
+                raise Fehler("iCloud ist nicht erreichbar: %s" % f)
+        raise Fehler("iCloud leitet im Kreis weiter.")
+
+    def lade(self, ort, ziel, groesse):
+        adresse = "https://%s%s" % (ort["url_location"], ort["url_path"])
+        with urllib.request.urlopen(adresse, timeout=120, context=self.tls) as a, \
+                open(ziel + ".teil", "wb") as f:
+            shutil.copyfileobj(a, f, 1024 * 1024)
+        if groesse and os.path.getsize(ziel + ".teil") != groesse:
+            raise OSError("unvollständig geladen")
+        fertigstellen(ziel)
+
+
+def ganzzahl(wert):
+    try:
+        return int(wert)
+    except (TypeError, ValueError):
+        return 0
+
+
+def beste_fassungen(foto):
+    """(Hauptdatei, Vorschaubild oder None) – jeweils die größte Ableitung."""
+    ableitungen = foto.get("derivatives") or {}
+    if foto.get("mediaAssetType") == "video":
+        filme = [a for n, a in ableitungen.items() if n != "PosterFrame"]
+        haupt, poster = filme, ableitungen.get("PosterFrame")
+    else:
+        haupt, poster = list(ableitungen.values()), None
+    if not haupt:
+        return None, None
+    return max(haupt, key=lambda a: ganzzahl(a.get("fileSize"))), poster
+
+
+def aus_album(adresse, alt, medien, sichern):
+    album = Album(adresse)
+    fotos = album.frage("webstream", {"streamCtag": None}).get("photos") or []
+    if not fotos:
+        raise Fehler("Das iCloud-Album ist leer oder nicht mehr lesbar.")
+    neu, offen = {}, []
+    for foto in fotos:
+        schluessel = "i:" + foto["photoGuid"]
+        if schluessel in alt and dateien_da(alt[schluessel], medien):
+            neu[schluessel] = alt[schluessel]
+        else:
+            offen.append((schluessel, foto))
+    melde("iCloud-Album: %d Aufnahmen, davon %d neu." % (len(fotos), len(offen)))
+    fehlschlaege = 0
+    for ab in range(0, len(offen), 25):
+        paket = offen[ab:ab + 25]
+        # Die Adressen laufen nach kurzer Zeit ab – deshalb paketweise holen.
+        orte = album.frage("webasseturls",
+                           {"photoGuids": [f["photoGuid"] for _, f in paket]}).get("items", {})
+        for schluessel, foto in paket:
+            zeit = lies_zeit((foto.get("dateCreated") or "")[:19], "%Y-%m-%dT%H:%M:%S")
+            haupt, poster = beste_fassungen(foto)
+            if not zeit or not haupt:
+                fehlschlaege += 1
+                continue
+            film = foto.get("mediaAssetType") == "video"
+            eintrag = {"datei": secrets.token_hex(16) + (".mp4" if film else ".jpg"),
+                       "zeit": nach_ortszeit(zeit).strftime("%Y-%m-%dT%H:%M"),
+                       "art": "video" if film else "bild",
+                       "b": ganzzahl(haupt.get("width")), "h": ganzzahl(haupt.get("height"))}
+            if (foto.get("caption") or "").strip():
+                eintrag["text"] = foto["caption"].strip()
+            try:
+                album.lade(orte[haupt["checksum"]], os.path.join(medien, eintrag["datei"]),
+                           ganzzahl(haupt.get("fileSize")))
+                if poster and poster.get("checksum") in orte:
+                    eintrag["poster"] = secrets.token_hex(16) + ".jpg"
+                    album.lade(orte[poster["checksum"]],
+                               os.path.join(medien, eintrag["poster"]),
+                               ganzzahl(poster.get("fileSize")))
+            except (OSError, KeyError) as f:
+                if getattr(f, "errno", None) == 28:
+                    raise Fehler("Der Speicherplatz auf der DiskStation ist voll.")
+                fehlschlaege += 1
+                continue
+            neu[schluessel] = eintrag
+        sichern(neu)
+        melde("  %d von %d geladen" % (min(ab + 25, len(offen)), len(offen)))
+    if fehlschlaege:
+        melde("  %d Aufnahmen fehlen noch, nächster Versuch beim nächsten Lauf." % fehlschlaege)
+    return neu
+
+
+# ---------------------------------------------------------------- Webseite
+
+def schreibe(pfad, text):
+    with open(pfad + ".teil", "w", encoding="utf-8") as f:
+        f.write(text)
+    fertigstellen(pfad)
+
+
+def seite_schreiben(ziel, name, eintraege):
+    quelle = os.path.join(HIER, "seite")
+    for datei in os.listdir(quelle):
+        if datei.startswith(".") or datei == "index.html":
+            continue
+        shutil.copyfile(os.path.join(quelle, datei), os.path.join(ziel, datei + ".teil"))
+        fertigstellen(os.path.join(ziel, datei))
+    with open(os.path.join(quelle, "index.html"), encoding="utf-8") as f:
+        schreibe(os.path.join(ziel, "index.html"), f.read().replace("%FASSUNG%", FASSUNG))
+    liste = sorted(eintraege.values(), key=lambda e: e["zeit"])
+    schreibe(os.path.join(ziel, "daten.json"),
+             json.dumps({"name": name, "eintraege": liste}, ensure_ascii=False))
+
+
+def aufraeumen(medien, eintraege):
+    """Entfernt nur eigene, nicht mehr gebrauchte Kopien aus dem Medienordner."""
+    gebraucht = {e[k] for e in eintraege.values() for k in ("datei", "poster") if e.get(k)}
+    for datei in os.listdir(medien):
+        if datei not in gebraucht and re.fullmatch(r"[0-9a-f]{32}\.\w+(\.teil)?", datei):
+            os.remove(os.path.join(medien, datei))
+
+
+def tailscale_adresse():
+    for befehl in ("/usr/local/bin/tailscale", "/var/packages/Tailscale/target/bin/tailscale"):
+        if os.path.exists(befehl):
+            try:
+                aus = subprocess.run([befehl, "ip", "-4"], stdout=subprocess.PIPE,
+                                     stderr=subprocess.DEVNULL, timeout=10).stdout.decode()
+            except (OSError, subprocess.SubprocessError):
+                continue
+            if re.match(r"100\.\d+\.\d+\.\d+", aus):
+                return aus.split()[0]
+    return None
+
+
+def lauf(wahl):
+    zustandsdatei = os.path.join(HIER, "zustand.json")
+    zustand = {}
+    if os.path.exists(zustandsdatei):
+        with open(zustandsdatei, encoding="utf-8") as f:
+            zustand = json.load(f)
+    # Der zufällige Ordnername ist der Schlüssel zur Seite; er bleibt für immer gleich.
+    zustand.setdefault("ordner", "erinnerungen-" + secrets.token_hex(8))
+    alt = zustand.setdefault("eintraege", {})
+
+    def speichern():
+        schreibe(zustandsdatei, json.dumps(zustand, ensure_ascii=False))
+        os.chmod(zustandsdatei, 0o600)
+
+    if not os.path.isdir(wahl.web):
+        raise Fehler("Den Ordner %s gibt es nicht. Ist die Web Station installiert?" % wahl.web)
+    ziel = os.path.join(wahl.web, zustand["ordner"])
+    medien = os.path.join(ziel, "medien")
+    for ordner in (ziel, medien):
+        if not os.path.isdir(ordner):
+            os.mkdir(ordner)
+            os.chmod(ordner, 0o755)
+    speichern()
+
+    eintraege, probleme = {}, []
+    alt_ordner = {k: e for k, e in alt.items() if k.startswith("o:")}
+    alt_album = {k: e for k, e in alt.items() if k.startswith("i:")}
+
+    if os.path.isdir(wahl.fotos):
+        neu, ohne = aus_ordner(wahl.fotos, alt_ordner, medien)
+        melde("Ordner „fotos“: %d Aufnahmen." % len(neu))
+        if ohne:
+            melde("  %d Dateien ohne Aufnahmedatum ausgelassen, z. B.: %s"
+                  % (len(ohne), ", ".join(ohne[:10])))
+        eintraege.update(neu)
+    elif alt_ordner:
+        # Ordner weg heißt eher „umbenannt" als „alles löschen".
+        probleme.append("Der Ordner %s fehlt; seine Aufnahmen bleiben vorerst sichtbar." % wahl.fotos)
+        eintraege.update(alt_ordner)
+
+    if wahl.album:
+        def zwischenstand(neu):
+            zustand["eintraege"] = {**alt, **eintraege, **neu}
+            speichern()
+        try:
+            eintraege.update(aus_album(wahl.album, alt_album, medien, zwischenstand))
+        except Fehler as f:
+            probleme.append(str(f))
+            # Auch das behalten, was vor dem Abbruch schon geladen wurde.
+            eintraege.update({k: e for k, e in zustand["eintraege"].items()
+                              if k.startswith("i:")})
+    zustand["eintraege"] = eintraege
+    speichern()
+    seite_schreiben(ziel, wahl.name, eintraege)
+    aufraeumen(medien, eintraege)
+
+    link = "http://%s/%s/" % (tailscale_adresse() or "ADRESSE-DER-DISKSTATION", zustand["ordner"])
+    schreibe(os.path.join(HIER, "Link.txt"), link + "\n")
+    melde("Insgesamt %d Aufnahmen auf der Seite." % len(eintraege))
+    melde("Link: " + link)
+    if probleme:
+        raise Fehler("\n".join(probleme))
+
+
+def main():
+    band = re.match(r"/volume\d+", HIER)
+    p = argparse.ArgumentParser(description="Erinnerungen abholen und Webseite schreiben")
+    p.add_argument("--name", default="", help="Vorname für die Begrüßung")
+    p.add_argument("--album", default="", help="Adresse der „Öffentlichen Website“ des Albums")
+    p.add_argument("--fotos", default=os.path.join(HIER, "fotos"))
+    p.add_argument("--web", default=(band.group(0) if band else "/volume1") + "/web")
+    wahl = p.parse_args()
+    melde("Weißt du noch? %s – %s" % (FASSUNG, dt.datetime.now().strftime("%d.%m.%Y %H:%M")))
+    with open(os.path.join(HIER, ".sperre"), "w") as sperre:
+        try:
+            fcntl.flock(sperre, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            melde("Es läuft schon ein Abruf.")
+            return 0
+        try:
+            lauf(wahl)
+        except Fehler as f:
+            melde("ACHTUNG: %s" % f)
+            return 1
+    return 0
+
+
+if __name__ == "__main__":
+    for strom in (sys.stdout, sys.stderr):
+        strom.reconfigure(encoding="utf-8", errors="replace")
+    sys.exit(main())
