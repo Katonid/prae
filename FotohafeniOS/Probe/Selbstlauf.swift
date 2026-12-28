@@ -19,6 +19,9 @@ enum Selbstlauf {
                 case "eins": try await eins()
                 case "nochmal": await Sicherung.geteilt.neuAbgleichen()
                 case "zwei": try await zwei()
+                case "stumm":
+                    await MainActor.run { Einstellungsablage.geteilt.werte.adresseHeim = "https://127.0.0.1:5444" }
+                    await Sicherung.geteilt.neuAnsetzen(verwerfen: false)
                 default: break
                 }
                 print("SELBSTLAUF ok", schritt)
@@ -118,7 +121,15 @@ enum Selbstlauf {
         try await anlegen("IMG_0999", jpeg(999), tag(2006, 7, 1))
         // Von einer anderen App gesichert, umbenannt, falsche Dateizeit → Prüfsumme.
         try await anlegen("IMG_0200", jpeg(200), tag(2026, 11, 20))
-        try ablegen("/photo/Andere App/Sommer/irgendwas.jpg", jpeg(200), tag(2020, 1, 1))
+        // Die Mediathek schreibt beim Anlegen das Datum in die Datei; die andere
+        // App hätte also DIESE Fassung gesichert, nicht unsere Vorlage.
+        var fund: PHAsset?
+        PHAsset.fetchAssets(with: .image, options: nil).enumerateObjects { a, _, _ in
+            if PHAssetResource.assetResources(for: a).first?.originalFilename == "IMG_0200.JPG" { fund = a }
+        }
+        let kopie = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        _ = try await Bestand.vorbereiten(PHAssetResource.assetResources(for: fund!)[0], kopf: Data(), fuss: Data(), nach: kopie)
+        try ablegen("/photo/Andere App/Sommer/irgendwas.jpg", try Data(contentsOf: kopie), tag(2020, 1, 1))
         // Von einer anderen App verkleinert, Name und Aufnahmezeit gleich.
         try await anlegen("IMG_0201", jpeg(201), tag(2026, 11, 21))
         try ablegen("/photo/Andere App/IMG_0201.JPG", jpeg(201, groesse: 300), tag(2026, 11, 21))

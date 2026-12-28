@@ -99,6 +99,8 @@ struct SicherungView: View {
                     }
                 }
                 .buttonStyle(.borderedProminent)
+                // In einer Liste bekäme das Symbol sonst die Farbe des Knopfs.
+                .labelStyle(WeissesSymbol())
             }
         }
         .frame(maxWidth: .infinity)
@@ -145,6 +147,12 @@ struct SicherungView: View {
         Button("In den Systemeinstellungen ändern") {
             if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
         }
+    }
+}
+
+private struct WeissesSymbol: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack { configuration.icon; configuration.title }.foregroundStyle(.white)
     }
 }
 

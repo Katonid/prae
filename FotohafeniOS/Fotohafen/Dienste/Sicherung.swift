@@ -196,7 +196,8 @@ actor Sicherung {
         } catch let abbruch as Abbruch {
             hindernis = abbruch.text
         } catch {
-            hindernis = fehlertext(error)
+            // Ein abgebrochener Lauf ist kein Hindernis, sondern Absicht.
+            if !Task.isCancelled { hindernis = fehlertext(error) }
         }
         await zaehlen()
     }
@@ -347,7 +348,7 @@ actor Sicherung {
     // MARK: Was schon da ist
 
     private func schonDa(_ teil: Bestand.Teil, stamm: String, groesse: Int64, bild: PHAsset) async throws -> Abgleich.Datei? {
-        guard let art = Abgleich.art(endung: (teil.anhang as NSString).pathExtension) else { return nil }
+        guard let art = Abgleich.art(endung: teil.endung) else { return nil }
         let name = teil.bearbeitet ? stamm + "_bearbeitet" : stamm
         switch Abgleich.urteil(stamm: name, art: art, groesse: groesse, aufnahme: bild.creationDate?.timeIntervalSince1970,
                                gefunden: buch.bestandSuchen(groesse: groesse, stamm: name)) {

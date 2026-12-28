@@ -62,7 +62,12 @@ enum Bestand {
     struct Teil {
         var kennung: String
         var ressource: PHAssetResource
+        /// „.HEIC“ oder „_bearbeitet.JPG“
         var anhang: String
+        /// Eigens gemerkt: `(".HEIC" as NSString).pathExtension` ist LEER, denn
+        /// ein Punkt am Anfang gilt als versteckte Datei. Daran scheiterte
+        /// das Erkennen vorhandener Bilder im ersten Probelauf.
+        var endung: String
         var bearbeitet: Bool
     }
 
@@ -84,7 +89,7 @@ enum Bestand {
             guard let r = finde(art) else { return }
             var endung = (r.originalFilename as NSString).pathExtension
             if endung.isEmpty { endung = UTType(r.uniformTypeIdentifier)?.preferredFilenameExtension ?? "dat" }
-            teile.append(Teil(kennung: kennung, ressource: r, anhang: (bearbeitet ? "_bearbeitet." : ".") + endung, bearbeitet: bearbeitet))
+            teile.append(Teil(kennung: kennung, ressource: r, anhang: (bearbeitet ? "_bearbeitet." : ".") + endung, endung: endung, bearbeitet: bearbeitet))
         }
         if original {
             dazu("foto", .photo)

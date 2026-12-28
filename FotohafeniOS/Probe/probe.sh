@@ -17,6 +17,13 @@ w = sys.argv[1]
 def t(d, a, b):
     s = open(f"{w}/{d}").read(); assert a in s, (d, a); open(f"{w}/{d}", "w").write(s.replace(a, b))
 t("Dienste/Hintergrund.swift", "        Hintergrund.anmelden()\n", "        Hintergrund.anmelden()\n        Selbstlauf.beginnen()\n")
+# Wo steht ein Lauf gerade?
+for i, stelle in enumerate(["            try await aufNetzWarten(werte)\n", "            _ = try await station.adressePruefen()\n",
+                            "            try await auftraegeAbgleichen(werte)\n", "            guard !bilder.isEmpty else { return }\n",
+                            "            try await bestandEinlesen(werte)\n"]):
+    t("Dienste/Sicherung.swift", stelle, stelle + f'            print("LAUF nach Schritt {i}")\n')
+t("Dienste/Sicherung.swift", "    private func laufZuEnde() {\n", '    private func laufZuEnde() {\n        print("LAUF zu Ende", nochmal as Any)\n')
+t("Dienste/Sicherung.swift", "    func neuAnsetzen(verwerfen: Bool) async {\n", '    func neuAnsetzen(verwerfen: Bool) async {\n        print("LAUF neu ansetzen")\n')
 t("FotohafenApp.swift", '@SceneStorage("reiter")', '@AppStorage("reiter")')
 t("Views/EinrichtungView.swift", "@State private var angemeldet = false", '@State private var angemeldet = UserDefaults.standard.bool(forKey: "zeigeZiel")')
 P
@@ -29,6 +36,10 @@ wait
 openssl req -x509 -newkey rsa:2048 -nodes -keyout "$arbeit/k.pem" -out "$arbeit/z.pem" -days 300 -subj "/CN=synology" 2>/dev/null
 cat "$arbeit/k.pem" "$arbeit/z.pem" > "$arbeit/kz.pem"
 python3 "$hier/diskstation.py" "$platte" $PORT "$arbeit/kz.pem" > "$aus/station.log" 2>&1 & D=$!
+# Nimmt Verbindungen an und sagt nie etwas: eine hängende DiskStation.
+python3 -c "import socket,time
+s=socket.create_server(('127.0.0.1',5444)); c=[]
+while True: c.append(s.accept())" & D="$D $!"
 trap 'kill $D' EXIT
 
 g 150 xcrun simctl install $T "$arbeit"/bau/Build/Products/Debug-iphonesimulator/Fotohafen.app
@@ -67,6 +78,7 @@ gesendet3=$(grep -c ANGEKOMMEN "$aus/station.log")
 start 4-station -reiter station; sleep 12; foto 4-station
 start 5-einstellungen -reiter einstellungen; sleep 8; foto 5-einstellungen
 liste > "$aus/liste-3.txt"
+start 6-stumm -schritt stumm; sleep 22; foto 6-stumm
 
 fehler=0
 pruefe() { if eval "$2"; then echo "ok      $1"; else echo "FEHLER  $1"; fehler=1; fi; }
@@ -83,6 +95,9 @@ pruefe "Namensgleiches ausgewichen" 'hat $Z/11/IMG_0003_1.JPG'
 pruefe "im ersten Lauf genau 12 Dateien" '[ $gesendet1 -eq 12 ]'
 pruefe "nach vergessener Merkliste nichts doppelt" '[ $gesendet2 -eq $gesendet1 ]'
 pruefe "sechs weitere, App im Hintergrund" '[ $gesendet3 -eq $((gesendet2 + 6)) ]'
+pruefe "Prüfsumme wurde gefragt" 'grep -q "^MD5 start" "$aus/station.log"'
+pruefe "kein Lauf bleibt hängen" 'grep -a "STAND gesamt" "$aus/2-nochmal.log" | tail -1 | grep -q "laeuft false"'
+pruefe "stumme DiskStation wird gemeldet" 'grep -aq "laeuft false meldung Die DiskStation ist gerade nicht erreichbar" "$aus/6-stumm.log"'
 pruefe "Aufnahmezeit als Dateizeit" '[ "$(stat -f %Sm -t %Y-%m-%d "$platte$Z/11/IMG_0005.JPG")" = 2026-11-05 ]'
 echo "gesendet: $gesendet1 / $gesendet2 / $gesendet3, abgelaufene Sitzungen: $(grep -c "Auth login" "$aus/station.log") Anmeldungen"
 } | tee "$aus/ergebnis.txt"

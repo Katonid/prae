@@ -135,6 +135,9 @@ dienst = ThreadingHTTPServer(("127.0.0.1", int(sys.argv[2])), Station)
 if len(sys.argv) > 3:
     k = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
     k.load_cert_chain(sys.argv[3])
-    dienst.socket = k.wrap_socket(dienst.socket, server_side=True)
+    dienst.socket = k.wrap_socket(dienst.socket, server_side=True,
+                                  # Erst im eigenen Faden aushandeln: Sonst hielte eine
+                                  # halb geöffnete Verbindung alle anderen auf.
+                                  do_handshake_on_connect=False)
 print("bereit", flush=True)
 dienst.serve_forever()

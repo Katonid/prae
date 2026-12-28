@@ -115,10 +115,12 @@ actor DiskStation {
             var anfrage = URLRequest(url: URL(string: basis.absoluteString + "/webapi/query.cgi?api=SYNO.API.Info&version=1&method=query&query=SYNO.API.Auth")!)
             anfrage.timeoutInterval = 6
             do {
-                let (daten, _) = try await netz.data(for: anfrage)
+                let (daten, _) = try await holen(anfrage, frist: 8)
                 let auth = try Antwort.lesen(daten)["SYNO.API.Auth"] as? [String: Any]
                 return (basis, auth?["path"] as? String ?? "auth.cgi", auth?["maxVersion"] as? Int ?? 3)
             } catch {
+                // Abgebrochen heißt nicht „nicht erreichbar“.
+                try Task.checkCancellation()
                 if let zertifikat = basis.host.flatMap(Vertrauen.geteilt.abgelehntes) {
                     letzter = Verbindungsfehler.zertifikat(zertifikat)
                 } else if error is Antwort.Unlesbar || error is DSMFehler {
@@ -149,7 +151,7 @@ actor DiskStation {
         anfrage.httpMethod = "POST"
         anfrage.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         anfrage.httpBody = Data(Formular.anfrage(felder).utf8)
-        let (daten, _) = try await netz.data(for: anfrage)
+        let (daten, _) = try await holen(anfrage, frist: 30)
         let antwort = try Antwort.lesen(daten, anmeldung: true)
         guard let sid = antwort["sid"] as? String else { throw Antwort.Unlesbar() }
         if let marke = antwort["did"] as? String ?? antwort["device_id"] as? String, code?.isEmpty == false {
@@ -159,6 +161,21 @@ actor DiskStation {
     }
 
     // MARK: Aufrufe
+
+    /// Mit harter Frist. `timeoutInterval` allein genügt nicht: Es beginnt mit
+    /// jedem Lebenszeichen der Gegenstelle von vorn.
+    private func holen(_ anfrage: URLRequest, frist: Int) async throws -> (Data, URLResponse) {
+        let netz = netz
+        return try await withThrowingTaskGroup(of: (Data, URLResponse).self) { gruppe in
+            gruppe.addTask { try await netz.data(for: anfrage) }
+            gruppe.addTask {
+                try await Task.sleep(for: .seconds(frist))
+                throw URLError(.timedOut)
+            }
+            defer { gruppe.cancelAll() }
+            return try await gruppe.next()!
+        }
+    }
 
     private func anfrage(_ s: Sitzung, _ api: String, _ methode: String, _ felder: [(String, String)]) -> URLRequest {
         var r = URLRequest(url: s.adresse(api, 2, methode, felder))
@@ -176,7 +193,7 @@ actor DiskStation {
 
     private func rufen(_ api: String, _ methode: String, _ felder: [(String, String)] = []) async throws -> [String: Any] {
         try await mitSitzung { s in
-            let (daten, _) = try await netz.data(for: anfrage(s, api, methode, felder))
+            let (daten, _) = try await holen(anfrage(s, api, methode, felder), frist: 90)
             return try Antwort.lesen(daten)
         }
     }
