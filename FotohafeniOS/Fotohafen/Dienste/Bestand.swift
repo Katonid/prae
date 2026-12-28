@@ -14,9 +14,9 @@ enum Bestand {
     static func bilder(_ werte: Einstellungen) -> [PHAsset] {
         let wahl = PHFetchOptions()
         var bedingungen: [NSPredicate] = []
-        let arten = (werte.fotos ? [PHAssetMediaType.image.rawValue] : []) + (werte.videos ? [PHAssetMediaType.video.rawValue] : [])
+        let arten: [Int] = (werte.fotos ? [PHAssetMediaType.image.rawValue] : []) + (werte.videos ? [PHAssetMediaType.video.rawValue] : [])
         guard !arten.isEmpty else { return [] }
-        bedingungen.append(NSPredicate(format: "mediaType IN %@", arten))
+        bedingungen.append(NSPredicate(format: "mediaType IN %@", arten as NSArray))
         if let ab = werte.abDatum { bedingungen.append(NSPredicate(format: "creationDate >= %@", ab as NSDate)) }
         if let bis = werte.bisDatum, let danach = Calendar.current.date(byAdding: .day, value: 1, to: Calendar.current.startOfDay(for: bis)) {
             bedingungen.append(NSPredicate(format: "creationDate < %@", danach as NSDate))

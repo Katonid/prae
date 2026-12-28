@@ -1,4 +1,4 @@
-import BackgroundTasks
+@preconcurrency import BackgroundTasks
 import Photos
 import UIKit
 
@@ -61,7 +61,7 @@ enum Hintergrund {
         guard #available(iOS 26.0, *) else { return }
         let kennung = jetzt + "." + UUID().uuidString
         BGTaskScheduler.shared.register(forTaskWithIdentifier: kennung, using: nil) { aufgabe in
-            guard let aufgabe = aufgabe as? BGContinuedProcessingTask else { return }
+            nonisolated(unsafe) let aufgabe = aufgabe as! BGContinuedProcessingTask
             let arbeit = Task {
                 await Sicherung.geteilt.bisAllesDaIst { fertig, gesamt in
                     aufgabe.progress.totalUnitCount = Int64(max(gesamt, 1))
