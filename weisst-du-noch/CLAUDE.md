@@ -22,6 +22,11 @@
   die ab iOS 27 angelegt oder aktualisiert wurden, nicht mehr. Deshalb die zweite
   Quelle, der Ordner `fotos`. Die Schnittstelle (`sharedstreams`) ist von Apple
   nicht dokumentiert. Fällt sie aus, bleiben alle geholten Bilder stehen.
+- **Lehre 1.0.1:** Die Album-Kennung ist NICHT nur Buchstaben und Ziffern;
+  gelesen wird wie auf Apples Seite bis zum Strichpunkt. Fehlermeldungen nennen
+  Länge, die letzten drei Zeichen und die gefragten Server, nie die ganze
+  Kennung (der Nutzer schickt Bildschirmfotos).
+- Nie mit Alben fremder Leute testen, auch nicht mit öffentlich verlinkten.
 - Schutz: Tailscale + zufälliger Ordnername (`zustand.json`, bleibt für immer
   gleich, sonst ändert sich der Link) + zufällige Dateinamen.
 - Dateien ohne Aufnahmedatum werden gemeldet und ausgelassen. Nie das
