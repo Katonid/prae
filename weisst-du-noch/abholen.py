@@ -29,7 +29,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-FASSUNG = "1.0.0"
+FASSUNG = "1.0.1"
 HIER = os.path.dirname(os.path.abspath(__file__))
 BILDER = {".jpg", ".jpeg", ".heic", ".heif", ".png", ".gif", ".webp"}
 VIDEOS = {".mov", ".mp4", ".m4v"}
@@ -251,7 +251,11 @@ def tls():
 
 
 def album_kennung(adresse):
-    treffer = re.search(r"/sharedalbum/[^#]*#([A-Za-z0-9]{8,})", adresse)
+    # Wie Apples eigene Seite: alles hinter „#" bis zum Strichpunkt (dahinter steht
+    # ein einzelnes Foto). Bis 1.0.0 endete die Kennung am ersten Zeichen, das weder
+    # Buchstabe noch Ziffer war – abgeschnitten kennt iCloud sie nicht (404).
+    treffer = re.search(r"/sharedalbum/[^#]*#([A-Za-z0-9][A-Za-z0-9_.~=+-]{7,})",
+                        urllib.parse.unquote(adresse))
     if not treffer:
         raise Fehler(
             "Dieser Album-Link lässt sich nicht lesen. Gebraucht wird die Adresse der "
@@ -270,24 +274,35 @@ def erster_server(kennung):
     return "p%02d-sharedstreams.icloud.com" % nummer
 
 
+ALLGEMEINER_SERVER = "sharedstreams.icloud.com"
+
+
 class Album:
     def __init__(self, adresse):
         self.kennung = album_kennung(adresse)
         self.server = erster_server(self.kennung)
         self.tls = tls()
+        self.verlauf = []
+
+    def gelesen(self):
+        """Zum Vergleichen, ohne die geheime Kennung ins Protokoll zu schreiben."""
+        return "Gelesen wurde eine Kennung mit %d Zeichen, die auf „%s“ endet. Gefragt: %s." % (
+            len(self.kennung), self.kennung[-3:], ", ".join(self.verlauf) or "niemand")
 
     def adresse(self, was):
         return "https://%s/%s/sharedstreams/%s" % (self.server, self.kennung, was)
 
     def frage(self, was, inhalt):
-        for _ in range(3):
+        for _ in range(5):
             anfrage = urllib.request.Request(
                 self.adresse(was), json.dumps(inhalt).encode(),
                 {"Content-Type": "application/json"})
+            kurz = self.server.split(".")[0]
             try:
                 with urllib.request.urlopen(anfrage, timeout=60, context=self.tls) as a:
                     return json.load(a)
             except urllib.error.HTTPError as f:
+                self.verlauf.append("%s (%d)" % (kurz, f.code))
                 if f.code == 330:  # „Dein Album liegt auf einem anderen Server"
                     neu = json.loads(f.read().decode()).get("X-Apple-MMe-Host", "")
                     if not re.fullmatch(r"[a-z0-9-]+\.icloud\.com", neu):
@@ -295,12 +310,24 @@ class Album:
                     self.server = neu
                     continue
                 if f.code in (400, 404):
-                    raise Fehler("iCloud kennt dieses Album nicht (Fehler %d). Ist die "
-                                 "„Öffentliche Website“ noch eingeschaltet?" % f.code)
-                raise Fehler("iCloud antwortet mit Fehler %d." % f.code)
+                    if self.anderer_server():
+                        continue
+                    raise Fehler("iCloud kennt dieses Album nicht (Fehler %d). %s"
+                                 % (f.code, self.gelesen()))
+                raise Fehler("iCloud antwortet mit Fehler %d. %s" % (f.code, self.gelesen()))
             except (OSError, ValueError) as f:
-                raise Fehler("iCloud ist nicht erreichbar: %s" % f)
-        raise Fehler("iCloud leitet im Kreis weiter.")
+                self.verlauf.append("%s (keine Antwort)" % kurz)
+                if self.anderer_server():
+                    continue
+                raise Fehler("iCloud ist nicht erreichbar: %s. %s" % (f, self.gelesen()))
+        raise Fehler("iCloud leitet im Kreis weiter. " + self.gelesen())
+
+    def anderer_server(self):
+        """Der errechnete Server kann fehlen; der allgemeine leitet richtig weiter."""
+        if any(v.startswith("sharedstreams ") for v in self.verlauf):
+            return False
+        self.server = ALLGEMEINER_SERVER
+        return True
 
     def lade(self, ort, ziel, groesse):
         adresse = "https://%s%s" % (ort["url_location"], ort["url_path"])

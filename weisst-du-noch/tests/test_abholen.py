@@ -86,7 +86,8 @@ class Abruf(unittest.TestCase):
         mock.patch.object(a, "melde").start()
         self.addCleanup(mock.patch.stopall)
         self.abrufe = []
-        self.kaputt = False
+        self.kaputt = self.server_fehlt = False
+        self.kennung = "B0aTESTTESTTEST"
         self.album = [
             {"photoGuid": "G1", "dateCreated": "2018-12-28T10:00:00Z", "caption": " Hafen ",
              "derivatives": {"342": self.abl("klein", 3), "2049": self.abl("gross", 5)}},
@@ -101,7 +102,11 @@ class Abruf(unittest.TestCase):
         self.abrufe.append(adresse)
         if self.kaputt:
             raise urllib.error.URLError("weg")
-        if "//p" in adresse and "p99-" not in adresse:
+        if "//p" in adresse and self.server_fehlt:
+            raise urllib.error.URLError("Name unbekannt")
+        if "sharedstreams" in adresse and "/%s/" % self.kennung not in adresse:
+            raise urllib.error.HTTPError(adresse, 404, "", {}, io.BytesIO(b""))
+        if "sharedstreams" in adresse and "p99-" not in adresse and not self.server_fehlt:
             raise urllib.error.HTTPError(adresse, 330, "", {}, io.BytesIO(
                 b'{"X-Apple-MMe-Host":"p99-sharedstreams.icloud.com"}'))
         if adresse.endswith("webstream"):
@@ -145,6 +150,27 @@ class Abruf(unittest.TestCase):
         del self.album[1]
         self.lauf(LINK)
         self.assertEqual((len(self.seite()[0]), len(self.seite()[1])), (1, 1))
+
+    def test_kennung_mit_sonderzeichen(self):
+        self.kennung = "B0aTE-ST_TESTTE"
+        for ende in ("", ";1234-ABCD", "\u200b", "\u201c"):
+            link = "https://www.icloud.com/sharedalbum/#" + self.kennung + ende
+            self.assertEqual(a.album_kennung(link), self.kennung)
+        self.assertEqual(a.album_kennung("https://www.icloud.com/sharedalbum/%23" + self.kennung), self.kennung)
+        self.lauf("https://www.icloud.com/sharedalbum/#" + self.kennung)
+        self.assertEqual(len(self.seite()[0]), 2)
+
+    def test_errechneter_server_fehlt(self):
+        self.server_fehlt = True
+        self.lauf(LINK)
+        self.assertEqual(len(self.seite()[0]), 2)
+
+    def test_unbekanntes_album_nennt_einzelheiten(self):
+        self.kennung = "anders"
+        with self.assertRaises(a.Fehler) as f:
+            self.lauf(LINK)
+        self.assertRegex(str(f.exception), r"404.*15 Zeichen.*„EST“.*p36-sharedstreams \(404\), sharedstreams \(404\)")
+        self.assertNotIn("B0aTEST", str(f.exception))
 
     def test_ordner(self):
         os.makedirs(os.path.join(self.fotos, "2019", "@eaDir"))
