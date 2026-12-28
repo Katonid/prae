@@ -29,7 +29,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-FASSUNG = "1.0.1"
+FASSUNG = "1.0.2"
 HIER = os.path.dirname(os.path.abspath(__file__))
 BILDER = {".jpg", ".jpeg", ".heic", ".heif", ".png", ".gif", ".webp"}
 VIDEOS = {".mov", ".mp4", ".m4v"}

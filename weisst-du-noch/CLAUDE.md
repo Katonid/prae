@@ -40,3 +40,7 @@
 
 `FASSUNG` in `abholen.py` heben (Patch +1), `python3 -m unittest discover -s tests`,
 `./bauen.sh`, ZIP mit einchecken und dem Nutzer mit `SendUserFile` geben.
+
+App-Symbol: Vorlage `quelle/symbol.svg`, mit `sips` nach `seite/symbol-180.png`
+rechnen. iOS übernimmt ein neues Symbol erst, wenn die Seite neu zum
+Home-Bildschirm hinzugefügt wird.
