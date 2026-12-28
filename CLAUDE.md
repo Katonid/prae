@@ -126,7 +126,7 @@ und startet sie.
   `--pruefen`. Nicht von Hand in die XML schreiben.
 - Umgestellt wird eine App, **sobald an ihr gearbeitet wird** — nicht alle
   auf einmal. Fertig (12/2026): Kopie & Ablage, Reisebuch, Kapitelweise,
-  DocFinder, Wegzeit.
+  DocFinder, Wegzeit, Fotohafen.
 - Vorlage für Catalyst: `UrlaubstagebuchiOS/CLAUDE.md` („DIE APP LÄUFT
   AUCH AUF DEM MAC") — eigene Rechte-Datei über
   `CODE_SIGN_ENTITLEMENTS[sdk=macosx*]`, `userInterfaceIdiom` ist `.mac`.
@@ -222,6 +222,7 @@ gilt.
 | Kopie & Ablage (Belege scannen, 1 : 1 drucken, OCR-PDF) | `KopieAblageiOS/` | Patch + Build je +1 |
 | DocFinder (Dokumentensuche; iPhone, iPad und natives macOS) | `DocFinderiOS/` | Patch + Build je +1 |
 | Wegzeit (GPX-Track auf der Karte zeitlich abfahren) | `WegzeitiOS/` | Patch + Build je +1 |
+| Fotohafen (Fotos und Live Photos auf die DiskStation sichern) | `FotohafeniOS/` | Patch + Build je +1 |
 | Notfallalarm (Android) | `NotfallalarmAndroid/` | eigener Linux-Bau `notfallalarm-build.yml` |
 | Wörterwerkstatt (Web) | `woerterwerkstatt/` | `js/version.js` + `FASSUNG` in `sw.js` |
 | Terminkonverter (Web) | `terminkonverter/` | `FASSUNG` in `sw.js`, `einzeldatei.html` neu bauen |

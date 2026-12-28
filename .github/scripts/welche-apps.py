@@ -58,6 +58,7 @@ APPS = [
     ("DocFinderiOS", "DocFinder"),
     ("FernwehiOS", "Fernweh"),
     ("FlightMateiOS", "FlightMate"),
+    ("FotohafeniOS", "Fotohafen"),
     ("Galerie360iOS", "Galerie360"),
     ("HimmelskompassiOS", "Himmelskompass"),
     ("Insta360DatumiOS", "Insta360Datum"),
