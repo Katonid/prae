@@ -150,6 +150,11 @@ actor Sicherung {
         await neuAnsetzen(verwerfen: true)
     }
 
+    /// Wartet, bis alles vorbereitet und übergeben ist, höchstens so lange.
+    func bisUebergeben(hoechstens sekunden: Int) async {
+        for _ in 0..<(sekunden * 2) where lauf != nil { try? await Task.sleep(for: .milliseconds(500)) }
+    }
+
     /// Für Läufe im Hintergrund: wartet, bis auch alles übertragen ist.
     func bisAllesDaIst(_ zwischendurch: @Sendable (Int, Int) -> Void) async {
         while !Task.isCancelled, lauf != nil || (hindernis == nil && !Self.angehalten && !buch.auftraege().isEmpty) {
@@ -253,7 +258,10 @@ actor Sicherung {
         let erledigt = buch.erledigt(kennung)
         // Eine bearbeitete Fassung kann sich noch einmal ändern, das Original
         // nie. Nur in diesem Fall wird auf der DiskStation überschrieben.
-        let geaenderte = teile.indices.filter { teile[$0].bearbeitet && erledigt[teile[$0].kennung].map { alt in alt != groessen[$0] } == true }
+        let geaenderte = teile.indices.filter { i in
+            guard teile[i].bearbeitet, let alt = erledigt[teile[i].kennung] else { return false }
+            return alt != groessen[i]
+        }
         var fehlend = teile.indices.filter { erledigt[teile[$0].kennung] == nil }
         var stand = buch.stand(kennung) ?? Buch.Stand(geaendert: 0, fertig: false, basis: "", ordner: "", fehler: nil)
         stand.geaendert = geaendert
@@ -282,7 +290,7 @@ actor Sicherung {
             let vorhanden = try await inhalt(stand.ordner)
             let wahl = Ziel.waehlen(basis: stand.basis, teile: fehlend.map { .init(anhang: teile[$0].anhang, groesse: groessen[$0]) }, vorhanden: vorhanden)
             stand.basis = wahl.basis
-            let schon = zip(fehlend, wahl.da).filter(\.1).map(\.0)
+            let schon = zip(fehlend, wahl.da).filter { $0.1 }.map { $0.0 }
             for i in schon { buch.erledigen(kennung, teil: teile[i].kennung, groesse: groessen[i]) }
             fehlend.removeAll(where: schon.contains)
         }

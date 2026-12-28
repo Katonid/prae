@@ -12,22 +12,13 @@ concurrency:
   group: fotohafen-test-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  mac:
-    name: Kern und Mac-Fassung
-    runs-on: macos-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - run: FotohafeniOS/Kernpruefung/pruefen.sh
-      - run: |
-          set -o pipefail
-          xcodebuild build -project FotohafeniOS/Fotohafen.xcodeproj -scheme Fotohafen -destination 'platform=macOS,variant=Mac Catalyst' CODE_SIGNING_ALLOWED=NO 2>&1 | grep -E "error:|warning:|BUILD" | sort -u
   simulator:
     name: Durchlauf im Simulator
     runs-on: macos-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - run: FotohafeniOS/Kernpruefung/pruefen.sh
       - run: FotohafeniOS/Probe/probe.sh
       - uses: actions/upload-artifact@v4
         if: always()

@@ -9,15 +9,10 @@ struct FotosSichern: AppIntent {
     func perform() async throws -> some IntentResult & ProvidesDialog {
         guard Einstellungen.laden().eingerichtet else { return .result(dialog: "Fotohafen ist noch nicht eingerichtet.") }
         await Sicherung.geteilt.einrichten()
-        let lauf = await Sicherung.geteilt.starten(vonHand: true)
+        await Sicherung.geteilt.starten(vonHand: true)
         // Kurzbefehle brechen nach etwa 30 Sekunden ab; was übergeben ist,
         // überträgt das System danach allein weiter.
-        await withTaskGroup(of: Void.self) { gruppe in
-            gruppe.addTask { await lauf?.value }
-            gruppe.addTask { try? await Task.sleep(for: .seconds(22)) }
-            await gruppe.next()
-            gruppe.cancelAll()
-        }
+        await Sicherung.geteilt.bisUebergeben(hoechstens: 22)
         return .result(dialog: "Die Sicherung läuft.")
     }
 }
