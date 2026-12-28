@@ -41,7 +41,19 @@ foto() { g 45 xcrun simctl io $T screenshot "$aus/$1.png" >/dev/null 2>&1; }
 liste() { (cd "$platte" && find . -type f | sort | sed 's/^\.//'); }
 
 start 0-start; sleep 20; foto 0-anmeldung
-g 60 xcrun simctl privacy $T grant photos $B
+g 60 xcrun simctl terminate $T $B >/dev/null 2>&1
+# Lesen und Hinzufügen sind zwei getrennte Rechte. Was simctl nicht einträgt,
+# kommt von Hand in die Rechteliste des Simulators — sonst wartet der Lauf auf
+# einen Finger, der „Erlauben“ tippt.
+{ for r in photos photos-add; do g 60 xcrun simctl privacy $T grant $r $B; done
+  tcc=~/Library/Developer/CoreSimulator/Devices/$T/data/Library/TCC/TCC.db
+  sqlite3 "$tcc" ".schema access" "SELECT service,client,auth_value FROM access"
+  for r in kTCCServicePhotos kTCCServicePhotosAdd; do
+    sqlite3 "$tcc" "INSERT OR REPLACE INTO access(service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier,flags) VALUES('$r','$B',0,2,2,2,'UNUSED',0)"
+  done
+  g 60 xcrun simctl spawn $T launchctl kickstart -k system/com.apple.tccd
+  sqlite3 "$tcc" "SELECT service,client,auth_value FROM access"; } > "$aus/rechte.log" 2>&1
+sleep 3
 start 1-lauf -schritt eins
 for i in $(seq 45); do sleep 2; [ "$(grep -c ANGEKOMMEN "$aus/station.log")" -ge 12 ] && break; done
 sleep 8; foto 1-gesichert; liste > "$aus/liste-1.txt"

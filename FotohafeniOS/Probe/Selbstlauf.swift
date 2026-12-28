@@ -10,6 +10,8 @@ enum Selbstlauf {
     static let vorgaben = UserDefaults.standard
 
     static func beginnen() {
+        setvbuf(stdout, nil, _IOLBF, 0)
+        print("SELBSTLAUF Recht", PHPhotoLibrary.authorizationStatus(for: .readWrite).rawValue)
         guard let schritt = vorgaben.string(forKey: "schritt") else { return }
         Task {
             do {
@@ -24,6 +26,7 @@ enum Selbstlauf {
             for _ in 0..<60 {
                 let a = await MainActor.run { let a = Anzeige.geteilt; return "gesamt \(a.gesamt) offen \(a.offen) wartend \(a.wartend) laeuft \(a.laeuft) meldung \(a.meldung ?? "-") fehler \(a.fehler.map(\.text))" }
                 print("STAND", a)
+                let g = Bestand.bilder(Einstellungen.laden()).count; print("STAND sichtbar", g)
                 try? await Task.sleep(for: .seconds(2))
             }
         }
