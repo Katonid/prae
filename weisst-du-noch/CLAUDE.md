@@ -1,0 +1,37 @@
+# Projekt „Weißt du noch?" (DiskStation, Python + statische Webseite)
+
+> Die übergreifenden Regeln (Sprache, PR-Rhythmus) stehen in der `CLAUDE.md`
+> im Wurzelverzeichnis und gelten hier genauso.
+
+- Auftrag (12/2026): Ein Empfänger sieht täglich die Fotos und Videos, die am
+  selben Tag vor einigen Jahren entstanden sind, aus einem Album des Nutzers.
+  Gewünscht: Daten auf der DiskStation, Zugang über Tailscale, Quelle ein
+  geteiltes iCloud-Album, an leeren Tagen die nächstgelegenen Tage, Gerät
+  iPhone/iPad.
+- `abholen.py` läuft nachts im Aufgabenplaner als root und schreibt die fertige
+  Seite nach `/volume1/web/erinnerungen-<zufällig>/`. Einrichtung: `ANLEITUNG.md`.
+- **Keine Namen, Album-Links oder Adressen ins Repo.** Name und Link stehen
+  nur in der Aufgabe auf der DiskStation.
+
+## Festlegungen
+
+- **Python statt PHP:** Dem Web-Benutzer ließ sich auf der DiskStation kein
+  Schreibrecht geben und der OPcache hielt alte Fassungen fest (Lehren
+  Vereinsverwaltung 1.1.1/1.3.1). Nur Standardbibliothek, ab Python 3.8 (DSM 7).
+- **iCloud nur mit alten Alben:** Die „Öffentliche Website" gibt es bei Alben,
+  die ab iOS 27 angelegt oder aktualisiert wurden, nicht mehr. Deshalb die zweite
+  Quelle, der Ordner `fotos`. Die Schnittstelle (`sharedstreams`) ist von Apple
+  nicht dokumentiert. Fällt sie aus, bleiben alle geholten Bilder stehen.
+- Schutz: Tailscale + zufälliger Ordnername (`zustand.json`, bleibt für immer
+  gleich, sonst ändert sich der Link) + zufällige Dateinamen.
+- Dateien ohne Aufnahmedatum werden gemeldet und ausgelassen. Nie das
+  Dateidatum oder Exif `DateTime` (Bearbeitung) nehmen: falscher Jahrestag.
+- HEIC bleibt HEIC (Safari kann es). Käme ein Android-Gerät dazu, müsste
+  umgewandelt werden.
+- Welcher Tag „heute" ist, entscheidet das Gerät (`seite/tage.js`), nicht der
+  Server.
+
+## Neue Fassung
+
+`FASSUNG` in `abholen.py` heben (Patch +1), `python3 -m unittest discover -s tests`,
+`./bauen.sh`, ZIP mit einchecken und dem Nutzer mit `SendUserFile` geben.

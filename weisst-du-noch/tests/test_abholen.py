@@ -1,0 +1,171 @@
+"""python3 -m unittest discover -s tests   (im Ordner weisst-du-noch)"""
+import datetime as dt
+import io
+import json
+import os
+import struct
+import sys
+import tempfile
+import time
+import types
+import unittest
+import urllib.error
+from unittest import mock
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import abholen as a  # noqa: E402
+
+LINK = "https://www.icloud.com/sharedalbum/de-de/#B0aTESTTESTTEST"
+
+
+def exif(zeit, ordnung="<", nr=0x9003):
+    """TIFF-Block mit DateTime (Bearbeitung, 2024) und dem Aufnahmedatum."""
+    kopf = (b"II*\0" if ordnung == "<" else b"MM\0*") + struct.pack(ordnung + "I", 8)
+    haupt = struct.pack(ordnung + "H", 2)
+    haupt += struct.pack(ordnung + "HHII", 0x0132, 2, 20, 56)
+    haupt += struct.pack(ordnung + "HHII", 0x8769, 4, 1, 38) + b"\0" * 4
+    unter = struct.pack(ordnung + "H", 1) + struct.pack(ordnung + "HHII", nr, 2, 20, 76)
+    unter += b"\0" * 4
+    return kopf + haupt + unter + b"2024:01:01 00:00:00\0" + zeit.encode() + b"\0"
+
+
+def jpeg(zeit, **k):
+    block = b"Exif\0\0" + exif(zeit, **k)
+    return b"\xff\xd8\xff\xe1" + struct.pack(">H", len(block) + 2) + block + b"\xff\xd9"
+
+
+def atom(art, inhalt):
+    return struct.pack(">I4s", len(inhalt) + 8, art) + inhalt
+
+
+class Zeiten(unittest.TestCase):
+    def setUp(self):
+        os.environ["TZ"] = "Europe/Berlin"
+        time.tzset()
+
+    def datei(self, name, inhalt):
+        ordner = tempfile.mkdtemp()
+        pfad = os.path.join(ordner, name)
+        with open(pfad, "wb") as f:
+            f.write(inhalt)
+        return a.aufnahmezeit(pfad)
+
+    def test_exif(self):
+        soll = dt.datetime(2019, 7, 14, 15, 2, 11)
+        for ordnung in "<>":
+            self.assertEqual(self.datei("a.jpg", jpeg("2019:07:14 15:02:11", ordnung=ordnung)), soll)
+
+    def test_nur_bearbeitungsdatum_zaehlt_nicht(self):
+        self.assertIsNone(self.datei("a.jpg", jpeg("2019:07:14 15:02:11", nr=0x1234)))
+
+    def test_dateiname(self):
+        self.assertEqual(self.datei("IMG_20190714_120301.jpg", b"x"), dt.datetime(2019, 7, 14, 12, 3, 1))
+        self.assertEqual(self.datei("2019-07-14 Strand.jpg", b"x"), dt.datetime(2019, 7, 14, 12))
+        self.assertIsNone(self.datei("IMG_4711.jpg", b"x"))
+        self.assertIsNone(self.datei("20191399.jpg", b"x"))
+
+    def test_video(self):
+        text = atom(b"moov", b"xx2019-07-14T23:30:00+0200yy")
+        self.assertEqual(self.datei("a.mov", atom(b"mdat", b"0" * 50) + text),
+                         dt.datetime(2019, 7, 14, 23, 30))
+        sekunden = int((dt.datetime(2019, 7, 14, 22, 30) - dt.datetime(1904, 1, 1)).total_seconds())
+        mvhd = atom(b"moov", atom(b"mvhd", struct.pack(">III", 0, sekunden, sekunden)))
+        self.assertEqual(self.datei("a.mp4", mvhd), dt.datetime(2019, 7, 15, 0, 30))
+        self.assertIsNone(self.datei("a.mp4", b"\0\0\0\0kaputt"))
+
+
+class Abruf(unittest.TestCase):
+    def setUp(self):
+        self.t = tempfile.mkdtemp()
+        self.fotos, self.web = os.path.join(self.t, "fotos"), os.path.join(self.t, "web")
+        os.mkdir(self.web)
+        flicken = mock.patch.object(a, "HIER", self.t)
+        flicken.start()
+        self.addCleanup(flicken.stop)
+        os.symlink(os.path.join(os.path.dirname(a.__file__), "seite"), os.path.join(self.t, "seite"))
+        mock.patch.object(a, "melde").start()
+        self.addCleanup(mock.patch.stopall)
+        self.abrufe = []
+        self.kaputt = False
+        self.album = [
+            {"photoGuid": "G1", "dateCreated": "2018-12-28T10:00:00Z", "caption": " Hafen ",
+             "derivatives": {"342": self.abl("klein", 3), "2049": self.abl("gross", 5)}},
+            {"photoGuid": "G2", "dateCreated": "2020-07-14T22:30:00Z", "mediaAssetType": "video",
+             "derivatives": {"720p": self.abl("film", 9), "PosterFrame": self.abl("poster", 40)}}]
+
+    def abl(self, summe, groesse):
+        return {"checksum": summe, "fileSize": str(groesse), "width": "40", "height": "30"}
+
+    def urlopen(self, anfrage, **_):
+        adresse = anfrage if isinstance(anfrage, str) else anfrage.full_url
+        self.abrufe.append(adresse)
+        if self.kaputt:
+            raise urllib.error.URLError("weg")
+        if "//p" in adresse and "p99-" not in adresse:
+            raise urllib.error.HTTPError(adresse, 330, "", {}, io.BytesIO(
+                b'{"X-Apple-MMe-Host":"p99-sharedstreams.icloud.com"}'))
+        if adresse.endswith("webstream"):
+            return io.BytesIO(json.dumps({"photos": self.album}).encode())
+        if adresse.endswith("webasseturls"):
+            return io.BytesIO(json.dumps({"items": {
+                s: {"url_location": "cvws.example", "url_path": "/%s/%d" % (s, n)}
+                for s, n in (("klein", 3), ("gross", 5), ("film", 9), ("poster", 40))}}).encode())
+        return io.BytesIO(b"x" * int(adresse.rsplit("/", 1)[1]))
+
+    def lauf(self, album=""):
+        with mock.patch.object(a.urllib.request, "urlopen", self.urlopen):
+            a.lauf(types.SimpleNamespace(name="Test", album=album, fotos=self.fotos, web=self.web))
+
+    def seite(self):
+        ordner = os.path.join(self.web, os.listdir(self.web)[0])
+        self.assertEqual(len(os.listdir(self.web)), 1)
+        with open(os.path.join(ordner, "daten.json"), encoding="utf-8") as f:
+            return json.load(f)["eintraege"], sorted(os.listdir(os.path.join(ordner, "medien")))
+
+    def test_album(self):
+        self.lauf(LINK)
+        eintraege, medien = self.seite()
+        self.assertEqual([e["zeit"] for e in eintraege], ["2018-12-28T11:00", "2020-07-15T00:30"])
+        self.assertEqual(eintraege[0]["text"], "Hafen")
+        self.assertEqual(eintraege[1]["art"], "video")
+        self.assertEqual(len(medien), 3)
+        self.abrufe.clear()
+        self.lauf(LINK)
+        self.assertEqual(self.seite(), (eintraege, medien))
+        self.assertFalse([x for x in self.abrufe if "cvws" in x], "nichts doppelt laden")
+
+    def test_ausfall_behaelt_bilder_und_loeschen_wirkt(self):
+        self.lauf(LINK)
+        vorher = self.seite()
+        self.kaputt = True
+        with self.assertRaises(a.Fehler):
+            self.lauf(LINK)
+        self.assertEqual(self.seite(), vorher)
+        self.kaputt = False
+        del self.album[1]
+        self.lauf(LINK)
+        self.assertEqual((len(self.seite()[0]), len(self.seite()[1])), (1, 1))
+
+    def test_ordner(self):
+        os.makedirs(os.path.join(self.fotos, "2019", "@eaDir"))
+        for name, inhalt in {
+                "2019/IMG_1.HEIC": jpeg("2019:07:14 15:02:11"), "2019/IMG_1.MOV": b"live",
+                "2019/@eaDir/2019-01-01.jpg": b"klein", "IMG_2.JPG": b"ohne"}.items():
+            with open(os.path.join(self.fotos, name), "wb") as f:
+                f.write(inhalt)
+        self.lauf()
+        eintraege, medien = self.seite()
+        self.assertEqual([e["zeit"] for e in eintraege], ["2019-07-14T15:02"])
+        self.assertEqual(len(medien), 1)
+        os.rename(self.fotos, self.fotos + "2")
+        with self.assertRaises(a.Fehler):
+            self.lauf()
+        self.assertEqual(self.seite(), (eintraege, medien))
+
+    def test_neuer_albumlink_wird_erklaert(self):
+        with self.assertRaisesRegex(a.Fehler, "iOS 27"):
+            self.lauf("https://share.icloud.com/photos/0abc")
+
+
+if __name__ == "__main__":
+    unittest.main()

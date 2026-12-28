@@ -227,6 +227,7 @@ gilt.
 | Terminkonverter (Web) | `terminkonverter/` | `FASSUNG` in `sw.js`, `einzeldatei.html` neu bauen |
 | Textauszug (Web) | `textauszug/` | `FASSUNG` in `sw.js`, `einzeldatei.html` neu bauen |
 | Kontaktwandler (Web) | `kontaktwandler/` | `FASSUNG` in `sw.js`, `einzeldatei.html` neu bauen |
+| Weißt du noch? (Fotos vom selben Tag früherer Jahre; Python auf der DiskStation) | `weisst-du-noch/` | `FASSUNG` in `abholen.py`, `weisst-du-noch.zip` neu bauen |
 | Klassenraum (Web) | `klassenraum/` | — |
 | Container-Finder (Web) | `container-finder/` | `FASSUNG` in `sw.js` + `js/app.js` |
 | Rufnummer-Detektiv (Web) | `rufnummer/` | `FASSUNG` in `sw.js` + `js/app.js` |

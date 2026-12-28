@@ -1,0 +1,78 @@
+# Weißt du noch? – Einrichtung
+
+Die DiskStation holt jede Nacht die Fotos ab und schreibt daraus eine kleine
+Webseite. Geöffnet wird sie über Tailscale, sie steht also nicht offen im Internet.
+Voraussetzung: DSM 7, Web Station und das Paket Tailscale (angemeldet).
+
+## 1. Programm auf die DiskStation legen
+
+1. **Systemsteuerung → Freigegebener Ordner → Erstellen**, Name: `erinnerungen`.
+2. In der **File Station** `weisst-du-noch.zip` in diesen Ordner hochladen.
+3. Rechtsklick auf die Datei → **Extrahieren → Hier extrahieren**.
+   Danach gibt es `erinnerungen/weisst-du-noch/abholen.py`.
+
+## 2. Woher die Fotos kommen
+
+**Weg A: geteiltes iCloud-Album.** Geht nur mit einem geteilten Album, das *vor*
+iOS 27 / macOS 27 angelegt und seitdem nicht „aktualisiert" wurde. In der
+Fotos-App das Album öffnen, die Einstellungen des geteilten Albums aufrufen und
+**Öffentliche Website** einschalten. Der Link beginnt mit
+`https://www.icloud.com/sharedalbum/#`. Neue Bilder kommen von selbst nach.
+Wer diesen Link kennt, kann das Album ansehen – also nicht weitergeben.
+
+Fehlt der Schalter „Öffentliche Website", ist es ein neues Album. Dann Weg B.
+
+**Weg B: Ordner `fotos`.** Album in der Fotos-App am Mac öffnen, alles markieren,
+**Ablage → Exportieren → Unbearbeitetes Original exportieren** und die Dateien in
+`erinnerungen/weisst-du-noch/fotos` legen. Das ist die volle Qualität. Neue Bilder
+legt man einfach dazu. Beide Wege gehen auch zusammen.
+
+## 3. Nächtliche Aufgabe anlegen
+
+**Systemsteuerung → Aufgabenplaner → Erstellen → Geplante Aufgabe →
+Benutzerdefiniertes Skript**
+
+- Allgemein: Name `Erinnerungen`, Benutzer **root**
+- Zeitplan: täglich, 03:20 Uhr
+- Aufgabeneinstellungen, benutzerdefiniertes Skript – Weg B:
+
+      python3 /volume1/erinnerungen/weisst-du-noch/abholen.py --name "Vorname"
+
+  Weg A, alles in einer Zeile:
+
+      python3 /volume1/erinnerungen/weisst-du-noch/abholen.py --name "Vorname" --album "https://www.icloud.com/sharedalbum/#…"
+
+Die Aufgabe markieren und **Ausführen** drücken. Danach steht in
+`erinnerungen/weisst-du-noch/Link.txt` der fertige Link. Beim ersten Mal kann es
+dauern. Was passiert ist, zeigt **Aktion → Ergebnis anzeigen** (vorher unter
+**Einstellungen** einen Ordner für die Ausgabe wählen).
+
+## 4. Zugang über Tailscale
+
+1. <https://console.tailscale.com/admin/machines> öffnen, bei der DiskStation auf
+   **⋯ → Share → Copy invite link**. Den Link verschicken.
+2. **Wichtig:** Ohne eigene Regeln erreicht der Eingeladene *alle* Dienste der
+   DiskStation, auch die DSM-Anmeldung. Unter **Access controls** deshalb die
+   Standardregel `{"src": ["*"], "dst": ["*"], "ip": ["*"]}` ersetzen durch:
+
+       {"src": ["autogroup:member"], "dst": ["*"], "ip": ["*"]},
+       {"src": ["autogroup:shared"], "dst": ["*"], "ip": ["tcp:80"]},
+
+   Sieht der Abschnitt dort anders aus, nichts ändern und erst nachfragen.
+
+## 5. Auf dem iPhone des Empfängers
+
+1. **Tailscale** aus dem App Store laden und mit eigenem Konto anmelden.
+2. Den Einladungslink öffnen und annehmen; Tailscale einschalten.
+3. Den Link aus `Link.txt` in **Safari** öffnen, dann
+   **Teilen → Zum Home-Bildschirm**.
+
+Tailscale muss beim Ansehen eingeschaltet sein. Öffnet sich die Seite nicht, in der
+Tailscale-App nachsehen, welche Adresse die DiskStation dort hat; sie kann in
+seltenen Fällen von der in `Link.txt` abweichen.
+
+## Neue Fassung einspielen
+
+Neues ZIP an dieselbe Stelle hochladen, extrahieren und Überschreiben wählen, dann
+die Aufgabe einmal ausführen. `zustand.json` nie löschen: Darin steht der geheime
+Ordnername, sonst ändert sich der Link.
