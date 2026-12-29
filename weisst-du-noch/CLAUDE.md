@@ -97,3 +97,10 @@ unsichtbar über dem Bild und blendet sich beim Abspielen ein; Startseite stumm 
 einmal, große Ansicht per Tipp mit Ton. Beim iCloud-Album meldet der Lauf nur, ob es
 Hinweise auf Live-Filme gibt (nicht dokumentiert). Bildunterschriften werden bei jedem
 Lauf neu gelesen, auch für schon geladene Fotos.
+
+## Mehrere Personen (seit 1.6.0)
+
+`--person <wort>` = eigener Unterordner mit `zustand.json`, `Link.txt`, `fotos`,
+`stimmen` und eigenem geheimen Web-Ordner, je Person eine eigene Aufgabe. Ohne den
+Zusatz bleibt alles im Programmordner: Die erste Person darf nie umziehen, sonst ändert
+sich ihr Link. Namen der Personen stehen auch hier nicht im Repo.

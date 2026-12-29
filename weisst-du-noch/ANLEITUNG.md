@@ -102,6 +102,19 @@ Aufgabe). Zum Löschen die Datei aus dem Ordner nehmen.
 Mit dem Zusatz `--von "Papa"` in der Aufgabe steht dort „Papa erzählt“, ohne ihn
 „Die Geschichte dazu“.
 
+## 9. Eine weitere Person
+
+Jede Person bekommt eine eigene Seite mit eigenem geheimen Link; das Programm gibt es
+nur einmal. Im Aufgabenplaner eine **zweite** Aufgabe anlegen (Benutzer **root**,
+täglich 03:40 Uhr) und die erste unverändert lassen. Skript, alles in einer Zeile:
+
+    python3 /volume1/erinnerungen/weisst-du-noch/abholen.py --person zweite --name "Vorname" --album "https://www.icloud.com/sharedalbum/#…"
+
+`zweite` ist der Name des Unterordners: ein Wort, danach nicht mehr ändern (sonst gibt
+es einen neuen Link). Beim ersten Ausführen entsteht `weisst-du-noch/zweite` mit
+`Link.txt` und eigenen Ordnern `fotos` und `stimmen`. Dann Abschnitt 4 (Einladung) und
+5 für diese Person.
+
 ## Neue Fassung einspielen
 
 Neues ZIP an dieselbe Stelle hochladen, extrahieren und Überschreiben wählen, dann

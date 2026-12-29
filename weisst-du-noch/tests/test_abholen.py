@@ -166,7 +166,7 @@ class Abruf(unittest.TestCase):
     def lauf(self, album=""):
         with mock.patch.object(a.urllib.request, "urlopen", self.urlopen):
             a.lauf(types.SimpleNamespace(name="Test", album=album, fotos=self.fotos, web=self.web,
-                                         stimmen=self.stimmen, von=""))
+                                         stimmen=self.stimmen, von="", daten=self.t))
 
     def seite(self):
         ordner = os.path.join(self.web, os.listdir(self.web)[0])
@@ -222,6 +222,38 @@ class Abruf(unittest.TestCase):
             self.lauf(LINK)
         self.assertRegex(str(f.exception), r"404.*15 Zeichen.*„EST“.*p36-sharedstreams \(404\), sharedstreams \(404\)")
         self.assertNotIn("B0aTEST", str(f.exception))
+
+    def test_zweite_person(self):
+        def starte(*mehr):
+            with mock.patch.object(sys, "argv", ["abholen.py", "--web", self.web, *mehr]):
+                return a.main()
+
+        def lies(pfad):
+            with open(os.path.join(self.t, pfad), encoding="utf-8") as f:
+                return f.read()
+
+        os.makedirs(self.fotos)
+        with open(os.path.join(self.fotos, "a.jpg"), "wb") as f:
+            f.write(jpeg("2019:07:14 15:02:11"))
+        self.assertEqual(starte("--name", "Eins"), 0)
+        eins, seite_eins = lies("Link.txt"), self.seite()
+        zustand = lies("zustand.json")
+
+        self.assertEqual(starte("--name", "Zwei", "--person", "zwei"), 0)
+        with open(os.path.join(self.t, "zwei", "fotos", "b.jpg"), "wb") as f:
+            f.write(jpeg("2020:01:02 10:00:00"))
+        self.assertEqual(starte("--name", "Zwei", "--person", "zwei"), 0)
+
+        # Die erste Person merkt davon nichts, beide Links sind verschieden.
+        self.assertEqual((lies("Link.txt"), lies("zustand.json")), (eins, zustand))
+        ordner = {n: json.loads(lies(os.path.join("web", n, "daten.json"))) for n in os.listdir(self.web)}
+        self.assertEqual({d["name"]: [e["zeit"][:10] for e in d["eintraege"]] for d in ordner.values()},
+                         {"Eins": ["2019-07-14"], "Zwei": ["2020-01-02"]})
+        self.assertNotEqual(lies("zwei/Link.txt"), eins)
+        self.assertEqual(len(seite_eins[0]), 1)
+
+        for falsch in ("fotos", "../x", "a b", "Seite"):
+            self.assertEqual(starte("--person", falsch), 1, falsch)
 
     def test_text_nachgetragen(self):
         self.lauf(LINK)
