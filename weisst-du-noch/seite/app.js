@@ -160,6 +160,8 @@ const inSicht = new IntersectionObserver((liste) => {
     if (isIntersecting) target.classList.add('da');
     const film = target.querySelector('video');
     if (!film) continue;
+    // Das Auftaktbild bewegt sich erst, wenn die Blende offen ist (siehe auftakt).
+    if (film.matches('.bewegt') && target.matches('.buehne:not(.bereit)')) continue;
     // Stumme Vorschau, solange die Kachel zu sehen ist. Im Stromsparmodus
     // lehnt iOS das ab; dann bleibt das Standbild.
     if (isIntersecting && !ruhig.matches && !$('gross').open) film.play().catch(() => {});
@@ -172,6 +174,19 @@ const mitte = new IntersectionObserver((liste) => {
     if (isIntersecting) sobaldBild(target.querySelector('img, video'), seitenlicht);
   }
 }, { rootMargin: '-45% 0px -45% 0px' });
+
+// Der kurze Film eines Live-Fotos liegt unsichtbar über dem Bild, blendet sich beim
+// Abspielen ein und danach wieder aus.
+function livefilm(e) {
+  const film = neu('video', 'bewegt');
+  film.muted = film.playsInline = true;
+  film.setAttribute('muted', '');
+  film.preload = 'none';
+  film.src = `medien/${e.film}`;
+  film.addEventListener('playing', () => film.classList.add('laeuft'));
+  for (const art of ['pause', 'ended', 'error']) film.addEventListener(art, () => film.classList.remove('laeuft'));
+  return film;
+}
 
 function vorschau(e, dringend) {
   let bild;
@@ -201,6 +216,7 @@ function kachel(e, stelle, dringend) {
   bild.addEventListener(e.art === 'video' ? 'loadedmetadata' : 'load',
     () => form(bild.naturalWidth || bild.videoWidth, bild.naturalHeight || bild.videoHeight));
   k.append(bild);
+  if (e.film) k.append(livefilm(e), neu('span', 'livemarke', 'LIVE'));
   if (e.art === 'video') k.append(neu('span', 'film'));
   k.onclick = () => oeffne(stelle);
   inSicht.observe(k);
@@ -228,6 +244,13 @@ function auftakt(g, vonJahr, abstand) {
   const auf = () => {
     if (held.classList.contains('offen')) return;
     held.classList.add('offen');
+    const film = buehne.querySelector('.bewegt');
+    if (film && !ruhig.matches) {
+      setTimeout(() => {
+        buehne.classList.add('bereit');
+        if (film.isConnected && !$('gross').open) film.play().catch(() => {});
+      }, 1500);
+    }
     if (!ruhig.matches) zaehle(zahl, vonJahr, jahr);
   };
   sobaldBild(buehne.querySelector('img, video'), auf);
@@ -325,7 +348,7 @@ const waechter = new IntersectionObserver((liste) => {
     const bild = target.querySelector('img, video');
     target.classList.toggle('aktiv', isIntersecting);
     if (isIntersecting) sobaldBild(bild, grosslicht);
-    else if (bild.tagName === 'VIDEO') bild.pause();
+    else target.querySelectorAll('video').forEach((v) => v.pause());
   }
   pfeile();
 }, { root: band, threshold: 0.5 });
@@ -353,6 +376,23 @@ function oeffne(stelle) {
     const zeile = neu('figcaption');
     if (e.text) zeile.append(neu('strong', '', e.text));
     zeile.append(neu('span', '', `${datum(tagNr(...teile(e)), { day: 'numeric', month: 'long', year: 'numeric' })}, ${e.zeit.slice(11)} Uhr`));
+    if (e.film) {
+      const film = livefilm(e);
+      const knopf = neu('button', 'live', 'Live');
+      knopf.type = 'button';
+      knopf.setAttribute('aria-label', 'Live-Foto mit Ton abspielen');
+      const huelle = neu('div', 'lebendig');
+      huelle.onclick = knopf.onclick = () => {
+        if (!film.paused && !film.muted) { film.pause(); return; }
+        stimmeAus();
+        film.muted = false;
+        film.currentTime = 0;
+        film.play().catch(() => {});
+      };
+      huelle.append(bild, film);
+      zeile.append(knopf);
+      bild = huelle;
+    }
     blatt.append(bild, zeile);
     waechter.observe(blatt);
     return blatt;
@@ -425,8 +465,10 @@ function laufSchritt() {
     laufSchritt();
   };
   const strich = $('balken').children[stelle];
-  const film = blatt.querySelector('video');
+  const film = blatt.querySelector('video:not(.bewegt)');
   if (!film) {
+    const live = blatt.querySelector('.bewegt');
+    if (live && !ruhig.matches) { live.muted = true; live.play().catch(() => {}); }
     strich.style.setProperty('--dauer', FOTOZEIT + 'ms');
     dieser.uhr = setTimeout(weiter, FOTOZEIT);
     return;

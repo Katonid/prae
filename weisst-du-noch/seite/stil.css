@@ -111,6 +111,14 @@ h2 { font: 700 clamp(1.5rem, 6.6vw, 2.4rem)/1.15 var(--rund); margin-top: .5rem;
 .film::after { content: ""; position: absolute; left: .84rem; top: .66rem; border: .44rem solid transparent; border-left: .72rem solid #fff; border-right: 0; }
 .buehne .film { display: none; }
 
+/* ---------- Live-Fotos */
+.bewegt { position: absolute; inset: 0; opacity: 0; transition: opacity .35s ease; pointer-events: none; }
+.bewegt.laeuft { opacity: 1; }
+.livemarke { position: absolute; left: .7rem; top: .7rem; padding: .3rem .6rem; border-radius: 1rem; background: #0c082499; font: 700 .72rem/1 var(--rund); letter-spacing: .06em; }
+.buehne .livemarke { display: none; }
+.lebendig { position: relative; flex: 1; min-height: 0; cursor: pointer; }
+.lebendig img, .lebendig video { position: absolute; inset: 0; height: 100%; }
+
 .rueckschau { padding-top: 5rem; }
 .rueckschau .jahr { font-size: clamp(5.4rem, 29vw, 13rem); color: #ffffffd9; }
 /* Schleier auf dem Foto, damit die Zahl auch bei dunklen Bildern lesbar ist. */
@@ -139,12 +147,14 @@ dialog .licht { position: absolute; z-index: 0; }
 #band::-webkit-scrollbar { display: none; }
 figure { flex: 0 0 100%; height: 100%; scroll-snap-align: center; scroll-snap-stop: always; display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top) + 4rem) 0 calc(env(safe-area-inset-bottom) + .5rem); overflow: hidden; }
 figure img, figure video { flex: 1; min-height: 0; width: 100%; object-fit: contain; filter: drop-shadow(0 1rem 2.5rem #0c0824a6); }
-.lauf .aktiv img { animation: heran 5.6s linear both; }
+.lauf .aktiv img, .lauf .aktiv .bewegt { animation: heran 5.6s linear both; }
 @keyframes heran { to { transform: scale(1.07); } }
 figcaption { position: relative; padding: .9rem 1.1rem; display: grid; gap: .1rem; }
 figcaption strong { font: 700 1.15rem/1.3 var(--rund); }
 figcaption span { color: var(--leise); }
 dialog button { position: absolute; width: 2.85rem; height: 2.85rem; border-radius: 50%; background: #1c1544b3; font-size: 1.15rem; }
+dialog .live { right: 1.1rem; top: .8rem; width: auto; padding: 0 1.2rem; border-radius: 1.5rem; background: #ffffff2e; font: 700 1rem/1 var(--rund); }
+figcaption:has(.live) { padding-right: 7rem; min-height: 4.4rem; }
 #zu { top: calc(env(safe-area-inset-top) + .8rem); right: .8rem; }
 #links, #rechts { top: 50%; font-size: 1.8rem; line-height: 1; padding-bottom: .25rem; }
 #links { left: .8rem; } #rechts { right: .8rem; }

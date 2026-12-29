@@ -223,6 +223,15 @@ class Abruf(unittest.TestCase):
         self.assertRegex(str(f.exception), r"404.*15 Zeichen.*„EST“.*p36-sharedstreams \(404\), sharedstreams \(404\)")
         self.assertNotIn("B0aTEST", str(f.exception))
 
+    def test_text_nachgetragen(self):
+        self.lauf(LINK)
+        vorher, medien = self.seite()
+        self.album[0]["caption"] = "Neuer Text"
+        self.lauf(LINK)
+        nachher, medien2 = self.seite()
+        self.assertEqual(medien, medien2)
+        self.assertEqual([e.get("text") for e in nachher if e["art"] == "bild"], ["Neuer Text"])
+
     def test_ordner(self):
         os.makedirs(os.path.join(self.fotos, "2019", "@eaDir"))
         for name, inhalt in {
@@ -233,7 +242,20 @@ class Abruf(unittest.TestCase):
         self.lauf()
         eintraege, medien = self.seite()
         self.assertEqual([e["zeit"] for e in eintraege], ["2019-07-14T15:02"])
-        self.assertEqual(len(medien), 1)
+        self.assertEqual(medien, sorted([eintraege[0]["datei"], eintraege[0]["film"]]))
+        self.assertNotIn("filmstand", eintraege[0])
+        self.lauf()
+        self.assertEqual(self.seite(), (eintraege, medien))
+        # Film weg: Das Foto bleibt, sein Film verschwindet. Film neu: kommt nachträglich dazu.
+        film = os.path.join(self.fotos, "2019/IMG_1.MOV")
+        os.rename(film, film + "x")
+        self.lauf()
+        self.assertEqual(self.seite()[1], [eintraege[0]["datei"]])
+        self.assertNotIn("film", self.seite()[0][0])
+        os.rename(film + "x", film)
+        self.lauf()
+        eintraege, medien = self.seite()
+        self.assertEqual(len(medien), 2)
         os.rename(self.fotos, self.fotos + "2")
         with self.assertRaises(a.Fehler):
             self.lauf()
