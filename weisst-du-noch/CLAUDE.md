@@ -57,3 +57,17 @@ Läuft in der App Scriptable. `seite/widget.html` setzt aus Adresse, `tage.js` u
 aus dem Ordner `fotos` zeigt es deshalb nicht. Test: `tests/widget-test.sh` (jsc).
 Die Startseite vergleicht ihre Fassung mit `daten.json` und lädt sich bei
 Abweichung einmal selbst neu.
+
+## Gestaltung (seit 1.2.0)
+
+Wunsch des Nutzers (12/2026): „Das Grün ist zu bieder, alles sehr nüchtern. Mehr
+Wow-Effekt!" Farbwelt der Objektivuhr (Nachtviolett, Glasblau, Rosa); nie zurück zu
+Petrol oder Orange. Festlegungen:
+- Auftakt: Das erste Foto öffnet sich wie eine Blende, die Jahreszahl zählt zurück.
+  Lädt das Bild nicht, erscheint der Text nach 5 Sekunden trotzdem.
+- `.licht`: Hintergrund aus dem Bild, 32 x 32 Punkte weichgezeichnet (schnell genug
+  für ältere iPhones; nie das große Bild selbst weichzeichnen).
+- Jahreszahlen weiterer Jahre sind mit dem Foto gefüllt, mit hellem Schleier.
+- Rückblick: Fotos 5 s, Videos bis zum Ende, jede Berührung hält an.
+- „Bewegung reduzieren" schaltet alles ab. Text muss auf rein weißen Fotos lesbar
+  bleiben und bei Hochformat über der unteren Leiste enden.
