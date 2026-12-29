@@ -30,7 +30,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-FASSUNG = "1.5.0"
+FASSUNG = "1.6.0"
 HIER = os.path.dirname(os.path.abspath(__file__))
 BILDER = {".jpg", ".jpeg", ".heic", ".heif", ".png", ".gif", ".webp"}
 VIDEOS = {".mov", ".mp4", ".m4v"}
@@ -592,7 +592,7 @@ def tailscale_adresse():
 
 
 def lauf(wahl):
-    zustandsdatei = os.path.join(HIER, "zustand.json")
+    zustandsdatei = os.path.join(wahl.daten, "zustand.json")
     zustand = {}
     if os.path.exists(zustandsdatei):
         with open(zustandsdatei, encoding="utf-8") as f:
@@ -662,7 +662,7 @@ def lauf(wahl):
     hintergrund = hintergrund_schreiben(ziel, medien, eintraege, dt.date.today())
 
     link = "http://%s/%s/" % (tailscale_adresse() or "ADRESSE-DER-DISKSTATION", zustand["ordner"])
-    schreibe(os.path.join(HIER, "Link.txt"), "%s\nWidget: %swidget.html\nHintergrundbild: %shintergrund.html\n" % (link, link, link))
+    schreibe(os.path.join(wahl.daten, "Link.txt"), "%s\nWidget: %swidget.html\nHintergrundbild: %shintergrund.html\n" % (link, link, link))
     melde("Insgesamt %d Aufnahmen auf der Seite." % len(eintraege))
     melde("Link: " + link)
     melde("Widget einrichten: %swidget.html" % link)
@@ -673,18 +673,45 @@ def lauf(wahl):
         raise Fehler("\n".join(probleme))
 
 
+def personenordner(person):
+    """Ordner mit Fotos, Zustand und Link: ohne --person das Programm selbst, sonst ein
+    Unterordner. So bleibt für die erste Person alles, wo es war."""
+    if not person:
+        return HIER
+    if not re.fullmatch(r"\w[\w-]*", person) or person.lower() in ("seite", "fotos", "stimmen"):
+        raise Fehler("--person %s geht nicht. Bitte ein einzelnes Wort aus Buchstaben und "
+                     "Ziffern nehmen, nicht „seite“, „fotos“ oder „stimmen“." % person)
+    ordner = os.path.join(HIER, person)
+    # Kein chmod: Die Ordner sollen die Rechte des freigegebenen Ordners erben.
+    for o in (ordner, os.path.join(ordner, "fotos"), os.path.join(ordner, "stimmen")):
+        if o == ordner or not os.path.exists(os.path.join(ordner, "zustand.json")):
+            os.makedirs(o, exist_ok=True)
+    return ordner
+
+
 def main():
     band = re.match(r"/volume\d+", HIER)
     p = argparse.ArgumentParser(description="Erinnerungen abholen und Webseite schreiben")
     p.add_argument("--name", default="", help="Vorname für die Begrüßung")
     p.add_argument("--album", default="", help="Adresse der „Öffentlichen Website“ des Albums")
-    p.add_argument("--fotos", default=os.path.join(HIER, "fotos"))
-    p.add_argument("--stimmen", default=os.path.join(HIER, "stimmen"))
+    p.add_argument("--person", default="",
+                   help="Weitere Person mit eigenem Unterordner und eigenem Link")
+    p.add_argument("--fotos", default="", help="sonst der Ordner „fotos“")
+    p.add_argument("--stimmen", default="", help="sonst der Ordner „stimmen“")
     p.add_argument("--von", default="", help="Wer erzählt, z. B. „Papa“ → „Papa erzählt“")
     p.add_argument("--web", default=(band.group(0) if band else "/volume1") + "/web")
     wahl = p.parse_args()
     melde("Weißt du noch? %s – %s" % (FASSUNG, dt.datetime.now().strftime("%d.%m.%Y %H:%M")))
-    with open(os.path.join(HIER, ".sperre"), "w") as sperre:
+    try:
+        wahl.daten = personenordner(wahl.person)
+    except Fehler as f:
+        melde("ACHTUNG: %s" % f)
+        return 1
+    if wahl.person:
+        melde("Für: %s (Ordner %s)" % (wahl.person, wahl.daten))
+    wahl.fotos = wahl.fotos or os.path.join(wahl.daten, "fotos")
+    wahl.stimmen = wahl.stimmen or os.path.join(wahl.daten, "stimmen")
+    with open(os.path.join(wahl.daten, ".sperre"), "w") as sperre:
         try:
             fcntl.flock(sperre, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
