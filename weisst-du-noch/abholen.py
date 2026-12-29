@@ -29,7 +29,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-FASSUNG = "1.0.1"
+FASSUNG = "1.1.0"
 HIER = os.path.dirname(os.path.abspath(__file__))
 BILDER = {".jpg", ".jpeg", ".heic", ".heif", ".png", ".gif", ".webp"}
 VIDEOS = {".mov", ".mp4", ".m4v"}
@@ -423,15 +423,17 @@ def schreibe(pfad, text):
 def seite_schreiben(ziel, name, eintraege):
     quelle = os.path.join(HIER, "seite")
     for datei in os.listdir(quelle):
-        if datei.startswith(".") or datei == "index.html":
+        if datei.startswith("."):
+            continue
+        if datei.endswith(".html"):
+            with open(os.path.join(quelle, datei), encoding="utf-8") as f:
+                schreibe(os.path.join(ziel, datei), f.read().replace("%FASSUNG%", FASSUNG))
             continue
         shutil.copyfile(os.path.join(quelle, datei), os.path.join(ziel, datei + ".teil"))
         fertigstellen(os.path.join(ziel, datei))
-    with open(os.path.join(quelle, "index.html"), encoding="utf-8") as f:
-        schreibe(os.path.join(ziel, "index.html"), f.read().replace("%FASSUNG%", FASSUNG))
     liste = sorted(eintraege.values(), key=lambda e: e["zeit"])
     schreibe(os.path.join(ziel, "daten.json"),
-             json.dumps({"name": name, "eintraege": liste}, ensure_ascii=False))
+             json.dumps({"name": name, "fassung": FASSUNG, "eintraege": liste}, ensure_ascii=False))
 
 
 def aufraeumen(medien, eintraege):
@@ -512,9 +514,10 @@ def lauf(wahl):
     aufraeumen(medien, eintraege)
 
     link = "http://%s/%s/" % (tailscale_adresse() or "ADRESSE-DER-DISKSTATION", zustand["ordner"])
-    schreibe(os.path.join(HIER, "Link.txt"), link + "\n")
+    schreibe(os.path.join(HIER, "Link.txt"), "%s\nWidget: %swidget.html\n" % (link, link))
     melde("Insgesamt %d Aufnahmen auf der Seite." % len(eintraege))
     melde("Link: " + link)
+    melde("Widget einrichten: %swidget.html" % link)
     if probleme:
         raise Fehler("\n".join(probleme))
 

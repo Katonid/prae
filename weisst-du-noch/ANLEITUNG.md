@@ -71,6 +71,13 @@ Tailscale muss beim Ansehen eingeschaltet sein. Öffnet sich die Seite nicht, in
 Tailscale-App nachsehen, welche Adresse die DiskStation dort hat; sie kann in
 seltenen Fällen von der in `Link.txt` abweichen.
 
+## 6. Widget (wenn gewünscht)
+
+In `Link.txt` steht auch die Adresse der Widget-Seite. Auf dem iPhone in Safari
+öffnen und den Schritten folgen; gebraucht wird die kostenlose App Scriptable.
+Das Widget zeigt nur Fotos aus dem iCloud-Album (Originale aus dem Ordner `fotos`
+sind für Widgets zu groß) und holt neue Bilder nur bei eingeschaltetem Tailscale.
+
 ## Neue Fassung einspielen
 
 Neues ZIP an dieselbe Stelle hochladen, extrahieren und Überschreiben wählen, dann

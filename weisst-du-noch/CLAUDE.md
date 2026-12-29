@@ -40,3 +40,20 @@
 
 `FASSUNG` in `abholen.py` heben (Patch +1), `python3 -m unittest discover -s tests`,
 `./bauen.sh`, ZIP mit einchecken und dem Nutzer mit `SendUserFile` geben.
+
+App-Symbol: Objektiv als Uhr in Violett, vom Nutzer aus drei Entwürfen gewählt
+(12/2026). **Kein Orange** ("nicht meine Farbe"), keine schlichten Flachsymbole.
+Vorlage `quelle/symbol.svg`, mit `qlmanage -t -s 1024` rechnen (`sips` kann keine
+SVG-Filter), dann mit `sips -z 180 180` nach `seite/objektiv-180.png`. iOS übernimmt ein neues Symbol erst, wenn die Seite neu zum
+Home-Bildschirm hinzugefügt wird.
+**Neues Symbol = neuer Dateiname**: iOS und Safari halten das alte sonst fest
+(1.0.3: richtiges Bild im Paket, der Nutzer sah weiter das alte).
+
+## Widget (seit 1.1.0)
+
+Läuft in der App Scriptable. `seite/widget.html` setzt aus Adresse, `tage.js` und
+`widget.js` ein kopierfertiges Skript zusammen; der Nutzer sucht keine Dateien.
+`widget.js` darf nur Bilder bis 2600 Pixel laden (Speichergrenze von iOS), Originale
+aus dem Ordner `fotos` zeigt es deshalb nicht. Test: `tests/widget-test.sh` (jsc).
+Die Startseite vergleicht ihre Fassung mit `daten.json` und lädt sich bei
+Abweichung einmal selbst neu.

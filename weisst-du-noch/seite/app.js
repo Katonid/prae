@@ -25,6 +25,7 @@ async function lade() {
     const antwort = await fetch('daten.json', { cache: 'no-store' });
     if (!antwort.ok) throw new Error(antwort.status);
     daten = await antwort.json();
+    if (await veraltet()) return;
     geladen = Date.now();
     zeige();
   } catch (f) {
@@ -37,6 +38,18 @@ async function lade() {
     kasten.append(knopf);
     $('inhalt').replaceChildren(kasten);
   }
+}
+
+// Der Server gibt keine Haltbarkeit an, Safari behält die Seite deshalb gern in
+// einer alten Fassung. Weicht sie von den Daten ab: einmal frisch holen.
+async function veraltet() {
+  const hier = document.documentElement.dataset.fassung;
+  if (!daten.fassung || daten.fassung === hier) return false;
+  if (sessionStorage.getItem('erneuert') === daten.fassung) return false;
+  sessionStorage.setItem('erneuert', daten.fassung);
+  await fetch(location.href, { cache: 'reload' });
+  location.reload();
+  return true;
 }
 
 function zeige() {

@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Widget einrichten</title>
+<link rel="icon" href="objektiv-180.png">
+<link rel="stylesheet" href="stil.css?v=%FASSUNG%">
+</head>
+<body class="einrichten">
+<h1>Widget einrichten</h1>
+<ol>
+  <li>Die kostenlose App <a href="https://apps.apple.com/de/app/scriptable/id1405459188">Scriptable</a> laden.</li>
+  <li><button id="kopieren" type="button" disabled>Skript kopieren</button> <span id="meldung" role="status"></span></li>
+  <li>Scriptable öffnen, oben rechts auf <b>+</b> tippen, in die leere Seite lange tippen und <b>Einsetzen</b> wählen.</li>
+  <li>Unten rechts auf <b>▶</b> tippen. Es sollte ein Foto erscheinen. Fragt das iPhone nach dem lokalen Netzwerk, erlauben.</li>
+  <li>Das Skript oben über seinen Namen in <b>Weißt du noch</b> umbenennen, dann mit <b>Fertig</b> schließen.</li>
+  <li>Auf dem Home-Bildschirm lange auf eine freie Stelle tippen, <b>Bearbeiten → Widget hinzufügen → Scriptable</b>, Größe wählen.</li>
+  <li>Lange auf das neue Widget tippen, <b>Widget bearbeiten</b>, bei <b>Script</b> „Weißt du noch“ auswählen.</li>
+</ol>
+<p class="wann">Nicht weitergeben: Das Skript enthält die geheime Adresse der Seite.</p>
+<textarea id="skript" readonly aria-label="Skript für Scriptable" rows="8"></textarea>
+<script>
+(async () => {
+  const feld = document.getElementById('skript');
+  const knopf = document.getElementById('kopieren');
+  const meldung = document.getElementById('meldung');
+  try {
+    const teile = await Promise.all(['tage.js', 'widget.js'].map(async (n) => {
+      const a = await fetch(n, { cache: 'no-store' });
+      if (!a.ok) throw new Error(a.status);
+      return a.text();
+    }));
+    const basis = new URL('.', location.href).href;
+    // Die Kopfzeilen müssen für Scriptable ganz oben stehen.
+    feld.value = '// Variables used by Scriptable.\n// icon-color: deep-purple; icon-glyph: camera;\n'
+      + `const BASIS = ${JSON.stringify(basis)};\n` + teile.join('\n');
+    knopf.disabled = false;
+  } catch (f) {
+    meldung.textContent = 'Das Skript ließ sich nicht laden. Seite neu laden.';
+  }
+  // navigator.clipboard gibt es nur über https, diese Seite läuft über http.
+  knopf.onclick = () => {
+    feld.focus();
+    feld.setSelectionRange(0, feld.value.length);
+    meldung.textContent = document.execCommand('copy')
+      ? 'Kopiert.' : 'Bitte den Text unten von Hand markieren und kopieren.';
+  };
+})();
+</script>
+</body>
+</html>

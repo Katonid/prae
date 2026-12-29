@@ -84,3 +84,8 @@ dialog button { position: absolute; width: 2.75rem; height: 2.75rem; border: 0; 
 /* Am Telefon wird gewischt; Pfeile lägen dort nur auf dem Bild. */
 @media (hover: none) { #links, #rechts { display: none; } }
 @media (prefers-reduced-motion: reduce) { #band { scroll-behavior: auto; } }
+.einrichten li { margin: 1rem 0; }
+.einrichten ol { padding-left: 1.4rem; margin: 1.5rem 0; }
+.einrichten a { color: #b9a8ff; }
+.einrichten button { font: inherit; font-weight: 600; color: #fff; background: #5a43c4; border: 0; border-radius: 1.5rem; min-height: 2.75rem; padding: 0 1.2rem; }
+.einrichten textarea { width: 100%; margin-top: 1rem; padding: .75rem; border: 0; border-radius: .5rem; background: var(--flaeche); color: var(--leise); font: 16px/1.4 ui-monospace, Menlo, monospace; }

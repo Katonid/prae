@@ -14,29 +14,33 @@ Wenn eine Arbeitseinheit fertig und auf den Arbeitsbranch gepusht ist:
 
 1. **Immer direkt einen Pull Request nach `main` anlegen** (nicht nur den
    „pull/new"-Vergleichslink nennen).
-2. Dem Nutzer den **direkten PR-Link** geben und in einem Satz erklären:
-   grüner Knopf „Merge pull request" → „Confirm merge".
+2. **Den eigenen PR danach selbst mergen** (Ansage des Nutzers, 29.12.2026:
+   „Bitte auch mergen! Ändere die Regel" — vorher blieb der Merge bei ihm).
+   Gilt für die PRs der eigenen Arbeitseinheit, nicht für fremde oder ältere
+   offene PRs. Vorher prüfen: keine Konflikte, die Änderungen sind die
+   erwarteten, und die Prüfungen, die für die Änderung zählen, sind grün.
+   Schlägt etwas fehl: nicht mergen, sondern beheben oder nachfragen.
+3. Dem Nutzer kurz sagen, dass es in `main` ist, mit dem direkten PR-Link.
+4. Fehlt der Zugang zum Anlegen oder Mergen (keine Anmeldung bei GitHub),
+   dem Nutzer den Link geben und in einem Satz erklären: grüner Knopf
+   „Merge pull request" → „Confirm merge".
 
 Hintergrund: Der Nutzer möchte sich keine GitHub-Schritte merken müssen.
-Der Merge selbst bleibt immer beim Nutzer — nie selbst mergen.
 
 ## Merge-Rhythmus (kein Nachschieben — Race-Vermeidung)
 
-Es kam mehrfach vor, dass der Nutzer einen PR mergte, während danach
-noch Commits auf denselben PR gepusht wurden — die hingen dann fest
-(ein gemergter PR nimmt nichts mehr an). Deshalb verbindlich:
+Es kam mehrfach vor, dass ein PR gemerged wurde, während danach noch
+Commits auf denselben PR gepusht wurden — die hingen dann fest (ein
+gemergter PR nimmt nichts mehr an). Deshalb verbindlich:
 
-- **Sobald ein PR-Link an den Nutzer herausgegeben wurde, ist dieser PR
-  eingefroren** — es werden keine weiteren Commits darauf gepusht.
+- Erst mergen, wenn die Arbeitseinheit wirklich fertig ist. **Ist der PR
+  gemerged oder sein Link an den Nutzer herausgegeben, ist er eingefroren**
+  — es werden keine weiteren Commits darauf gepusht.
 - Jede weitere Arbeit (auch kleine Nachzügler/Fixes) beginnt mit
-  `git fetch origin main` + Rebase und endet mit einem **neuen** PR
-  samt neuem Link.
+  `git fetch origin main` + Rebase und endet mit einem **neuen** PR.
 - Vor jedem Push den PR-Stand prüfen: Ist der letzte PR gemerged,
   zuerst auf `origin/main` rebasen (`--force-with-lease`), dann neuen
   PR anlegen.
-- Für den Nutzer gilt einfach: **Link bekommen → mergen → nächste
-  Antwort mit dem nächsten Link abwarten.** Ein bereits gemergter PR
-  ist nie ein Problem; alles Weitere kommt automatisch als neuer PR.
 
 ## iOS-Apps — drei Dinge bei JEDER App, ohne Nachfrage
 
