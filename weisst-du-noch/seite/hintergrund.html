@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>Hintergrundbild einrichten</title>
+<link rel="icon" href="objektiv-180.png">
+<link rel="stylesheet" href="stil.css?v=%FASSUNG%">
+</head>
+<body class="einrichten">
+<h1>Hintergrundbild einrichten</h1>
+<p class="wann">Jeden Morgen liegt hier ein neues Foto bereit. Das iPhone holt es sich selbst für den Sperrbildschirm.</p>
+<img id="bild" class="probe" src="hintergrund.jpg" alt="Foto des Tages">
+<ol>
+  <li>In <b>Einstellungen → Hintergrundbild</b> einmal ein Foto als neues Hintergrundbild anlegen. Dieses wird später ausgetauscht.</li>
+  <li><button id="kopieren" type="button">Bildadresse kopieren</button> <span id="meldung" role="status"></span></li>
+  <li>Die App <b>Kurzbefehle</b> öffnen, unten <b>Automation</b>, dann <b>+</b>.</li>
+  <li><b>Tageszeit</b> wählen: 7:00 Uhr, <b>Täglich</b>, <b>Sofort ausführen</b>. Weiter, dann eine <b>neue leere Automation</b>.</li>
+  <li>Aktion <b>Inhalte von URL abrufen</b> suchen und hinzufügen. Auf <b>URL</b> tippen und die Adresse einsetzen.</li>
+  <li>Aktion <b>Hintergrundbild festlegen</b> darunter hinzufügen und nur den <b>Sperrbildschirm</b> auswählen.</li>
+  <li>In dieser Aktion die Einzelheiten aufklappen, <b>Vorschau anzeigen</b> und <b>Auf Motiv zuschneiden</b> ausschalten.</li>
+  <li>Mit <b>▶</b> ausprobieren und alle Nachfragen erlauben. Dann mit <b>Fertig</b> sichern.</li>
+</ol>
+<p class="wann">Tailscale muss morgens eingeschaltet sein. Je nach iOS-Fassung heißen Punkte etwas anders. Die Adresse ist geheim, bitte nicht weitergeben.</p>
+<textarea id="adresse" readonly aria-label="Bildadresse" rows="3"></textarea>
+<script>
+const feld = document.getElementById('adresse');
+const meldung = document.getElementById('meldung');
+feld.value = new URL('hintergrund.jpg', location.href).href;
+const bild = document.getElementById('bild');
+const fehlt = () => bild.replaceWith('Noch ist kein passendes Foto da.');
+if (bild.complete && !bild.naturalWidth) fehlt(); else bild.onerror = fehlt;
+// navigator.clipboard gibt es nur über https, diese Seite läuft über http.
+document.getElementById('kopieren').onclick = () => {
+  feld.focus();
+  feld.setSelectionRange(0, feld.value.length);
+  meldung.textContent = document.execCommand('copy')
+    ? 'Kopiert.' : 'Bitte die Adresse unten von Hand markieren und kopieren.';
+};
+</script>
+</body>
+</html>

@@ -78,6 +78,13 @@ In `Link.txt` steht auch die Adresse der Widget-Seite. Auf dem iPhone in Safari
 Das Widget zeigt nur Fotos aus dem iCloud-Album (Originale aus dem Ordner `fotos`
 sind für Widgets zu groß) und holt neue Bilder nur bei eingeschaltetem Tailscale.
 
+## 7. Hintergrundbild für den Sperrbildschirm (wenn gewünscht)
+
+Die Aufgabe legt jede Nacht das Foto des Tages als `hintergrund.jpg` ab. In
+`Link.txt` steht die Adresse der Einrichtungsseite (`hintergrund.html`). Auf dem
+iPhone in Safari öffnen und die Schritte dort befolgen. Genommen werden nur Fotos im
+JPEG-Format, Hochformat zuerst. Die Aufgabe muss nach Mitternacht laufen.
+
 ## Neue Fassung einspielen
 
 Neues ZIP an dieselbe Stelle hochladen, extrahieren und Überschreiben wählen, dann

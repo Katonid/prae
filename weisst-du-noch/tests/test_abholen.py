@@ -74,6 +74,40 @@ class Zeiten(unittest.TestCase):
         self.assertIsNone(self.datei("a.mp4", b"\0\0\0\0kaputt"))
 
 
+class Hintergrund(unittest.TestCase):
+    def test_abstand(self):
+        d = dt.date
+        self.assertEqual(a.tagesabstand("2019-12-29T10:00", d(2026, 12, 29)), 0)
+        self.assertEqual(a.tagesabstand("2019-01-02T10:00", d(2026, 12, 30)), 3)
+        self.assertEqual(a.tagesabstand("2020-02-29T10:00", d(2026, 2, 28)), 0)
+        self.assertEqual(a.tagesabstand("2020-02-29T10:00", d(2028, 2, 29)), 0)
+        self.assertIsNone(a.tagesabstand("2026-12-28T10:00", d(2026, 12, 29)))
+
+    def test_auswahl(self):
+        with tempfile.TemporaryDirectory() as ziel:
+            def e(datei, zeit, b, h, art="bild"):
+                with open(os.path.join(ziel, datei), "w") as f:
+                    f.write(datei)
+                return {"datei": datei, "zeit": zeit, "art": art, "b": b, "h": h}
+            alle = {str(n): x for n, x in enumerate([
+                e("quer.jpg", "2020-12-29T09:00", 4, 3), e("hoch.jpg", "2019-12-29T09:00", 3, 4),
+                e("fern.jpg", "2019-12-20T09:00", 3, 4), e("a.heic", "2018-12-29T09:00", 3, 4),
+                e("v.mp4", "2018-12-29T09:00", 3, 4, "video")])}
+            bild = os.path.join(ziel, "hintergrund.jpg")
+
+            def inhalt(tag):
+                self.assertTrue(a.hintergrund_schreiben(ziel, ziel, alle, tag))
+                with open(bild) as f:
+                    return f.read()
+            self.assertEqual(inhalt(dt.date(2026, 12, 29)), "hoch.jpg")
+            self.assertEqual(inhalt(dt.date(2026, 12, 21)), "fern.jpg")
+            del alle["1"]
+            self.assertEqual(inhalt(dt.date(2026, 12, 29)), "quer.jpg")
+            # Gelöschte Fotos dürfen nicht als Hintergrund liegen bleiben.
+            self.assertFalse(a.hintergrund_schreiben(ziel, ziel, {}, dt.date(2026, 12, 29)))
+            self.assertFalse(os.path.exists(bild))
+
+
 class Abruf(unittest.TestCase):
     def setUp(self):
         self.t = tempfile.mkdtemp()

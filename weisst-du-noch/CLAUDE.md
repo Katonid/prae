@@ -71,3 +71,12 @@ Petrol oder Orange. Festlegungen:
 - Rückblick: Fotos 5 s, Videos bis zum Ende, jede Berührung hält an.
 - „Bewegung reduzieren" schaltet alles ab. Text muss auf rein weißen Fotos lesbar
   bleiben und bei Hochformat über der unteren Leiste enden.
+
+## Hintergrundbild (seit 1.3.0)
+
+`hintergrund.jpg` = Foto des Tages, vom nächtlichen Lauf geschrieben; Apples
+Kurzbefehle-App setzt es per Automation als Sperrbildschirm (`seite/hintergrund.html`).
+**Einzige Stelle, an der der Server „heute" bestimmt**: Die Aufgabe muss nach
+Mitternacht laufen. `tagesabstand()` ist die Rechnung aus `tage.js` noch einmal, bei
+Änderungen beide anpassen. Nur JPEG, Hochformat zuerst. Ohne passendes Foto wird die
+Datei gelöscht, damit nichts Entferntes sichtbar bleibt.

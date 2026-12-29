@@ -29,7 +29,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-FASSUNG = "1.2.0"
+FASSUNG = "1.3.0"
 HIER = os.path.dirname(os.path.abspath(__file__))
 BILDER = {".jpg", ".jpeg", ".heic", ".heif", ".png", ".gif", ".webp"}
 VIDEOS = {".mov", ".mp4", ".m4v"}
@@ -436,6 +436,47 @@ def seite_schreiben(ziel, name, eintraege):
              json.dumps({"name": name, "fassung": FASSUNG, "eintraege": liste}, ensure_ascii=False))
 
 
+def tagesabstand(zeit, heute):
+    """Tage zwischen heute und dem nächsten Jahrestag; None: noch keine Erinnerung.
+
+    Dieselbe Rechnung wie in seite/tage.js, damit Hintergrund und Seite zusammenpassen.
+    """
+    jahr, monat, tag = (int(x) for x in zeit[:10].split("-"))
+    werte = []
+    for j in (heute.year - 1, heute.year, heute.year + 1):
+        if j <= jahr:
+            continue
+        try:
+            jahrestag = dt.date(j, monat, tag)
+        except ValueError:          # 29. Februar erscheint in anderen Jahren am 28.
+            jahrestag = dt.date(j, 2, 28)
+        werte.append(abs((jahrestag - heute).days))
+    return min(werte) if werte and min(werte) <= 183 else None
+
+
+def hintergrund_schreiben(ziel, medien, eintraege, heute):
+    """Legt das Foto des Tages als hintergrund.jpg ab, für den Sperrbildschirm."""
+    pfad = os.path.join(ziel, "hintergrund.jpg")
+    # Nur JPEG: Die Adresse bleibt gleich, umwandeln kann Python ohne Zusätze nicht.
+    fotos = [(tagesabstand(e["zeit"], heute), e) for e in eintraege.values()
+             if e["art"] == "bild" and e["datei"].lower().endswith((".jpg", ".jpeg"))
+             and os.path.isfile(os.path.join(medien, e["datei"]))]
+    fotos = [(n, e) for n, e in fotos if n is not None]
+    if not fotos:
+        if os.path.exists(pfad):
+            os.remove(pfad)
+        return False
+    naechster = min(n for n, _ in fotos)
+    wahl = sorted((e for n, e in fotos if n == naechster), key=lambda e: (e["zeit"], e["datei"]))
+    # Querformat schneidet das iPhone stark zu.
+    wahl = [e for e in wahl if (e.get("h") or 0) > (e.get("b") or 0)] or wahl
+    # Mehrere zur Wahl: jedes Jahr ein anderes, am selben Tag immer dasselbe.
+    foto = wahl[heute.year % len(wahl)]
+    shutil.copyfile(os.path.join(medien, foto["datei"]), pfad + ".teil")
+    fertigstellen(pfad)
+    return True
+
+
 def aufraeumen(medien, eintraege):
     """Entfernt nur eigene, nicht mehr gebrauchte Kopien aus dem Medienordner."""
     gebraucht = {e[k] for e in eintraege.values() for k in ("datei", "poster") if e.get(k)}
@@ -512,12 +553,16 @@ def lauf(wahl):
     speichern()
     seite_schreiben(ziel, wahl.name, eintraege)
     aufraeumen(medien, eintraege)
+    hintergrund = hintergrund_schreiben(ziel, medien, eintraege, dt.date.today())
 
     link = "http://%s/%s/" % (tailscale_adresse() or "ADRESSE-DER-DISKSTATION", zustand["ordner"])
-    schreibe(os.path.join(HIER, "Link.txt"), "%s\nWidget: %swidget.html\n" % (link, link))
+    schreibe(os.path.join(HIER, "Link.txt"), "%s\nWidget: %swidget.html\nHintergrundbild: %shintergrund.html\n" % (link, link, link))
     melde("Insgesamt %d Aufnahmen auf der Seite." % len(eintraege))
     melde("Link: " + link)
     melde("Widget einrichten: %swidget.html" % link)
+    melde("Hintergrundbild einrichten: %shintergrund.html" % link)
+    if not hintergrund:
+        melde("  Noch kein Foto im JPEG-Format da, deshalb gibt es noch kein Hintergrundbild.")
     if probleme:
         raise Fehler("\n".join(probleme))
 
