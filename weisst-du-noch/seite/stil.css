@@ -138,6 +138,7 @@ dialog button { position: absolute; width: 2.85rem; height: 2.85rem; border-radi
 .einrichten ol { padding-left: 1.4rem; margin: 1.5rem 0; }
 .einrichten a { color: var(--blau); }
 .einrichten button { font-weight: 700; color: #1d1450; background: #fff; border-radius: 1.5rem; min-height: 3rem; padding: 0 1.4rem; }
+.probe { display: block; width: min(12rem, 50vw); aspect-ratio: 9 / 19.5; object-fit: cover; border-radius: 1.6rem; margin: 1.5rem 0; box-shadow: 0 .75rem 2.5rem #0c0824a6; }
 .einrichten textarea { width: 100%; margin-top: 1rem; padding: .75rem; border: 0; border-radius: .75rem; background: var(--flaeche); color: var(--leise); font: 16px/1.4 ui-monospace, Menlo, monospace; }
 
 @media (prefers-reduced-motion: reduce) {
