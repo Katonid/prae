@@ -30,7 +30,7 @@ import urllib.error
 import urllib.parse
 import urllib.request
 
-FASSUNG = "1.4.0"
+FASSUNG = "1.5.0"
 HIER = os.path.dirname(os.path.abspath(__file__))
 BILDER = {".jpg", ".jpeg", ".heic", ".heif", ".png", ".gif", ".webp"}
 VIDEOS = {".mov", ".mp4", ".m4v"}
@@ -198,6 +198,7 @@ def aus_ordner(ordner, alt, medien):
             if name[0] != "." and endung.lower() in BILDER | VIDEOS:
                 dateien.append((os.path.join(wurzel, name), stamm, endung.lower()))
     bilder = {(os.path.dirname(p), s) for p, s, e in dateien if e in BILDER}
+    filme = {(os.path.dirname(p), s): p for p, s, e in dateien if e == ".mov"}
     neu, ohne = {}, []
     for pfad, stamm, endung in dateien:
         # Live-Foto: „IMG_1.HEIC" + „IMG_1.MOV" ist EINE Erinnerung.
@@ -207,8 +208,9 @@ def aus_ordner(ordner, alt, medien):
         relativ = os.path.relpath(pfad, ordner)
         schluessel = "o:%s:%d:%d" % (relativ, stand.st_size, int(stand.st_mtime))
         fertig = alt.get(schluessel)
+        live = filme.get((os.path.dirname(pfad), stamm)) if endung in BILDER else None
         if fertig and dateien_da(fertig, medien):
-            neu[schluessel] = fertig
+            neu[schluessel] = mit_film(fertig, live, medien)
             continue
         try:
             zeit = aufnahmezeit(pfad)
@@ -227,7 +229,29 @@ def aus_ordner(ordner, alt, medien):
             continue
         neu[schluessel] = {"datei": ziel, "zeit": zeit.strftime("%Y-%m-%dT%H:%M"),
                            "art": "video" if endung in VIDEOS else "bild"}
+        neu[schluessel] = mit_film(neu[schluessel], live, medien)
     return neu, ohne
+
+
+def mit_film(eintrag, live, medien):
+    """Verbindet ein Live-Foto mit seinem kurzen Film (oder löst ihn, wenn er weg ist)."""
+    ohne = {k: w for k, w in eintrag.items() if k not in ("film", "filmstand")}
+    if not live:
+        return ohne
+    try:
+        stand = os.stat(live)
+        filmstand = "%d:%d" % (stand.st_size, int(stand.st_mtime))
+        if eintrag.get("film") and eintrag.get("filmstand") == filmstand:
+            return eintrag
+        film = secrets.token_hex(16) + ".mov"
+        shutil.copyfile(live, os.path.join(medien, film + ".teil"))
+        fertigstellen(os.path.join(medien, film))
+    except OSError as f:
+        if f.errno == 28:
+            raise Fehler("Der Speicherplatz auf der DiskStation ist voll.")
+        melde("  Film zum Live-Foto nicht lesbar: %s" % os.path.basename(live))
+        return ohne
+    return dict(ohne, film=film, filmstand=filmstand)
 
 
 # ---------------------------------------------------------------- Sprachnachrichten
@@ -286,7 +310,7 @@ def stimmen_holen(ordner, alt, medien):
 
 def dateien_da(eintrag, medien):
     return all(os.path.isfile(os.path.join(medien, eintrag[k]))
-               for k in ("datei", "poster") if eintrag.get(k))
+               for k in ("datei", "poster", "film") if eintrag.get(k))
 
 
 def fertigstellen(pfad):
@@ -424,10 +448,20 @@ def aus_album(adresse, alt, medien, sichern):
     for foto in fotos:
         schluessel = "i:" + foto["photoGuid"]
         if schluessel in alt and dateien_da(alt[schluessel], medien):
-            neu[schluessel] = alt[schluessel]
+            # Texte lassen sich nachtragen und ändern, ohne das Bild neu zu laden.
+            neu[schluessel] = {k: w for k, w in alt[schluessel].items() if k != "text"}
+            if (foto.get("caption") or "").strip():
+                neu[schluessel]["text"] = foto["caption"].strip()
         else:
             offen.append((schluessel, foto))
     melde("iCloud-Album: %d Aufnahmen, davon %d neu." % (len(fotos), len(offen)))
+    # Apple beschreibt nicht, ob Live-Filme mitkommen: Alles Ungewohnte an Fotos nennen.
+    spuren = {str(k) for f in fotos if f.get("mediaAssetType") != "video"
+              for k in [f.get("mediaAssetType") or ""] + [
+                  n for n in f.get("derivatives") or {} if not str(n).isdigit()] if k}
+    melde("  Filme zu Live-Fotos: " + (
+        "womöglich vorhanden (%s)" % ", ".join(sorted(spuren)[:10]) if spuren
+        else "liefert das Album nicht mit."))
     fehlschlaege = 0
     for ab in range(0, len(offen), 25):
         paket = offen[ab:ab + 25]
@@ -487,7 +521,8 @@ def seite_schreiben(ziel, name, eintraege, stimmen=(), von=""):
             continue
         shutil.copyfile(os.path.join(quelle, datei), os.path.join(ziel, datei + ".teil"))
         fertigstellen(os.path.join(ziel, datei))
-    liste = sorted(eintraege.values(), key=lambda e: e["zeit"])
+    liste = sorted(({k: w for k, w in e.items() if k != "filmstand"} for e in eintraege.values()),
+                   key=lambda e: e["zeit"])
     schreibe(os.path.join(ziel, "daten.json"),
              json.dumps({"name": name, "von": von, "fassung": FASSUNG, "eintraege": liste,
                          "stimmen": list(stimmen)}, ensure_ascii=False))
@@ -536,7 +571,7 @@ def hintergrund_schreiben(ziel, medien, eintraege, heute):
 
 def aufraeumen(medien, eintraege, stimmen=()):
     """Entfernt nur eigene, nicht mehr gebrauchte Kopien aus dem Medienordner."""
-    gebraucht = {e[k] for e in eintraege.values() for k in ("datei", "poster") if e.get(k)}
+    gebraucht = {e[k] for e in eintraege.values() for k in ("datei", "poster", "film") if e.get(k)}
     gebraucht |= {s["datei"] for s in stimmen}
     for datei in os.listdir(medien):
         if datei not in gebraucht and re.fullmatch(r"[0-9a-f]{32}\.\w+(\.teil)?", datei):

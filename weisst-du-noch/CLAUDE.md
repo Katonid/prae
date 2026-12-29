@@ -89,3 +89,11 @@ Sprachnachrichten: Ordner `stimmen`, Zuordnung nur über das Datum im Dateinamen
 nicht je Foto. `--von` nie vorbelegen oder raten, wer zu wem gehört. Eine Stimme läuft
 beim Blättern weiter und hält an, sobald ein Video startet. Vorgeschlagen, aber
 nicht beauftragt: Antworten des Empfängers, Briefe für später, Damals/Heute.
+
+## Live-Fotos (seit 1.5.0)
+
+Ordner `fotos`: Bild + gleichnamige `.mov` = ein Eintrag mit `film`. Der Film liegt
+unsichtbar über dem Bild und blendet sich beim Abspielen ein; Startseite stumm und
+einmal, große Ansicht per Tipp mit Ton. Beim iCloud-Album meldet der Lauf nur, ob es
+Hinweise auf Live-Filme gibt (nicht dokumentiert). Bildunterschriften werden bei jedem
+Lauf neu gelesen, auch für schon geladene Fotos.

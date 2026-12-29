@@ -25,7 +25,8 @@ Fehlt der Schalter „Öffentliche Website", ist es ein neues Album. Dann Weg B.
 **Weg B: Ordner `fotos`.** Album in der Fotos-App am Mac öffnen, alles markieren,
 **Ablage → Exportieren → Unbearbeitetes Original exportieren** und die Dateien in
 `erinnerungen/weisst-du-noch/fotos` legen. Das ist die volle Qualität. Neue Bilder
-legt man einfach dazu. Beide Wege gehen auch zusammen.
+legt man einfach dazu. Live-Fotos bestehen aus zwei Dateien gleichen Namens (Bild und
+`.mov`); beide im selben Ordner lassen, dann bewegt sich das Foto. Beide Wege gehen auch zusammen.
 
 ## 3. Nächtliche Aufgabe anlegen
 
