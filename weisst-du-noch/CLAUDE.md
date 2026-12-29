@@ -80,3 +80,12 @@ Kurzbefehle-App setzt es per Automation als Sperrbildschirm (`seite/hintergrund.
 Mitternacht laufen. `tagesabstand()` ist die Rechnung aus `tage.js` noch einmal, bei
 Änderungen beide anpassen. Nur JPEG, Hochformat zuerst. Ohne passendes Foto wird die
 Datei gelöscht, damit nichts Entferntes sichtbar bleibt.
+
+## Geschichten (seit 1.4.0)
+
+Mehrwert gegenüber Apples Rückblicken: Der Absender erzählt. Texte kommen aus den
+Bildunterschriften des Albums und stehen auf der Startseite in Handschrift.
+Sprachnachrichten: Ordner `stimmen`, Zuordnung nur über das Datum im Dateinamen, je Tag,
+nicht je Foto. `--von` nie vorbelegen oder raten, wer zu wem gehört. Eine Stimme läuft
+beim Blättern weiter und hält an, sobald ein Video startet. Vorgeschlagen, aber
+nicht beauftragt: Antworten des Empfängers, Briefe für später, Damals/Heute.

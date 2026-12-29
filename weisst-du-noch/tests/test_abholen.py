@@ -108,10 +108,22 @@ class Hintergrund(unittest.TestCase):
             self.assertFalse(os.path.exists(bild))
 
 
+class Stimmen(unittest.TestCase):
+    def test_namen(self):
+        for name, soll in {
+                "2019-12-29 Am Strand": ("2019-12-29", "Am Strand"),
+                "29.12.2019": ("2019-12-29", ""), "3.7.2019 - Oma": ("2019-07-03", "Oma"),
+                "Zelten_20190703": ("2019-07-03", "Zelten"),
+                "2019-07-03 Fu\u0308ße": ("2019-07-03", "Füße"),
+                "Neue Aufnahme 12": None, "31.02.2019": None}.items():
+            self.assertEqual(a.stimme_aus_namen(name), soll, name)
+
+
 class Abruf(unittest.TestCase):
     def setUp(self):
         self.t = tempfile.mkdtemp()
         self.fotos, self.web = os.path.join(self.t, "fotos"), os.path.join(self.t, "web")
+        self.stimmen = os.path.join(self.t, "stimmen")
         os.mkdir(self.web)
         flicken = mock.patch.object(a, "HIER", self.t)
         flicken.start()
@@ -153,13 +165,18 @@ class Abruf(unittest.TestCase):
 
     def lauf(self, album=""):
         with mock.patch.object(a.urllib.request, "urlopen", self.urlopen):
-            a.lauf(types.SimpleNamespace(name="Test", album=album, fotos=self.fotos, web=self.web))
+            a.lauf(types.SimpleNamespace(name="Test", album=album, fotos=self.fotos, web=self.web,
+                                         stimmen=self.stimmen, von=""))
 
     def seite(self):
         ordner = os.path.join(self.web, os.listdir(self.web)[0])
         self.assertEqual(len(os.listdir(self.web)), 1)
         with open(os.path.join(ordner, "daten.json"), encoding="utf-8") as f:
             return json.load(f)["eintraege"], sorted(os.listdir(os.path.join(ordner, "medien")))
+
+    def stimmen_da(self):
+        with open(os.path.join(self.web, os.listdir(self.web)[0], "daten.json"), encoding="utf-8") as f:
+            return json.load(f)["stimmen"]
 
     def test_album(self):
         self.lauf(LINK)
@@ -221,6 +238,36 @@ class Abruf(unittest.TestCase):
         with self.assertRaises(a.Fehler):
             self.lauf()
         self.assertEqual(self.seite(), (eintraege, medien))
+
+    def test_stimmen(self):
+        os.makedirs(self.stimmen)
+        os.makedirs(self.fotos)
+        with open(os.path.join(self.fotos, "a.jpg"), "wb") as f:
+            f.write(jpeg("2019:07:14 15:02:11"))
+        for name in ("14.07.2019 Am See.M4A", "Neue Aufnahme.m4a", "hier-hinein.txt",
+                     "2019-07-14 x.qta", "2018-01-01.m4a"):
+            with open(os.path.join(self.stimmen, name), "wb") as f:
+                f.write(b"ton")
+        with mock.patch.object(a, "melde") as m:
+            self.lauf()
+        text = "\n".join(c[0][0] for c in m.call_args_list)
+        for teil in ("Sprachnachrichten: 2.", "Neue Aufnahme.m4a: kein Datum", "x.qta: Format",
+                     "2018-01-01: Von diesem Tag"):
+            self.assertIn(teil, text)
+        vorher = self.stimmen_da()
+        self.assertEqual([(s["tag"], s["titel"]) for s in vorher],
+                         [("2019-07-14", "Am See"), ("2018-01-01", "")])
+        self.assertEqual(len(self.seite()[1]), 3)
+        self.lauf()
+        self.assertEqual(self.stimmen_da(), vorher)
+        os.remove(os.path.join(self.stimmen, "14.07.2019 Am See.M4A"))
+        self.lauf()
+        self.assertEqual(len(self.stimmen_da()), 1)
+        self.assertEqual(len(self.seite()[1]), 2)
+        os.rename(self.stimmen, self.stimmen + "2")
+        with self.assertRaises(a.Fehler):
+            self.lauf()
+        self.assertEqual(len(self.stimmen_da()), 1)
 
     def test_neuer_albumlink_wird_erklaert(self):
         with self.assertRaisesRegex(a.Fehler, "iOS 27"):
