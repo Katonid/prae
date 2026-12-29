@@ -1,91 +1,147 @@
-/* Dunkler Vorführraum; einzige Farbe ist der Datumsstempel alter Kameras. */
+/* Farbwelt der Objektivuhr (App-Symbol): Nachtviolett, Glasblau, Rosa.
+   Das eigentliche Licht kommt aus den Fotos (.licht). */
 :root {
   color-scheme: dark;
-  --grund: #0f2229;
-  --flaeche: #1a323b;
-  --schrift: #e9f0ef;
-  --leise: #9db4b8;
-  --stempel: #ff9a4d;
+  --grund: #0c0824;
+  --flaeche: #211a4d;
+  --glas: #ffffff1f;
+  --schrift: #ffffff;
+  --leise: #cfc8ee;
+  --violett: #7b5cff;
+  --blau: #6fdcff;
+  --rosa: #ff8ad8;
+  --rund: ui-rounded, "SF Pro Rounded", system-ui, sans-serif;
   font: 17px/1.45 -apple-system, system-ui, sans-serif;
 }
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
-body {
-  background: var(--grund);
-  color: var(--schrift);
-  max-width: 60rem;
-  margin: 0 auto;
-  min-height: 100dvh;
-  padding: calc(env(safe-area-inset-top) + 1.75rem) max(1rem, env(safe-area-inset-right))
-    calc(env(safe-area-inset-bottom) + 1.5rem) max(1rem, env(safe-area-inset-left));
-}
+html { background: radial-gradient(120% 50rem at 20% 0, #3b2a94, var(--grund) 70%) no-repeat var(--grund); }
+body { color: var(--schrift); min-height: 100dvh; padding-bottom: calc(env(safe-area-inset-bottom) + 6.5rem); overflow-x: hidden; }
 .fest { overflow: hidden; }
-#gruss, .wann, #hinweis { color: var(--leise); }
-h1 { font: 700 clamp(2.4rem, 11vw, 4rem)/1.05 ui-rounded, -apple-system, system-ui, sans-serif; text-wrap: balance; }
-#hinweis { margin-top: .75rem; max-width: 34rem; }
-section { margin-top: 2.25rem; }
-h2 { font: 600 1.35rem/1.25 ui-rounded, -apple-system, system-ui, sans-serif; }
-.wann { font-size: .94rem; margin-bottom: .75rem; }
+button { font: inherit; color: inherit; border: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid var(--blau); outline-offset: 3px; }
 
-/* Jede Kachel wächst nach ihrem Seitenverhältnis, Reihen werden dadurch gleich hoch. */
-.bilder { display: flex; flex-wrap: wrap; gap: .4rem; }
-.kachel {
-  --form: 1.33;
-  position: relative;
+/* ---------- Licht aus dem Bild */
+.licht { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: radial-gradient(120% 80% at 20% 0, #3b2a94, var(--grund) 70%); }
+.licht canvas { position: absolute; inset: -20%; width: 140%; height: 140%; filter: blur(48px) saturate(1.9); opacity: 0; transition: opacity 1.2s ease; }
+.licht canvas.an { opacity: .85; }
+.licht::after { content: ""; position: absolute; inset: 0; background: linear-gradient(#0c082433, #0c0824b8 60%, #0c0824e0); }
+
+/* ---------- Kopf über dem Auftaktbild */
+header {
+  position: absolute; z-index: 2; top: 0; left: 0; right: 0; pointer-events: none;
+  padding: calc(env(safe-area-inset-top) + .9rem) max(1.1rem, env(safe-area-inset-right)) 3rem max(1.1rem, env(safe-area-inset-left));
+  background: linear-gradient(#0c0824a6, #0c082400);
+  display: flex; justify-content: space-between; align-items: baseline; gap: 1rem;
+}
+#gruss { font: 700 1.1rem/1.2 var(--rund); }
+#tag { font: 600 1rem/1.2 var(--rund); white-space: nowrap; }
+
+/* ---------- Auftakt */
+.kachel { --form: 1.33; position: relative; padding: 0; overflow: hidden; background: var(--glas); }
+.kachel img, .kachel video { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
+.buehne {
+  display: block; width: 100%; border-radius: 0; background: none;
+  /* 60svh: Darunter müssen Jahr, Datum und Knopf über die Leiste passen. */
+  height: clamp(18rem, calc(100vw / var(--form) * 1.25), 60svh);
+  -webkit-mask-image: linear-gradient(#000 62%, transparent); mask-image: linear-gradient(#000 62%, transparent);
+  clip-path: circle(0 at 50% 45%);
+}
+.offen .buehne { clip-path: circle(125% at 50% 45%); transition: clip-path 1.5s cubic-bezier(.7, 0, .15, 1); }
+.offen .buehne img, .offen .buehne video { animation: naeher 16s ease-out both; }
+@keyframes naeher { from { transform: scale(1.18); } to { transform: scale(1); } }
+.titel { position: relative; padding: 0 max(1.1rem, env(safe-area-inset-right)) 0 max(1.1rem, env(safe-area-inset-left)); max-width: 70rem; margin: 0 auto; }
+.held .titel { margin-top: clamp(-9rem, -24vw, -5.5rem); pointer-events: none; }
+.held .titel button { pointer-events: auto; }
+.jahr { font: 800 clamp(6.2rem, 33vw, 15rem)/.86 var(--rund); letter-spacing: -.045em; font-variant-numeric: tabular-nums; margin-left: -.04em; }
+.held .jahr { text-shadow: 0 .04em .3em #0c082499; }
+.held .jahr, .held h2, .held .wann, .held .hinweis, .held .knopf { opacity: 0; }
+.offen .jahr, .offen h2, .offen .wann, .offen .hinweis, .offen .knopf { opacity: 1; transition: opacity .8s ease var(--spaeter, .15s); }
+.held h2, .held .wann { --spaeter: 1s; } .held .hinweis, .held .knopf { --spaeter: 1.25s; }
+h2 { font: 700 clamp(1.5rem, 6.6vw, 2.4rem)/1.15 var(--rund); margin-top: .5rem; text-wrap: balance; }
+.wann, .hinweis { color: var(--leise); }
+.wann { margin-top: .2rem; }
+.hinweis { margin-top: .75rem; max-width: 32rem; }
+
+.knopf { min-height: 3rem; padding: 0 1.4rem; border-radius: 1.5rem; background: #fff; color: #1d1450; font-weight: 700; }
+.knopf:active, nav button:active, .kachel:active { transform: scale(.97); }
+.abspielen { display: inline-flex; align-items: center; gap: .6rem; margin-top: 1.25rem; box-shadow: 0 .5rem 2rem #0c082480; }
+.abspielen::before { content: ""; border: .42rem solid transparent; border-left: .7rem solid var(--violett); border-right: 0; }
+
+@media (min-width: 700px) { .buehne { max-height: none; height: 74svh; } }
+
+/* ---------- Weitere Bilder: jede Kachel wächst nach ihrem Seitenverhältnis */
+.bilder { display: flex; flex-wrap: wrap; gap: .5rem; max-width: 70rem; margin: 1.5rem auto 0; padding: 0 max(.75rem, env(safe-area-inset-right)) 0 max(.75rem, env(safe-area-inset-left)); }
+.bilder .kachel {
   /* × 100: Unter 1 füllte ein einzelnes Hochformat die Zeile nicht. */
   flex: calc(var(--form) * 100) 1 calc(var(--form) * 9.5rem);
-  aspect-ratio: var(--form);
-  max-height: 75vh;
-  padding: 0;
-  border: 0;
-  border-radius: .4rem;
-  overflow: hidden;
-  background: var(--flaeche);
-  cursor: pointer;
+  aspect-ratio: var(--form); max-height: 80vh; border-radius: 1.1rem;
+  box-shadow: 0 .75rem 2rem #0c082466;
+  opacity: 0; translate: 0 2.5rem; scale: .94;
+  transition: opacity .7s ease, translate .9s cubic-bezier(.2, .9, .25, 1), scale .9s cubic-bezier(.2, .9, .25, 1), transform .15s;
 }
-.kachel img, .kachel video { display: block; width: 100%; height: 100%; object-fit: cover; pointer-events: none; }
-.stempel {
-  font: 600 .8rem/1 ui-monospace, Menlo, monospace;
-  color: var(--stempel);
-  text-shadow: 0 0 4px #000, 0 0 2px #000;
-  white-space: pre;
-}
-.kachel .stempel { position: absolute; right: .6rem; bottom: .6rem; }
-.abspielen {
-  position: absolute; inset: 0; margin: auto;
-  width: 3.4rem; height: 3.4rem; border-radius: 50%;
-  background: #0f2229b8;
-}
-.abspielen::after {
-  content: ""; position: absolute; left: 1.3rem; top: 1rem;
-  border: .7rem solid transparent; border-left: 1.1rem solid var(--schrift); border-right: 0;
-}
-.meldung { margin-top: 2.5rem; }
-.meldung button { margin-top: 1rem; }
+.bilder .kachel.da { opacity: 1; translate: 0; scale: 1; }
+.film { position: absolute; right: .8rem; bottom: .8rem; width: 2.2rem; height: 2.2rem; border-radius: 50%; background: #0c082499; }
+.film::after { content: ""; position: absolute; left: .84rem; top: .66rem; border: .44rem solid transparent; border-left: .72rem solid #fff; border-right: 0; }
+.buehne .film { display: none; }
 
-nav { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: 2.5rem; }
-nav button, .meldung button {
-  font: inherit; color: var(--schrift); background: var(--flaeche);
-  border: 0; border-radius: 1.5rem; min-height: 2.75rem; padding: 0 1.2rem; cursor: pointer;
-}
-:focus-visible { outline: 3px solid var(--stempel); outline-offset: 2px; }
+.rueckschau { padding-top: 5rem; }
+.rueckschau .jahr { font-size: clamp(5.4rem, 29vw, 13rem); color: #ffffffd9; }
+/* Schleier auf dem Foto, damit die Zahl auch bei dunklen Bildern lesbar ist. */
+.jahr.gefuellt { background: linear-gradient(#ffffff8c, #ffffff8c), var(--foto) center / cover; -webkit-background-clip: text; background-clip: text; color: transparent; }
 
-dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 0; border: 0; background: #000; color: var(--schrift); overflow: hidden; }
-#band { display: flex; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: none; }
+/* ---------- Tage */
+nav {
+  position: fixed; z-index: 3; left: 50%; translate: -50%; bottom: calc(env(safe-area-inset-bottom) + .9rem);
+  display: flex; padding: .3rem; border-radius: 2rem;
+  background: #1c1544b3; -webkit-backdrop-filter: blur(22px) saturate(1.6); backdrop-filter: blur(22px) saturate(1.6);
+  box-shadow: 0 .5rem 2rem #0c082499, inset 0 0 0 1px #ffffff24;
+}
+nav button { min-width: 3.1rem; height: 2.85rem; border-radius: 1.5rem; background: none; font: 600 1rem/1 var(--rund); }
+#frueher, #spaeter { font-size: 1.7rem; padding-bottom: .25rem; }
+#heute { padding: 0 1rem; }
+nav button:disabled { opacity: .35; cursor: default; }
+.meldung { padding: calc(env(safe-area-inset-top) + 8rem) 1.25rem 0; max-width: 34rem; margin: 0 auto; font: 600 1.35rem/1.35 var(--rund); }
+.meldung .knopf { margin-top: 1.5rem; font-size: 1rem; }
+
+/* ---------- Große Ansicht */
+dialog { width: 100vw; height: 100dvh; max-width: none; max-height: none; padding: 0; border: 0; background: var(--grund); color: var(--schrift); overflow: hidden; }
+dialog[open] { animation: auf .35s cubic-bezier(.2, .9, .25, 1); }
+@keyframes auf { from { opacity: 0; transform: scale(.94); } }
+dialog .licht { position: absolute; z-index: 0; }
+#band { position: relative; display: flex; height: 100%; overflow-x: auto; scroll-snap-type: x mandatory; scroll-behavior: smooth; scrollbar-width: none; }
 #band::-webkit-scrollbar { display: none; }
-figure { flex: 0 0 100%; height: 100%; scroll-snap-align: center; scroll-snap-stop: always; display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top) + 3.5rem) 0 env(safe-area-inset-bottom); }
-figure img, figure video { flex: 1; min-height: 0; width: 100%; object-fit: contain; }
-figcaption { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: .9rem 1rem; }
-figcaption .stempel { margin-left: auto; }
-dialog button { position: absolute; width: 2.75rem; height: 2.75rem; border: 0; border-radius: 50%; background: #1a323bcc; color: var(--schrift); font-size: 1.2rem; cursor: pointer; }
-#zu { top: calc(env(safe-area-inset-top) + .4rem); right: .6rem; }
-#links, #rechts { top: 50%; font-size: 1.8rem; line-height: 1; }
-#links { left: .6rem; } #rechts { right: .6rem; }
+figure { flex: 0 0 100%; height: 100%; scroll-snap-align: center; scroll-snap-stop: always; display: flex; flex-direction: column; padding: calc(env(safe-area-inset-top) + 4rem) 0 calc(env(safe-area-inset-bottom) + .5rem); overflow: hidden; }
+figure img, figure video { flex: 1; min-height: 0; width: 100%; object-fit: contain; filter: drop-shadow(0 1rem 2.5rem #0c0824a6); }
+.lauf .aktiv img { animation: heran 5.6s linear both; }
+@keyframes heran { to { transform: scale(1.07); } }
+figcaption { position: relative; padding: .9rem 1.1rem; display: grid; gap: .1rem; }
+figcaption strong { font: 700 1.15rem/1.3 var(--rund); }
+figcaption span { color: var(--leise); }
+dialog button { position: absolute; width: 2.85rem; height: 2.85rem; border-radius: 50%; background: #1c1544b3; font-size: 1.15rem; }
+#zu { top: calc(env(safe-area-inset-top) + .8rem); right: .8rem; }
+#links, #rechts { top: 50%; font-size: 1.8rem; line-height: 1; padding-bottom: .25rem; }
+#links { left: .8rem; } #rechts { right: .8rem; }
+#balken { position: absolute; top: calc(env(safe-area-inset-top) + .35rem); left: .8rem; right: .8rem; display: flex; gap: 3px; }
+#balken i { flex: 1; height: 3px; border-radius: 2px; background: #ffffff47; overflow: hidden; }
+#balken i::after { content: ""; display: block; height: 100%; background: #fff; transform: scaleX(0); transform-origin: left; }
+#balken .voll::after { transform: none; }
+#balken .jetzt::after { animation: fuellen var(--dauer, 5s) linear both; }
+@keyframes fuellen { to { transform: none; } }
 /* Am Telefon wird gewischt; Pfeile lägen dort nur auf dem Bild. */
 @media (hover: none) { #links, #rechts { display: none; } }
-@media (prefers-reduced-motion: reduce) { #band { scroll-behavior: auto; } }
+
+/* ---------- widget.html */
+.einrichten { max-width: 44rem; margin: 0 auto; padding: calc(env(safe-area-inset-top) + 2rem) 1.1rem 3rem; }
+.einrichten h1 { font: 800 clamp(2.2rem, 10vw, 3.4rem)/1.05 var(--rund); }
 .einrichten li { margin: 1rem 0; }
 .einrichten ol { padding-left: 1.4rem; margin: 1.5rem 0; }
-.einrichten a { color: #b9a8ff; }
-.einrichten button { font: inherit; font-weight: 600; color: #fff; background: #5a43c4; border: 0; border-radius: 1.5rem; min-height: 2.75rem; padding: 0 1.2rem; }
-.einrichten textarea { width: 100%; margin-top: 1rem; padding: .75rem; border: 0; border-radius: .5rem; background: var(--flaeche); color: var(--leise); font: 16px/1.4 ui-monospace, Menlo, monospace; }
+.einrichten a { color: var(--blau); }
+.einrichten button { font-weight: 700; color: #1d1450; background: #fff; border-radius: 1.5rem; min-height: 3rem; padding: 0 1.4rem; }
+.einrichten textarea { width: 100%; margin-top: 1rem; padding: .75rem; border: 0; border-radius: .75rem; background: var(--flaeche); color: var(--leise); font: 16px/1.4 ui-monospace, Menlo, monospace; }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+  #band { scroll-behavior: auto; }
+  .buehne { clip-path: none; }
+}
