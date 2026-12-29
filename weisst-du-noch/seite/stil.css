@@ -55,9 +55,9 @@ header {
 .held .titel button { pointer-events: auto; }
 .jahr { font: 800 clamp(6.2rem, 33vw, 15rem)/.86 var(--rund); letter-spacing: -.045em; font-variant-numeric: tabular-nums; margin-left: -.04em; }
 .held .jahr { text-shadow: 0 .04em .3em #0c082499; }
-.held .jahr, .held h2, .held .wann, .held .hinweis, .held .knopf { opacity: 0; }
-.offen .jahr, .offen h2, .offen .wann, .offen .hinweis, .offen .knopf { opacity: 1; transition: opacity .8s ease var(--spaeter, .15s); }
-.held h2, .held .wann { --spaeter: 1s; } .held .hinweis, .held .knopf { --spaeter: 1.25s; }
+.held .titel > * { opacity: 0; }
+.offen .titel > * { opacity: 1; transition: opacity .8s ease var(--spaeter, .15s); }
+.held h2, .held .wann { --spaeter: 1s; } .held .hinweis, .held .notiz, .held .stimme, .held .knopf { --spaeter: 1.25s; }
 h2 { font: 700 clamp(1.5rem, 6.6vw, 2.4rem)/1.15 var(--rund); margin-top: .5rem; text-wrap: balance; }
 .wann, .hinweis { color: var(--leise); }
 .wann { margin-top: .2rem; }
@@ -69,6 +69,32 @@ h2 { font: 700 clamp(1.5rem, 6.6vw, 2.4rem)/1.15 var(--rund); margin-top: .5rem;
 .abspielen::before { content: ""; border: .42rem solid transparent; border-left: .7rem solid var(--violett); border-right: 0; }
 
 @media (min-width: 700px) { .buehne { max-height: none; height: 74svh; } }
+
+/* ---------- Geschichten: handgeschrieben und gesprochen */
+.notiz { font: 700 clamp(1.45rem, 6.2vw, 2rem)/1.3 "Bradley Hand", "Noteworthy", "Segoe Print", cursive; white-space: pre-line; overflow-wrap: anywhere; text-wrap: pretty; max-width: 34rem; }
+.held .notiz { margin-top: 1.1rem; }
+.mitnotiz { flex: 1 0 100%; display: grid; gap: .9rem; margin: .75rem 0 1.5rem; }
+.mitnotiz .kachel { width: 100%; }
+.mitnotiz .notiz { padding: 0 .4rem; }
+@media (min-width: 700px) { .mitnotiz { grid-template-columns: 3fr 2fr; align-items: center; gap: 2rem; } }
+.stimme { pointer-events: auto; display: flex; align-items: center; gap: .9rem; max-width: 28rem; margin-top: 1.25rem; padding: .7rem 1.1rem .7rem .7rem; border-radius: 2.2rem; background: #1c1544b3; box-shadow: 0 .5rem 2rem #0c082466, inset 0 0 0 1px #ffffff24; }
+.hoeren { flex: none; position: relative; width: 3.4rem; height: 3.4rem; border-radius: 50%; background: linear-gradient(140deg, var(--violett), var(--rosa)); }
+.hoeren::before { content: ""; position: absolute; left: 1.32rem; top: 1.1rem; border: .6rem solid transparent; border-left: .95rem solid #fff; border-right: 0; }
+.wellen { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 3px; opacity: 0; }
+.wellen i { width: 4px; height: 1.3rem; border-radius: 2px; background: #fff; transform: scaleY(.35); }
+.spricht .hoeren::before { opacity: 0; }
+.spricht .wellen { opacity: 1; }
+.spricht .wellen i { animation: sprechen .9s ease-in-out infinite alternate; }
+.wellen i:nth-child(2) { animation-delay: -.5s !important; } .wellen i:nth-child(3) { animation-delay: -.2s !important; } .wellen i:nth-child(4) { animation-delay: -.7s !important; }
+@keyframes sprechen { to { transform: scaleY(1); } }
+.worte { flex: 1; min-width: 0; display: grid; }
+.worte strong { font: 700 1.05rem/1.25 var(--rund); }
+.worte span { color: var(--leise); font-size: .95rem; overflow-wrap: anywhere; }
+.uhr { color: var(--leise); font-variant-numeric: tabular-nums; font-size: .95rem; }
+/* Höher als der sichtbare Strich, damit der Finger trifft. */
+.stimme input { -webkit-appearance: none; appearance: none; width: 100%; height: 1.5rem; margin: 0; background: none; cursor: pointer; }
+.stimme input::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, #fff calc(var(--anteil, 0) * 100%), #ffffff40 0); }
+.stimme input::-webkit-slider-thumb { -webkit-appearance: none; width: 14px; height: 14px; margin-top: -5px; border-radius: 50%; background: #fff; }
 
 /* ---------- Weitere Bilder: jede Kachel wächst nach ihrem Seitenverhältnis */
 .bilder { display: flex; flex-wrap: wrap; gap: .5rem; max-width: 70rem; margin: 1.5rem auto 0; padding: 0 max(.75rem, env(safe-area-inset-right)) 0 max(.75rem, env(safe-area-inset-left)); }

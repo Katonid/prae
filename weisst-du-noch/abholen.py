@@ -25,14 +25,16 @@ import ssl
 import struct
 import subprocess
 import sys
+import unicodedata
 import urllib.error
 import urllib.parse
 import urllib.request
 
-FASSUNG = "1.3.0"
+FASSUNG = "1.4.0"
 HIER = os.path.dirname(os.path.abspath(__file__))
 BILDER = {".jpg", ".jpeg", ".heic", ".heif", ".png", ".gif", ".webp"}
 VIDEOS = {".mov", ".mp4", ".m4v"}
+TOENE = {".m4a", ".mp3", ".aac", ".wav"}   # was Safari abspielt
 
 
 class Fehler(Exception):
@@ -228,6 +230,60 @@ def aus_ordner(ordner, alt, medien):
     return neu, ohne
 
 
+# ---------------------------------------------------------------- Sprachnachrichten
+
+def stimme_aus_namen(stamm):
+    """„2019-12-29 Am Strand" oder „29.12.2019 Am Strand" → (Tag, Titel), sonst None."""
+    stamm = unicodedata.normalize("NFC", stamm)     # vom Mac kommen Umlaute zerlegt
+    for muster, folge in ((r"(?<!\d)(\d{1,2})[._-](\d{1,2})[._-]((?:19|20)\d\d)(?!\d)", (3, 2, 1)),
+                          (r"(?<!\d)((?:19|20)\d\d)[-_.]?(\d\d)[-_.]?(\d\d)(?!\d)", (1, 2, 3))):
+        t = re.search(muster, stamm)
+        if not t:
+            continue
+        try:
+            tag = dt.date(*(int(t.group(n)) for n in folge)).isoformat()
+        except ValueError:
+            continue
+        return tag, re.sub(r"[\s_]+", " ", stamm[:t.start()] + " " + stamm[t.end():]).strip(" -–,.")
+    return None
+
+
+def stimmen_holen(ordner, alt, medien):
+    """Liefert (Sprachnachrichten, Hinweise)."""
+    neu, hinweise = {}, []
+    for wurzel, unter, namen in os.walk(ordner):
+        unter[:] = sorted(u for u in unter if u[0] not in "@#.")
+        for name in sorted(namen):
+            stamm, endung = os.path.splitext(name)
+            if name[0] == "." or endung.lower() == ".txt":
+                continue
+            if endung.lower() not in TOENE:
+                hinweise.append("%s: Format nicht abspielbar, bitte als m4a sichern" % name)
+                continue
+            gelesen = stimme_aus_namen(stamm)
+            if not gelesen:
+                hinweise.append("%s: kein Datum im Namen, z. B. 2019-12-29 Am Strand%s" % (name, endung))
+                continue
+            pfad = os.path.join(wurzel, name)
+            try:
+                stand = os.stat(pfad)
+                schluessel = "%s:%d:%d" % (os.path.relpath(pfad, ordner), stand.st_size,
+                                           int(stand.st_mtime))
+                fertig = alt.get(schluessel)
+                if not (fertig and dateien_da(fertig, medien)):
+                    ziel = secrets.token_hex(16) + endung.lower()
+                    shutil.copyfile(pfad, os.path.join(medien, ziel + ".teil"))
+                    fertigstellen(os.path.join(medien, ziel))
+                    fertig = {"datei": ziel}
+            except OSError as f:
+                if f.errno == 28:
+                    raise Fehler("Der Speicherplatz auf der DiskStation ist voll.")
+                hinweise.append("%s: nicht lesbar (%s)" % (name, f))
+                continue
+            neu[schluessel] = {"datei": fertig["datei"], "tag": gelesen[0], "titel": gelesen[1]}
+    return neu, hinweise
+
+
 def dateien_da(eintrag, medien):
     return all(os.path.isfile(os.path.join(medien, eintrag[k]))
                for k in ("datei", "poster") if eintrag.get(k))
@@ -420,7 +476,7 @@ def schreibe(pfad, text):
     fertigstellen(pfad)
 
 
-def seite_schreiben(ziel, name, eintraege):
+def seite_schreiben(ziel, name, eintraege, stimmen=(), von=""):
     quelle = os.path.join(HIER, "seite")
     for datei in os.listdir(quelle):
         if datei.startswith("."):
@@ -433,7 +489,8 @@ def seite_schreiben(ziel, name, eintraege):
         fertigstellen(os.path.join(ziel, datei))
     liste = sorted(eintraege.values(), key=lambda e: e["zeit"])
     schreibe(os.path.join(ziel, "daten.json"),
-             json.dumps({"name": name, "fassung": FASSUNG, "eintraege": liste}, ensure_ascii=False))
+             json.dumps({"name": name, "von": von, "fassung": FASSUNG, "eintraege": liste,
+                         "stimmen": list(stimmen)}, ensure_ascii=False))
 
 
 def tagesabstand(zeit, heute):
@@ -477,9 +534,10 @@ def hintergrund_schreiben(ziel, medien, eintraege, heute):
     return True
 
 
-def aufraeumen(medien, eintraege):
+def aufraeumen(medien, eintraege, stimmen=()):
     """Entfernt nur eigene, nicht mehr gebrauchte Kopien aus dem Medienordner."""
     gebraucht = {e[k] for e in eintraege.values() for k in ("datei", "poster") if e.get(k)}
+    gebraucht |= {s["datei"] for s in stimmen}
     for datei in os.listdir(medien):
         if datei not in gebraucht and re.fullmatch(r"[0-9a-f]{32}\.\w+(\.teil)?", datei):
             os.remove(os.path.join(medien, datei))
@@ -550,9 +608,22 @@ def lauf(wahl):
             eintraege.update({k: e for k, e in zustand["eintraege"].items()
                               if k.startswith("i:")})
     zustand["eintraege"] = eintraege
+
+    stimmen = zustand.get("stimmen", {})
+    if os.path.isdir(wahl.stimmen):
+        stimmen, hinweise = stimmen_holen(wahl.stimmen, stimmen, medien)
+        tage = {e["zeit"][:10] for e in eintraege.values()}
+        hinweise += ["%s: Von diesem Tag gibt es kein Foto, deshalb nicht zu hören" % s["tag"]
+                     for s in stimmen.values() if s["tag"] not in tage]
+        melde("Sprachnachrichten: %d." % len(stimmen))
+        for h in hinweise:
+            melde("  " + h)
+    elif stimmen:
+        probleme.append("Der Ordner %s fehlt; die Sprachnachrichten bleiben vorerst." % wahl.stimmen)
+    zustand["stimmen"] = stimmen
     speichern()
-    seite_schreiben(ziel, wahl.name, eintraege)
-    aufraeumen(medien, eintraege)
+    seite_schreiben(ziel, wahl.name, eintraege, stimmen.values(), wahl.von)
+    aufraeumen(medien, eintraege, stimmen.values())
     hintergrund = hintergrund_schreiben(ziel, medien, eintraege, dt.date.today())
 
     link = "http://%s/%s/" % (tailscale_adresse() or "ADRESSE-DER-DISKSTATION", zustand["ordner"])
@@ -573,6 +644,8 @@ def main():
     p.add_argument("--name", default="", help="Vorname für die Begrüßung")
     p.add_argument("--album", default="", help="Adresse der „Öffentlichen Website“ des Albums")
     p.add_argument("--fotos", default=os.path.join(HIER, "fotos"))
+    p.add_argument("--stimmen", default=os.path.join(HIER, "stimmen"))
+    p.add_argument("--von", default="", help="Wer erzählt, z. B. „Papa“ → „Papa erzählt“")
     p.add_argument("--web", default=(band.group(0) if band else "/volume1") + "/web")
     wahl = p.parse_args()
     melde("Weißt du noch? %s – %s" % (FASSUNG, dt.datetime.now().strftime("%d.%m.%Y %H:%M")))

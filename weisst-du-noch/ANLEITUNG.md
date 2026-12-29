@@ -85,6 +85,22 @@ Die Aufgabe legt jede Nacht das Foto des Tages als `hintergrund.jpg` ab. In
 iPhone in Safari öffnen und die Schritte dort befolgen. Genommen werden nur Fotos im
 JPEG-Format, Hochformat zuerst. Die Aufgabe muss nach Mitternacht laufen.
 
+## 8. Geschichten erzählen
+
+**Geschrieben:** Im geteilten Album beim Hinzufügen eines Fotos einen Text eingeben. Er
+steht am nächsten Morgen wie handgeschrieben beim Foto.
+
+**Gesprochen:** In der App Sprachmemos aufnehmen und die Aufnahme nach dem Tag des
+Fotos benennen, dahinter gern ein Titel: `2019-12-29 Am Strand` oder
+`29.12.2019 Am Strand`. Dann über **Teilen** in den Ordner
+`erinnerungen/weisst-du-noch/stimmen` auf der DiskStation legen. Der Tag steht in der
+Fotos-App, wenn man das Foto nach oben schiebt. Eine Aufnahme gehört zu allen Fotos
+ihres Tages; ohne Foto von diesem Tag ist sie nicht zu hören (steht im Ergebnis der
+Aufgabe). Zum Löschen die Datei aus dem Ordner nehmen.
+
+Mit dem Zusatz `--von "Papa"` in der Aufgabe steht dort „Papa erzählt“, ohne ihn
+„Die Geschichte dazu“.
+
 ## Neue Fassung einspielen
 
 Neues ZIP an dieselbe Stelle hochladen, extrahieren und Überschreiben wählen, dann

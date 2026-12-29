@@ -94,6 +94,66 @@ function sobaldBild(bild, fertig) {
   else bild.addEventListener('load', () => fertig(bild), { once: true });
 }
 
+// ---------------------------------------------------------------- Stimme
+// Höchstens eine Sprachnachricht läuft; sie läuft weiter, während man blättert.
+let stimme = null;
+const stimmeAus = () => { if (stimme) stimme.pause(); };
+const minuten = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+
+function sprecher(s) {
+  const kasten = neu('div', 'stimme');
+  const knopf = neu('button', 'hoeren');
+  knopf.type = 'button';
+  const wellen = neu('span', 'wellen');
+  wellen.append(neu('i'), neu('i'), neu('i'), neu('i'));
+  knopf.append(wellen);
+  const name = daten.von ? `${daten.von} erzählt` : 'Die Geschichte dazu';
+  const uhr = neu('span', 'uhr');
+  const lauf = neu('input');
+  lauf.type = 'range';
+  lauf.min = lauf.value = 0;
+  lauf.max = 1;
+  lauf.step = 'any';
+  lauf.setAttribute('aria-label', 'Stelle in der Aufnahme');
+  const ton = new Audio();
+  ton.preload = 'metadata';
+  ton.src = `medien/${s.datei}`;
+  const stand = () => {
+    const ganz = Number.isFinite(ton.duration) ? ton.duration : 0;
+    const anteil = ganz ? ton.currentTime / ganz : 0;
+    lauf.value = anteil;
+    lauf.style.setProperty('--anteil', anteil);
+    uhr.textContent = ganz ? minuten(ton.currentTime ? ganz - ton.currentTime : ganz) : '';
+    kasten.classList.toggle('spricht', !ton.paused);
+    knopf.setAttribute('aria-label', `${name}${s.titel ? ': ' + s.titel : ''}, ${ton.paused ? 'anhören' : 'anhalten'}`);
+  };
+  for (const art of ['loadedmetadata', 'durationchange', 'timeupdate', 'play', 'pause']) ton.addEventListener(art, stand);
+  ton.addEventListener('ended', () => { ton.currentTime = 0; stand(); });
+  const kaputt = () => { uhr.textContent = 'nicht erreichbar'; kasten.classList.remove('spricht'); };
+  ton.addEventListener('error', kaputt);
+  knopf.onclick = () => {
+    if (!ton.paused) { ton.pause(); return; }
+    if (stimme !== ton) stimmeAus();
+    stimme = ton;
+    if (ton.error) ton.load();
+    ton.play().catch((f) => { if (f.name !== 'AbortError') kaputt(); });
+  };
+  lauf.oninput = () => { if (Number.isFinite(ton.duration)) { ton.currentTime = lauf.value * ton.duration; stand(); } };
+  const text = neu('div', 'worte');
+  text.append(neu('strong', '', name));
+  if (s.titel) text.append(neu('span', '', s.titel));
+  text.append(lauf);
+  kasten.append(knopf, text, uhr);
+  stand();
+  return kasten;
+}
+
+// Sprachnachrichten gehören zum Tag der Aufnahme.
+function erzaehlt(g) {
+  const tage = new Set(g.eintraege.map((e) => e.zeit.slice(0, 10)));
+  return (daten.stimmen || []).filter((s) => tage.has(s.tag)).map(sprecher);
+}
+
 // ---------------------------------------------------------------- Seite
 const inSicht = new IntersectionObserver((liste) => {
   for (const { target, isIntersecting } of liste) {
@@ -160,6 +220,8 @@ function auftakt(g, vonJahr, abstand) {
   const zahl = neu('p', 'jahr', String(jahr));
   text.append(zahl, neu('h2', '', ueberschrift(g)), neu('p', 'wann', genauer(g)));
   if (abstand > 0) text.append(neu('p', 'hinweis', 'Von diesem Tag gibt es keine Aufnahme. Das hier liegt am nächsten dran.'));
+  if (erstes.text) text.append(neu('p', 'notiz', erstes.text));
+  text.append(...erzaehlt(g));
   held.append(buehne, text);
   mitte.observe(held);
   // Blende auf und Jahre zurück, sobald das Bild wirklich da ist.
@@ -188,7 +250,14 @@ function zaehle(feld, von, bis) {
 
 function reihe(eintraege) {
   const r = neu('div', 'bilder');
-  eintraege.forEach((e) => r.append(kachel(e, sichtbare.indexOf(e))));
+  eintraege.forEach((e) => {
+    const k = kachel(e, sichtbare.indexOf(e));
+    if (!e.text) { r.append(k); return; }
+    // Mit Geschichte: eigene Zeile, der Text steht wie handgeschrieben daneben.
+    const seite = neu('div', 'mitnotiz');
+    seite.append(k, neu('p', 'notiz', e.text));
+    r.append(seite);
+  });
   return r;
 }
 
@@ -196,7 +265,7 @@ function weiteresJahr(g) {
   const abschnitt = neu('section', 'rueckschau');
   const zahl = neu('p', 'jahr', String(teile(g.eintraege[0])[0]));
   const kopf = neu('div', 'titel');
-  kopf.append(zahl, neu('h2', '', ueberschrift(g)), neu('p', 'wann', genauer(g)));
+  kopf.append(zahl, neu('h2', '', ueberschrift(g)), neu('p', 'wann', genauer(g)), ...erzaehlt(g));
   const bilder = reihe(g.eintraege);
   abschnitt.append(kopf, bilder);
   // Die Jahreszahl ist mit dem Foto dieses Jahres gefüllt.
@@ -216,6 +285,8 @@ function weiteresJahr(g) {
 }
 
 function zeige() {
+  stimmeAus();
+  stimme = null;
   gezeigterTag = heuteNr();
   const nr = gezeigterTag - zurueck;
   const d = new Date(nr * TAG_MS);
@@ -269,6 +340,8 @@ function oeffne(stelle) {
       bild.controls = true;
       bild.playsInline = true;
       bild.preload = 'metadata';
+      // Zwei Stimmen auf einmal versteht niemand.
+      bild.addEventListener('play', stimmeAus);
       if (e.poster) bild.poster = `medien/${e.poster}`;
       bild.src = `medien/${e.datei}` + (e.poster ? '' : '#t=0.1');
     } else {
