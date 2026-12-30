@@ -1,3 +1,4 @@
+import AVFoundation
 import ImageIO
 import SwiftUI
 
@@ -17,13 +18,81 @@ enum Bildquelle {
     }
 }
 
+/// Film ohne Bedienleiste. Durchsichtig, bis das erste Bild da ist.
+struct Filmflaeche: UIViewRepresentable {
+    let spieler: AVPlayer
+    var fuellend = false
+    final class Flaeche: UIView {
+        override class var layerClass: AnyClass { AVPlayerLayer.self }
+    }
+    func makeUIView(context: Context) -> Flaeche { Flaeche() }
+    func updateUIView(_ v: Flaeche, context: Context) {
+        guard let l = v.layer as? AVPlayerLayer else { return }
+        l.videoGravity = fuellend ? .resizeAspectFill : .resizeAspect
+        l.player = spieler
+    }
+}
+
+/// Stumme Bewegung auf der Tagesseite, solange die Kachel zu sehen ist: Videos in
+/// Schleife, Live-Fotos einmal. Danach liegt wieder das Standbild frei.
+private struct Vorschaufilm: View {
+    let datei: URL
+    let schleife: Bool
+    @Environment(\.scenePhase) private var phase
+    @State private var spieler: AVPlayer?
+    @State private var laeuft = false
+
+    var body: some View {
+        ZStack {
+            if let spieler { Filmflaeche(spieler: spieler, fuellend: true).opacity(laeuft ? 1 : 0) }
+        }
+        .animation(.easeInOut(duration: 0.4), value: laeuft)
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .onAppear {
+            // Hält Musik aus anderen Apps nicht an; die große Ansicht stellt selbst auf Ton um.
+            try? AVAudioSession.sharedInstance().setCategory(.ambient)
+            let s = AVPlayer(url: datei)
+            s.isMuted = true
+            s.preventsDisplaySleepDuringVideoPlayback = false
+            spieler = s
+            s.play()
+            laeuft = true
+        }
+        .onDisappear { spieler?.pause(); spieler = nil; laeuft = false }
+        .onChange(of: phase) { _, neu in if neu == .active, laeuft { spieler?.play() } }
+        .onReceive(NotificationCenter.default.publisher(for: AVPlayerItem.didPlayToEndTimeNotification).receive(on: RunLoop.main)) { m in
+            guard let film = spieler?.currentItem, m.object as? AVPlayerItem === film else { return }
+            if schleife { spieler?.seek(to: .zero); spieler?.play() } else { laeuft = false }
+        }
+    }
+}
+
+extension EnvironmentValues {
+    /// Solange die große Ansicht offen ist, stehen die Filme der Tagesseite still.
+    @Entry var filmeRuhen = false
+}
+
 /// Foto oder Standbild eines Videos, das seinen Rahmen füllt.
 struct Foto: View {
     let aufnahme: Aufnahme
     let kante: CGFloat
     var beiBild: (UIImage) -> Void = { _ in }
+    /// Das Auftaktbild bewegt sich erst, wenn die Blende offen ist.
+    var bewegt = true
     @Environment(Empfang.self) private var empfang
+    @Environment(\.accessibilityReduceMotion) private var ruhig
+    @Environment(\.filmeRuhen) private var filmeRuhen
     @State private var bild: UIImage?
+    @State private var zuSehen = false
+
+    private var film: URL? {
+        guard aufnahme.istVideo || aufnahme.istLive, bild != nil, zuSehen, bewegt, !filmeRuhen, !ruhig,
+              !ProcessInfo.processInfo.isLowPowerModeEnabled else { return nil }
+        _ = empfang.stand       // der Film kann nach dem Bild ankommen
+        let datei = empfang.ablage.film(aufnahme.id)
+        return FileManager.default.fileExists(atPath: datei.path) ? datei : nil
+    }
 
     var body: some View {
         Color.flaeche
@@ -34,8 +103,10 @@ struct Foto: View {
                     Image(systemName: "photo").font(.title2).foregroundStyle(Color.leise.opacity(0.6))
                 }
             }
+            .overlay { if let film { Vorschaufilm(datei: film, schleife: aufnahme.istVideo) } }
             .clipped()
             .contentShape(Rectangle())
+            .onScrollVisibilityChange(threshold: 0.4) { zuSehen = $0 }
             .task(id: bild == nil ? empfang.stand : -1) {
                 guard bild == nil, let b = await Bildquelle.lies(empfang.ablage.bild(aufnahme.id), kante: kante) else { return }
                 bild = b

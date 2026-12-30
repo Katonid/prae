@@ -28,6 +28,7 @@ struct TagView: View {
                 .frame(maxWidth: .infinity)
             }
             .refreshable { empfang.aktualisiere() }
+            .environment(\.filmeRuhen, schau != nil)
             .id(empfang.tag)      // neuer Tag: von oben, Auftakt von vorn
         }
         .background(Licht(bild: licht))
@@ -132,17 +133,18 @@ private struct Auftakt: View {
 
     @Environment(\.accessibilityReduceMotion) private var ruhig
     @State private var offen = false
+    @State private var blendeSteht = false
     @State private var winzig: UIImage?
 
     var body: some View {
         let held = gruppe.aufnahmen[0]
         VStack(alignment: .leading, spacing: 18) {
             Button { oeffne(held) } label: {
-                Foto(aufnahme: held, kante: 2000) { bild in
+                Foto(aufnahme: held, kante: 2000, beiBild: { bild in
                     winzig = Licht.winzig(bild)
                     licht = winzig
                     oeffneBlende()
-                }
+                }, bewegt: blendeSteht)
                 .frame(width: breite, height: min(breite / max(held.form, 0.6), hoehe * 0.66))
                 .overlay {
                     LinearGradient(stops: [.init(color: .clear, location: 0.3), .init(color: .black.opacity(0.8), location: 1)],
@@ -189,7 +191,7 @@ private struct Auftakt: View {
 
     private func oeffneBlende() {
         guard !offen else { return }
-        withAnimation(ruhig ? nil : .easeOut(duration: 1.4)) { offen = true }
+        withAnimation(ruhig ? nil : .easeOut(duration: 1.4)) { offen = true } completion: { blendeSteht = true }
     }
 }
 

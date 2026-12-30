@@ -106,7 +106,7 @@ aufrufen). Es legt eine fertig gebaute Mac-App auf dem Mac mini ab und
 9. Das zentrale Skript nie in Projekte kopieren. Keine privaten
    Netzwerkadressen, Zugangsdaten oder SSH-Schlüssel in Git.
 10. Die Mac-Fassung soll nach Möglichkeit auf beiden Macs laufen;
-    maßgeblich ist die ältere macOS-Version (12/2026: Mac mini 26.7,
+    maßgeblich ist die ältere macOS-Version (12/2026: Mac mini 27,
     MacBook 27.3). Braucht das größere Änderungen am Quelltext, den Nutzer
     informieren.
 11. Normale iOS-Builds, Archive und App-Store-Veröffentlichungen dürfen
