@@ -39,6 +39,11 @@
 - Verschickt wird verkleinert (Foto 2600 Punkte, Video 1080p) und ohne Ortsangaben.
 - Bildtexte aus „Fotos" und die Zeitzone der Aufnahme gibt es erst ab iOS/macOS 27 bzw. 27.3.
   **Neue Texte zu schon verteilten Fotos** kommen mit dem nächsten Tagesblatt mit.
+- **Bewegung auf der Tagesseite** (Wunsch des Nutzers, 1.0.1; `Vorschaufilm` in `Bilder.swift`):
+  stumm, sobald 40 % der Kachel zu sehen sind; Videos in Schleife, Live-Fotos einmal. Still bei
+  „Bewegung reduzieren", im Stromsparmodus, hinter der großen Ansicht und bis die Auftaktblende
+  offen ist. Tonsitzung `.ambient`, damit Musik weiterläuft; die große Ansicht stellt auf
+  `.playback` um.
 - Einladung: Lehren aus Tafelbild (`Freigabe.swift`). War die App beendet, kommt die
   Einladung nur in `configurationForConnecting` an.
 - Gestaltung wie Web-App 1.2.0: Nachtviolett, Glasblau, Rosa; kein Orange, kein Petrol.
@@ -60,8 +65,11 @@ für eine TestFlight-App nicht. Reihenfolge:
 Simulator, Debug: Startargumente `-probe -rolle verteilen`, danach `-probe -rolle empfangen`.
 Ein Ordner ersetzt die iCloud (`Ordnerwolke`), aus allen Fotos wird ein Album.
 
-**Nicht gemessen (1.0.0):** alles mit echter iCloud (Hochladen, Einladung, Annahme, zwei
-Geräte zugleich), Live-Fotos, das Widget auf dem Home-Bildschirm und die Mac-Fassung im Betrieb
+Live-Fotos lassen sich mit `simctl addmedia <Gerät> bild.jpg film.mov` einspielen, wenn beide
+dieselbe Inhaltskennung tragen (1.0.1 mit einem erzeugten Paar geprüft).
+
+**Nicht gemessen (1.0.1):** alles mit echter iCloud (Hochladen, Einladung, Annahme, zwei
+Geräte zugleich), Live-Fotos aus einer echten Kamera, das Widget auf dem Home-Bildschirm und die Mac-Fassung im Betrieb
 (nur übersetzt).
 
 ## Offen

@@ -192,15 +192,3 @@ private struct Blatt: View {
         liveLaeuft = false
     }
 }
-
-/// Film ohne Bedienleiste.
-private struct Filmflaeche: UIViewRepresentable {
-    let spieler: AVPlayer
-    final class Flaeche: UIView {
-        override class var layerClass: AnyClass { AVPlayerLayer.self }
-    }
-    func makeUIView(context: Context) -> Flaeche { Flaeche() }
-    func updateUIView(_ v: Flaeche, context: Context) {
-        (v.layer as? AVPlayerLayer)?.player = spieler
-    }
-}
