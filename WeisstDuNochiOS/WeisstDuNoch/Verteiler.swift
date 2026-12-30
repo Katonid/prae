@@ -1,0 +1,242 @@
+import CloudKit
+import Photos
+import SwiftUI
+
+/// Hält für jeden Empfänger das ganze Album und die Tagespläne für ein Jahr in der Cloud.
+@MainActor @Observable
+final class Verteiler {
+    static let shared = Verteiler()
+
+    struct Empfaenger: Identifiable {
+        let id: String
+        let wolke: any Wolke
+        var person: Person
+        var zustand = "Wird geprüft …"
+        var fehler = false
+        var albumFehlt = false
+    }
+
+    private(set) var empfaenger: [Empfaenger] = []
+    private(set) var geladen = false
+    private(set) var laeuft = false
+    var meldung: String?
+
+    @ObservationIgnored private var nochmal = false
+    @ObservationIgnored private var beobachter: Fotobeobachter?
+    @ObservationIgnored private var takt: Task<Void, Never>?
+    @ObservationIgnored private var bald: Task<Void, Never>?
+    @ObservationIgnored private var wach: NSObjectProtocol?
+
+    private var istMac: Bool { ProcessInfo.processInfo.isMacCatalystApp }
+
+    /// Einmal beim Start in der Rolle „verteilen".
+    func starte() {
+        guard takt == nil else { return }
+        if istMac {
+            // Ohne das legt macOS die App im Hintergrund schlafen.
+            wach = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep,
+                                                         reason: "Fotos täglich verteilen")
+        }
+        takt = Task {
+            while !Task.isCancelled {
+                await laufe()
+                try? await Task.sleep(for: .seconds(3600))
+            }
+        }
+    }
+
+    func laufeBald() {
+        bald?.cancel()
+        bald = Task {
+            try? await Task.sleep(for: .seconds(5))
+            if !Task.isCancelled { await laufe() }
+        }
+    }
+
+    func laufe() async {
+        if laeuft { nochmal = true; return }
+        laeuft = true
+        defer { laeuft = false }
+        repeat {
+            nochmal = false
+            if Mediathek.erlaubt, beobachter == nil {
+                beobachter = Fotobeobachter { Task { @MainActor in Verteiler.shared.laufeBald() } }
+            }
+            do { try await ladeEmpfaenger() } catch { meldung = Fehlertext.von(error); geladen = true; return }
+            // Beim ersten Mal dauert das Hochladen: Erst bekommen alle die nächsten Tage.
+            if empfaenger.count > 1 { for e in empfaenger { await versorge(e, voraus: Fenster.zuerst) } }
+            for e in empfaenger { await versorge(e, voraus: Fenster.voraus) }
+        } while nochmal
+    }
+
+    private func setze(_ id: String, _ text: String, fehler: Bool = false, albumFehlt: Bool = false) {
+        guard let i = empfaenger.firstIndex(where: { $0.id == id }) else { return }
+        empfaenger[i].zustand = text
+        empfaenger[i].fehler = fehler
+        empfaenger[i].albumFehlt = albumFehlt
+    }
+
+    private func ladeEmpfaenger() async throws {
+        var wolken: [(String, any Wolke)] = []
+        #if DEBUG
+        if Ordnerwolke.an { wolken = [("probe", Ordnerwolke.probe)] }
+        #endif
+        if wolken.isEmpty { wolken = try await CKWolke.bereiche(geteilt: false).map { ($0.zone.zoneName, $0) } }
+        var neu: [Empfaenger] = []
+        for (id, w) in wolken {
+            guard let d = try await w.hole([Namen.person])[Namen.person]?.daten,
+                  let p = try? JSONDecoder().decode(Person.self, from: d) else { continue }
+            var e = empfaenger.first { $0.id == id } ?? Empfaenger(id: id, wolke: w, person: p)
+            e.person = p
+            neu.append(e)
+        }
+        empfaenger = neu.sorted { $0.person.name < $1.person.name }
+        geladen = true
+        meldung = nil
+    }
+
+    // MARK: Verteilen
+
+    private func versorge(_ e: Empfaenger, voraus: Int) async {
+        guard Mediathek.erlaubt else { return setze(e.id, "Kein voller Zugriff auf die Fotos.", fehler: true) }
+        guard let albumID = albumHier(e) else {
+            return setze(e.id, "Das Album „\(e.person.albumTitel)“ gibt es auf diesem Gerät nicht.", fehler: true, albumFehlt: true)
+        }
+        do {
+            let geraet = Einstellungen.geraet, mac = istMac, heute = Kalendertag(.now)
+            // Alles Rechnen und Warten auf Fotos abseits der Oberfläche.
+            let (eigene, ortlich) = try await Task.detached { () throws -> ([Tagesblatt], [String: String]) in
+                guard let album = Mediathek.album(albumID) else { throw Mediathek.Packfehler.nichtLadbar }
+                let alle = Mediathek.aufnahmen(in: album)
+                let roh = Fenster.verteilt(heute, voraus: voraus).map { Plan.blatt(fuer: $0, aus: alle) }
+                let fest = Mediathek.festeKennungen(roh.flatMap(\.aufnahmen).map(\.id))
+                let blaetter = roh.map { b in
+                    Tagesblatt(tag: b.tag, aufnahmen: b.aufnahmen.map { a in var n = a; n.id = fest[a.id] ?? a.id; return n })
+                }
+                return (blaetter, Dictionary(fest.map { ($0.value, $0.key) }, uniquingKeysWith: { a, _ in a }))
+            }.value
+
+            let vorhanden = try await e.wolke.alle()
+            // Ein plötzlich leeres Album ist eher ein laufender Abgleich von „Fotos" als Absicht.
+            // Dann bleibt in der Cloud alles stehen. Wer wirklich leeren will, entfernt die Person.
+            if ortlich.isEmpty, vorhanden.keys.contains(where: { $0.hasPrefix("foto-") }) {
+                return setze(e.id, "Das Album ist hier gerade leer. In der iCloud bleibt alles, wie es war.", fehler: true)
+            }
+            var plan = eigene.map { b in
+                Plan.vereint(eigenes: b, vorhanden: vorhanden[Namen.tag(b.tag)].flatMap { try? JSONDecoder().decode(Tagesblatt.self, from: $0) },
+                             geraet: geraet, uebernimmt: mac)
+            }
+
+            // Tag für Tag: erst die Fotos, dann das Tagesblatt. So nennt ein Blatt nie ein Foto,
+            // das noch fehlt, und schon mitten im ersten Hochladen ist alles Fertige zu sehen.
+            var da = Set(vorhanden.keys), versucht = Set<String>(), wartend: [String: Data] = [:]
+            let anzahl = Set(plan.flatMap(\.aufnahmen).map(\.id)).filter { !da.contains(Namen.foto($0)) }.count
+            var hochgeladen = 0, misslungen = 0
+            let schreiber = JSONEncoder()
+            schreiber.outputFormatting = .sortedKeys
+            for i in plan.indices {
+                for a in plan[i].aufnahmen where !da.contains(Namen.foto(a.id)) && versucht.insert(a.id).inserted {
+                    let bis = i > Fenster.zurueck + 1 ? " Versorgt bis \(plan[i - 1].tag.text("d. MMMM yyyy"))." : ""
+                    setze(e.id, "Lädt hoch: \(versucht.count) von \(anzahl).\(bis)")
+                    if try await lade(a, ortlich[a.id], e.wolke) { da.insert(Namen.foto(a.id)); hochgeladen += 1 } else { misslungen += 1 }
+                    if hochgeladen > 0, hochgeladen % 10 == 0, !wartend.isEmpty { try await e.wolke.speichere(wartend); wartend = [:] }
+                }
+                plan[i].aufnahmen.removeAll { !da.contains(Namen.foto($0.id)) }
+                let daten = try schreiber.encode(plan[i]), name = Namen.tag(plan[i].tag)
+                if vorhanden[name] != daten { wartend[name] = daten }
+            }
+            try await e.wolke.speichere(wartend)
+
+            guard voraus == Fenster.voraus else { return }
+            // Weg kommt, was nicht mehr im Album ist, dazu Tagesblätter älter als zehn Tage.
+            let gebraucht = Set(plan.map { Namen.tag($0.tag) } + plan.flatMap(\.aufnahmen).map { Namen.foto($0.id) } + [Namen.person])
+            let weg = da.subtracting(gebraucht)
+            if !weg.isEmpty { try await e.wolke.loesche(Array(weg)) }
+
+            let bis = plan.last!.tag.text("d. MMMM yyyy")
+            if plan.allSatisfy(\.aufnahmen.isEmpty) {
+                setze(e.id, "Im Album ist noch nichts.")
+            } else if misslungen > 0 {
+                setze(e.id, "Versorgt bis \(bis). \(misslungen) Aufnahmen ließen sich nicht laden, nächster Versuch in einer Stunde.", fehler: true)
+            } else {
+                setze(e.id, "Alles in der iCloud. Läuft von selbst bis \(bis).")
+            }
+        } catch {
+            setze(e.id, Fehlertext.von(error), fehler: true)
+        }
+    }
+
+    /// false: Die Aufnahme ließ sich nicht aus der Mediathek laden. Fehler der iCloud brechen den Lauf ab.
+    private func lade(_ a: Aufnahme, _ ortlich: String?, _ wolke: any Wolke) async throws -> Bool {
+        // Vielleicht war das andere Gerät inzwischen schneller.
+        if try await wolke.gibtEs(Namen.foto(a.id)) { return true }
+        guard let ortlich else { return false }
+        let ordner = URL.temporaryDirectory.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: ordner) }
+        guard let paket = try? await Mediathek.packe(ortlich, live: a.istLive, in: ordner) else { return false }
+        try await wolke.speichere(Namen.foto(a.id), daten: Data(), bild: paket.bild, film: paket.film)
+        return true
+    }
+
+    // MARK: Album
+
+    /// Die örtliche Wahl gilt nur, solange niemand auf einem anderen Gerät das Album gewechselt hat.
+    private func albumHier(_ e: Empfaenger) -> String? {
+        let marke = e.person.album + "|" + e.person.albumTitel
+        if let w = Einstellungen.ablage.stringArray(forKey: "album-" + e.id), w.count == 2, w[0] == marke, Mediathek.album(w[1]) != nil { return w[1] }
+        return Mediathek.sucheAlbum(kennung: e.person.album, titel: e.person.albumTitel)
+    }
+
+    private func beschreibe(_ name: String, _ album: Album, id: String) -> Person {
+        let p = Person(name: name, album: Mediathek.wolkenkennung(album: album.id), albumTitel: album.titel)
+        Einstellungen.ablage.set([p.album + "|" + p.albumTitel, album.id], forKey: "album-" + id)
+        return p
+    }
+
+    func legeAn(name: String, album: Album) async -> Bool {
+        do {
+            let zone = CKRecordZone(zoneName: CKWolke.vorsilbe + UUID().uuidString)
+            _ = try await CKWolke.container.privateCloudDatabase.save(zone)
+            let p = beschreibe(name, album, id: zone.zoneID.zoneName)
+            try await CKWolke(zone: zone.zoneID, geteilt: false)
+                .speichere(Namen.person, daten: try JSONEncoder().encode(p), bild: nil, film: nil)
+            Task { await laufe() }
+            return true
+        } catch { meldung = Fehlertext.von(error); return false }
+    }
+
+    func aendere(_ e: Empfaenger, name: String, album: Album?) async -> Bool {
+        do {
+            var p = e.person
+            if let album { p = beschreibe(name, album, id: e.id) }
+            p.name = name
+            try await e.wolke.speichere(Namen.person, daten: try JSONEncoder().encode(p), bild: nil, film: nil)
+            Task { await laufe() }
+            return true
+        } catch { meldung = Fehlertext.von(error); return false }
+    }
+
+    /// Löscht den Bereich samt Freigabe. Die Fotos in der Mediathek bleiben unberührt.
+    func entferne(_ e: Empfaenger) async {
+        guard let w = e.wolke as? CKWolke else { return }
+        do {
+            _ = try await w.datenbank.deleteRecordZone(withID: w.zone)
+            empfaenger.removeAll { $0.id == e.id }
+        } catch { meldung = Fehlertext.von(error) }
+    }
+
+    func fuegeHinzu(_ ids: [String], zu e: Empfaenger) async {
+        guard let id = albumHier(e), let album = Mediathek.album(id), album.canPerform(.addContent) else {
+            meldung = "Zu diesem Album lassen sich auf diesem Gerät keine Fotos hinzufügen."
+            return
+        }
+        do {
+            try await Mediathek.fuegeHinzu(ids, zu: album)
+            meldung = ids.count == 1
+                ? "Ein Foto ist jetzt im Album „\(album.localizedTitle ?? "")“. \(e.person.name) sieht es an seinem Jahrestag."
+                : "\(ids.count) Fotos sind jetzt im Album „\(album.localizedTitle ?? "")“. \(e.person.name) sieht jedes an seinem Jahrestag."
+            await laufe()
+        } catch { meldung = Fehlertext.von(error) }
+    }
+}
