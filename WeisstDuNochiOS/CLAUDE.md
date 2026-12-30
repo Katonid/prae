@@ -44,6 +44,16 @@
   „Bewegung reduzieren", im Stromsparmodus, hinter der großen Ansicht und bis die Auftaktblende
   offen ist. Tonsitzung `.ambient`, damit Musik weiterläuft; die große Ansicht stellt auf
   `.playback` um.
+- **Aufnahmeschutz** (Wunsch des Nutzers, 1.0.2; `Schutz.swift`): Bei den Empfängern liegen
+  Tagesseite und große Ansicht (jede für sich, sie sind getrennte Ebenen) in der Zeichenfläche
+  eines Passwortfelds; bei laufender Aufnahme oder Übertragung (`isSceneCaptured`) wird der
+  Inhalt ganz entfernt. `contentCaptureProtected` gibt es nur für visionOS. Der Weg ist nicht
+  zugesichert: **nach jeder großen iOS-Fassung am Gerät ein Bildschirmfoto machen.** Die Vorschau
+  des Verteilers ist frei, das Widget lässt sich nicht schützen. In die eigene
+  Ansichtssteuerung reicht die SwiftUI-Umgebung nicht hinein: `Empfang` und das Schließen
+  werden ausdrücklich übergeben (`dismiss` nicht benutzen).
+  `simctl io screenshot` greift von außen ab und zeigt die Fotos trotzdem. Geprüft wurde per
+  lldb, dass `disableUpdateMask` der Fläche 18 ist (gewöhnliche Flächen: 0).
 - Einladung: Lehren aus Tafelbild (`Freigabe.swift`). War die App beendet, kommt die
   Einladung nur in `configurationForConnecting` an.
 - Gestaltung wie Web-App 1.2.0: Nachtviolett, Glasblau, Rosa; kein Orange, kein Petrol.
@@ -68,7 +78,7 @@ Ein Ordner ersetzt die iCloud (`Ordnerwolke`), aus allen Fotos wird ein Album.
 Live-Fotos lassen sich mit `simctl addmedia <Gerät> bild.jpg film.mov` einspielen, wenn beide
 dieselbe Inhaltskennung tragen (1.0.1 mit einem erzeugten Paar geprüft).
 
-**Nicht gemessen (1.0.1):** alles mit echter iCloud (Hochladen, Einladung, Annahme, zwei
+**Nicht gemessen (1.0.2):** ein echtes Bildschirmfoto und eine Bildschirmaufnahme am iPhone, alles mit echter iCloud (Hochladen, Einladung, Annahme, zwei
 Geräte zugleich), Live-Fotos aus einer echten Kamera, das Widget auf dem Home-Bildschirm und die Mac-Fassung im Betrieb
 (nur übersetzt).
 

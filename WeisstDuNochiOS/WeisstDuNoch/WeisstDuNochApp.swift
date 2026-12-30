@@ -22,7 +22,7 @@ struct WurzelView: View {
         Group {
             switch rolle {
             case .verteilen: VerteilerView()
-            case .empfangen: TagView().environment(empfang)
+            case .empfangen: Aufnahmeschutz { TagView().environment(empfang) }
             case nil: StartView(laeuft: einladung.laeuft) { Einstellungen.rolle = .verteilen; rolle = .verteilen }
             }
         }

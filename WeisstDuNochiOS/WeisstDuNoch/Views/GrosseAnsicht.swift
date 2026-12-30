@@ -5,13 +5,14 @@ import SwiftUI
 /// Videos bis zum Ende; jede Berührung hält sie an.
 struct GrosseAnsicht: View {
     let schau: Schau
-    @Environment(\.dismiss) private var zu
+    let zu: () -> Void
     @State private var stelle: Int?
     @State private var laeuft: Bool
     @State private var licht: UIImage?
 
-    init(schau: Schau) {
+    init(schau: Schau, zu: @escaping () -> Void) {
         self.schau = schau
+        self.zu = zu
         _stelle = State(initialValue: schau.start)
         _laeuft = State(initialValue: schau.laeuft)
     }

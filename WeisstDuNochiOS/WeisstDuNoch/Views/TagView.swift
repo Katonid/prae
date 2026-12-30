@@ -33,7 +33,12 @@ struct TagView: View {
         }
         .background(Licht(bild: licht))
         .safeAreaInset(edge: .bottom) { leiste }
-        .fullScreenCover(item: $schau) { GrosseAnsicht(schau: $0).environment(empfang) }
+        .fullScreenCover(item: $schau) { s in
+            // Eine eigene Ebene über der Tagesseite, also auch eigener Schutz. Die Vorschau
+            // des Verteilers zeigt eigene Fotos und bleibt frei.
+            let gross = GrosseAnsicht(schau: s, zu: { schau = nil }).environment(empfang)
+            if schliessen == nil { Aufnahmeschutz { gross }.preferredColorScheme(.dark) } else { gross }
+        }
     }
 
     private var kopf: some View {
