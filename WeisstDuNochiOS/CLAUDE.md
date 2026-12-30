@@ -31,6 +31,13 @@
 - `Verteiler.swift`: Tag für Tag erst Fotos, dann Tagesblatt. Stündlich, nach Änderungen in
   der Mediathek und beim Öffnen. Mac und iPhone schreiben beide: Jedes nimmt nur weg, was es
   selbst beigetragen hat, der Mac übernimmt, was er auch kennt (`Plan.vereint`).
+- **Mac und iPad laden gleichzeitig** (1.0.3, am Gerät des Nutzers aufgetreten): CloudKit lehnt
+  dann mit Fehler 23 ab („Sync zone CAS Op-Lock failed"), oft ohne `retryAfterSeconds` und oft
+  erst im Ergebnis je Datensatz. Jeder CloudKit-Aufruf im Verteiler geht deshalb durch
+  `Geduld.mit`, Ergebnisse je Datensatz durch `Geduld.pruefe`. Bleibt es dabei, geht es nach zwei
+  Minuten weiter statt nach einer Stunde. Merkt ein iPhone/iPad, dass jemand mitlädt, macht es
+  vom Jahresende her weiter. Während das Einladungsblatt offen ist, ruht das Hochladen auf diesem
+  Gerät. `laufeBald` darf nie einen laufenden Durchgang abbrechen.
 - Foto- und Albumkennung kommen aus `PHCloudIdentifier`, sonst lüde jedes Gerät alles
   doppelt hoch. Ohne iCloud-Fotos gilt die Kennung nur für das eine Gerät.
 - `Abholer.swift` (App und Widget): holt nur die 11 erlaubten Tage und räumt ältere vom
@@ -49,7 +56,8 @@
   eines Passwortfelds; bei laufender Aufnahme oder Übertragung (`isSceneCaptured`) wird der
   Inhalt ganz entfernt. `contentCaptureProtected` gibt es nur für visionOS. Der Weg ist nicht
   zugesichert: **nach jeder großen iOS-Fassung am Gerät ein Bildschirmfoto machen.** Die Vorschau
-  des Verteilers ist frei, das Widget lässt sich nicht schützen. In die eigene
+  des Verteilers ist frei. Das Widget lässt sich nicht schützen und bleibt trotzdem (Entscheidung
+  des Nutzers, 30.12.2026). In die eigene
   Ansichtssteuerung reicht die SwiftUI-Umgebung nicht hinein: `Empfang` und das Schließen
   werden ausdrücklich übergeben (`dismiss` nicht benutzen).
   `simctl io screenshot` greift von außen ab und zeigt die Fotos trotzdem. Geprüft wurde per
@@ -58,17 +66,17 @@
   Einladung nur in `configurationForConnecting` an.
 - Gestaltung wie Web-App 1.2.0: Nachtviolett, Glasblau, Rosa; kein Orange, kein Petrol.
 
-## CloudKit-Umgebung — vor dem ersten TestFlight lesen
+## CloudKit-Umgebung
 
-Development und Production sind getrennt: Eine vom Mac aus Xcode verteilte Person gibt es
-für eine TestFlight-App nicht. Reihenfolge:
-1. Mit `icloud-container-environment` = `Development` (Stand 1.0.0) eine Person anlegen, das
-   Hochladen beginnen lassen und EINMAL „Einladung senden" öffnen. Erst dabei entstehen
-   `Eintrag` mit allen drei Feldern (für `film` braucht es ein Video oder Live-Foto) und
-   `cloudkit.share`.
-2. CloudKit-Konsole: „Deploy Schema Changes to Production".
-3. In BEIDEN Dateien `Config/*.entitlements` auf `Production` stellen, neue Fassung. Danach
-   reden Xcode-Bau, Mac und TestFlight miteinander. Die Person neu anlegen.
+**Seit 1.0.3 überall `Production`** (beide Dateien `Config/*.entitlements`), auch für Bauten aus
+Xcode. So reden Mac, iPad und TestFlight miteinander, und nichts muss doppelt hochgeladen werden:
+Development und Production haben getrennte Daten, ein Umzug ist nicht möglich. Nicht zurückstellen,
+sonst scheinen alle Personen verschwunden.
+
+Production nimmt nur an, was im Schema steht. **Neue Felder oder Datensatztypen** müssen erst in
+Development entstehen und dann in der CloudKit-Konsole mit „Deploy Schema Changes" übertragen
+werden. Deshalb Neues lieber in das Feld `daten` (JSON) legen. Nötig sind `Eintrag` mit `daten`,
+`bild`, `film` und `cloudkit.share` (entsteht erst beim ersten gelungenen „Einladung senden").
 
 ## Ausprobieren ohne iCloud
 
@@ -78,9 +86,10 @@ Ein Ordner ersetzt die iCloud (`Ordnerwolke`), aus allen Fotos wird ein Album.
 Live-Fotos lassen sich mit `simctl addmedia <Gerät> bild.jpg film.mov` einspielen, wenn beide
 dieselbe Inhaltskennung tragen (1.0.1 mit einem erzeugten Paar geprüft).
 
-**Nicht gemessen (1.0.2):** ein echtes Bildschirmfoto und eine Bildschirmaufnahme am iPhone, alles mit echter iCloud (Hochladen, Einladung, Annahme, zwei
-Geräte zugleich), Live-Fotos aus einer echten Kamera, das Widget auf dem Home-Bildschirm und die Mac-Fassung im Betrieb
-(nur übersetzt).
+**Nicht gemessen (1.0.3):** ein echtes Bildschirmfoto und eine Bildschirmaufnahme am iPhone,
+Einladung und Annahme, die Wiederholung bei Fehler 23 gegen die echte iCloud (nur nachgestellt),
+Live-Fotos aus einer echten Kamera, das Widget auf dem Home-Bildschirm. Das Hochladen in die
+echte iCloud läuft beim Nutzer (30.12.2026).
 
 ## Offen
 

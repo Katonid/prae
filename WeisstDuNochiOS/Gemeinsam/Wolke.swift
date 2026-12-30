@@ -37,7 +37,7 @@ struct CKWolke: Wolke {
 
     static func bereiche(geteilt: Bool) async throws -> [CKWolke] {
         let db = geteilt ? container.sharedCloudDatabase : container.privateCloudDatabase
-        return try await db.allRecordZones()
+        return try await Geduld.mit(versuche: 3) { try await db.allRecordZones() }
             .filter { $0.zoneID.zoneName.hasPrefix(vorsilbe) }
             .map { CKWolke(zone: $0.zoneID, geteilt: geteilt) }
     }
@@ -56,7 +56,8 @@ struct CKWolke: Wolke {
 
     func hole(_ namen: [String]) async throws -> [String: Fund] {
         var aus: [String: Fund] = [:]
-        for (id, ergebnis) in try await datenbank.records(for: namen.map(id)) {
+        // Der Empfänger (auch das Widget) wartet nicht lange, er versucht es ohnehin wieder.
+        for (id, ergebnis) in try await Geduld.mit(versuche: geteilt ? 2 : 6, { try await datenbank.records(for: namen.map(id)) }) {
             do {
                 let r = try ergebnis.get()
                 aus[id.recordName] = Fund(daten: r["daten"] as? Data, bild: (r["bild"] as? CKAsset)?.fileURL,
@@ -72,7 +73,8 @@ struct CKWolke: Wolke {
         var aus: [String: Data] = [:]
         var marke: CKServerChangeToken?
         while true {
-            let teil = try await datenbank.recordZoneChanges(inZoneWith: zone, since: marke, desiredKeys: ["daten"])
+            let ab = marke
+            let teil = try await Geduld.mit { try await datenbank.recordZoneChanges(inZoneWith: zone, since: ab, desiredKeys: ["daten"]) }
             for (id, ergebnis) in teil.modificationResultsByID {
                 let r = try ergebnis.get().record
                 if r.recordType == Self.typ { aus[id.recordName] = r["daten"] as? Data ?? Data() }
@@ -101,46 +103,36 @@ struct CKWolke: Wolke {
     }
 
     func gibtEs(_ name: String) async throws -> Bool {
-        let r = try await mitGeduld { try await datenbank.records(for: [id(name)], desiredKeys: []) }
+        let r = try await Geduld.mit { try await datenbank.records(for: [id(name)], desiredKeys: []) }
         if case .success? = r[id(name)] { return true }
         return false
     }
 
     private func sichere(_ r: [CKRecord]) async throws {
         // Überschreibt bewusst: Der Inhalt ist je Name eindeutig bzw. schon zusammengeführt.
-        let (gesichert, _) = try await mitGeduld { try await datenbank.modifyRecords(saving: r, deleting: [], savePolicy: .allKeys) }
-        for ergebnis in gesichert.values { _ = try ergebnis.get() }
-    }
-
-    /// Beim ersten Hochladen bremst iCloud gern; sie nennt dann selbst die Wartezeit.
-    private func mitGeduld<T>(_ tun: () async throws -> T) async throws -> T {
-        for _ in 0..<5 {
-            do { return try await tun() } catch let f as CKError {
-                guard let warte = f.retryAfterSeconds else { throw f }
-                try await Task.sleep(for: .seconds(min(warte, 120) + 1))
-            }
+        try await Geduld.mit {
+            let (gesichert, _) = try await datenbank.modifyRecords(saving: r, deleting: [], savePolicy: .allKeys)
+            try Geduld.pruefe(gesichert)
         }
-        return try await tun()
     }
 
     func loesche(_ namen: [String]) async throws {
         for i in stride(from: 0, to: namen.count, by: 200) {
             let teil = namen[i..<min(i + 200, namen.count)].map { id($0) }
-            _ = try await mitGeduld { try await datenbank.modifyRecords(saving: [], deleting: teil) }
+            _ = try await Geduld.mit { try await datenbank.modifyRecords(saving: [], deleting: teil) }
         }
     }
 }
 
 enum Fehlertext {
     static func von(_ fehler: Error) -> String {
-        guard let ck = fehler as? CKError else { return fehler.localizedDescription }
+        guard let ck = Geduld.kern(fehler) as? CKError else { return fehler.localizedDescription }
         switch ck.code {
         case .notAuthenticated: return "Auf diesem Gerät ist keine iCloud angemeldet."
         case .networkUnavailable, .networkFailure: return "Gerade keine Internetverbindung."
         case .quotaExceeded: return "Der iCloud-Speicher ist voll."
-        case .partialFailure:
-            if let erster = ck.partialErrorsByItemID?.values.first { return von(erster) }
-            fallthrough
+        case .zoneBusy, .serviceUnavailable, .requestRateLimited, .batchRequestFailed, .serverResponseLost:
+            return "Die iCloud ist gerade beschäftigt. Bitte in ein paar Minuten noch einmal versuchen."
         default: return "iCloud-Fehler \(ck.errorCode): \(ck.localizedDescription)"
         }
     }
