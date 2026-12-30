@@ -45,19 +45,24 @@ enum Mediathek {
     /// `id` ist hier noch die örtliche Kennung; `mitFesterKennung` tauscht sie aus.
     static func aufnahmen(in album: PHAssetCollection) -> [Aufnahme] {
         let wahl = PHFetchOptions()
+        // GitHub baut noch mit Xcode 26 und kennt diese Schnittstellen nicht.
+        #if compiler(>=6.4)
         if #available(iOS 27, *) { wahl.prefetchAssetExtendedMetadata = true }
+        #endif
         var aus: [Aufnahme] = []
         var kalender = Calendar(identifier: .gregorian)
         PHAsset.fetchAssets(in: album, options: wahl).enumerateObjects { a, _, _ in
             autoreleasepool {
                 guard let datum = a.creationDate, a.mediaType == .image || a.mediaType == .video else { return }
-                var text: String?
+                var text: String? = nil
                 // Zeitzone des Aufnahmeorts: Ein Abend in Kanada ist hier schon der nächste Tag.
                 kalender.timeZone = .current
+                #if compiler(>=6.4)
                 if #available(iOS 27, *) {
                     text = a.extendedMetadata.caption?.trimmingCharacters(in: .whitespacesAndNewlines)
                     if #available(iOS 27.3, *), let zone = a.extendedMetadata.timeZone { kalender.timeZone = zone }
                 }
+                #endif
                 let t = kalender.dateComponents([.year, .month, .day, .hour, .minute], from: datum)
                 aus.append(Aufnahme(
                     id: a.localIdentifier, tag: Kalendertag(t.year!, t.month!, t.day!),

@@ -75,11 +75,13 @@ enum Probe {
         try? await PHPhotoLibrary.shared().performChanges {
             let alle = PHAsset.fetchAssets(with: nil)
             PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: titel).addAssets(alle)
+            #if compiler(>=6.4)
             if #available(iOS 27, *) {
                 alle.enumerateObjects { f, i, _ in
                     if i % 3 == 0 { PHAssetChangeRequest(for: f).caption = "Weißt du noch, wie kalt das Wasser war?" }
                 }
             }
+            #endif
         }
         let p = Person(name: "Alex", albumTitel: titel)
         try? await Ordnerwolke.probe.speichere(Namen.person, daten: JSONEncoder().encode(p), bild: nil, film: nil)
