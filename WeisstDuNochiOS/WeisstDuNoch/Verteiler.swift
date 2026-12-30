@@ -20,11 +20,14 @@ final class Verteiler {
     private(set) var geladen = false
     private(set) var laeuft = false
     var meldung: String?
+    /// Solange eine Einladung vorbereitet oder verschickt wird, ruht das Hochladen.
+    var pausiert = false
 
     @ObservationIgnored private var nochmal = false
     @ObservationIgnored private var beobachter: Fotobeobachter?
     @ObservationIgnored private var takt: Task<Void, Never>?
     @ObservationIgnored private var bald: Task<Void, Never>?
+    @ObservationIgnored private var spaeter: Task<Void, Never>?
     @ObservationIgnored private var wach: NSObjectProtocol?
 
     private var istMac: Bool { ProcessInfo.processInfo.isMacCatalystApp }
@@ -49,8 +52,21 @@ final class Verteiler {
         bald?.cancel()
         bald = Task {
             try? await Task.sleep(for: .seconds(5))
-            if !Task.isCancelled { await laufe() }
+            // Eigene Aufgabe: Ein neuer Aufruf bricht nur das Warten ab, nie ein laufendes Hochladen.
+            if !Task.isCancelled { Task { await laufe() } }
         }
+    }
+
+    private func spaeterNochmal() {
+        spaeter?.cancel()
+        spaeter = Task {
+            try? await Task.sleep(for: .seconds(120))
+            if !Task.isCancelled { laufeBald() }
+        }
+    }
+
+    private func freieBahn() async throws {
+        while pausiert { try await Task.sleep(for: .milliseconds(500)) }
     }
 
     func laufe() async {
@@ -62,7 +78,13 @@ final class Verteiler {
             if Mediathek.erlaubt, beobachter == nil {
                 beobachter = Fotobeobachter { Task { @MainActor in Verteiler.shared.laufeBald() } }
             }
-            do { try await ladeEmpfaenger() } catch { meldung = Fehlertext.von(error); geladen = true; return }
+            do { try await ladeEmpfaenger() } catch {
+                // Schon Bekanntes bleibt stehen; eine kurze Störung meldet sich nicht bei jedem Versuch.
+                if Geduld.voruebergehend(error) { spaeterNochmal() }
+                if !geladen || !Geduld.voruebergehend(error) { meldung = Fehlertext.von(error) }
+                geladen = true
+                return
+            }
             // Beim ersten Mal dauert das Hochladen: Erst bekommen alle die nächsten Tage.
             if empfaenger.count > 1 { for e in empfaenger { await versorge(e, voraus: Fenster.zuerst) } }
             for e in empfaenger { await versorge(e, voraus: Fenster.voraus) }
@@ -92,7 +114,6 @@ final class Verteiler {
         }
         empfaenger = neu.sorted { $0.person.name < $1.person.name }
         geladen = true
-        meldung = nil
     }
 
     // MARK: Verteilen
@@ -131,20 +152,32 @@ final class Verteiler {
             // das noch fehlt, und schon mitten im ersten Hochladen ist alles Fertige zu sehen.
             var da = Set(vorhanden.keys), versucht = Set<String>(), wartend: [String: Data] = [:]
             let anzahl = Set(plan.flatMap(\.aufnahmen).map(\.id)).filter { !da.contains(Namen.foto($0)) }.count
-            var hochgeladen = 0, misslungen = 0
+            var misslungen = 0
             let schreiber = JSONEncoder()
             schreiber.outputFormatting = .sortedKeys
-            for i in plan.indices {
+            // Laden Mac und iPhone zugleich, nähmen beide immer dasselbe Foto. Merkt das iPhone,
+            // dass jemand mitlädt, macht es vom Ende des Jahres her weiter; man trifft sich.
+            var offen = Array(plan.indices), vonHinten = false
+            while !offen.isEmpty {
+                let i = vonHinten ? offen.removeLast() : offen.removeFirst()
                 for a in plan[i].aufnahmen where !da.contains(Namen.foto(a.id)) && versucht.insert(a.id).inserted {
-                    let bis = i > Fenster.zurueck + 1 ? " Versorgt bis \(plan[i - 1].tag.text("d. MMMM yyyy"))." : ""
+                    let bis = !vonHinten && i > Fenster.zurueck + 1 ? " Versorgt bis \(plan[i - 1].tag.text("d. MMMM yyyy"))." : ""
                     setze(e.id, "Lädt hoch: \(versucht.count) von \(anzahl).\(bis)")
-                    if try await lade(a, ortlich[a.id], e.wolke) { da.insert(Namen.foto(a.id)); hochgeladen += 1 } else { misslungen += 1 }
-                    if hochgeladen > 0, hochgeladen % 10 == 0, !wartend.isEmpty { try await e.wolke.speichere(wartend); wartend = [:] }
+                    try await freieBahn()
+                    switch try await lade(a, ortlich[a.id], e.wolke) {
+                    case .geladen: da.insert(Namen.foto(a.id))
+                    case .schonDa:
+                        da.insert(Namen.foto(a.id))
+                        if !mac, i > Fenster.zurueck + Fenster.zuerst { vonHinten = true }
+                    case .misslungen: misslungen += 1
+                    }
+                    if versucht.count % 10 == 0, !wartend.isEmpty { try await e.wolke.speichere(wartend); wartend = [:] }
                 }
                 plan[i].aufnahmen.removeAll { !da.contains(Namen.foto($0.id)) }
                 let daten = try schreiber.encode(plan[i]), name = Namen.tag(plan[i].tag)
                 if vorhanden[name] != daten { wartend[name] = daten }
             }
+            try await freieBahn()
             try await e.wolke.speichere(wartend)
 
             guard voraus == Fenster.voraus else { return }
@@ -161,22 +194,27 @@ final class Verteiler {
             } else {
                 setze(e.id, "Alles in der iCloud. Läuft von selbst bis \(bis).")
             }
+        } catch where Geduld.voruebergehend(error) {
+            setze(e.id, "Die iCloud ist gerade beschäftigt oder nicht erreichbar. Es geht in zwei Minuten von selbst weiter.")
+            spaeterNochmal()
         } catch {
             setze(e.id, Fehlertext.von(error), fehler: true)
         }
     }
 
-    /// false: Die Aufnahme ließ sich nicht aus der Mediathek laden. Fehler der iCloud brechen den Lauf ab.
-    private func lade(_ a: Aufnahme, _ ortlich: String?, _ wolke: any Wolke) async throws -> Bool {
+    /// `misslungen`: Die Aufnahme ließ sich nicht aus der Mediathek laden. Fehler der iCloud brechen den Lauf ab.
+    private enum Ladung { case geladen, schonDa, misslungen }
+
+    private func lade(_ a: Aufnahme, _ ortlich: String?, _ wolke: any Wolke) async throws -> Ladung {
         // Vielleicht war das andere Gerät inzwischen schneller.
-        if try await wolke.gibtEs(Namen.foto(a.id)) { return true }
-        guard let ortlich else { return false }
+        if try await wolke.gibtEs(Namen.foto(a.id)) { return .schonDa }
+        guard let ortlich else { return .misslungen }
         let ordner = URL.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: ordner) }
-        guard let paket = try? await Mediathek.packe(ortlich, live: a.istLive, in: ordner) else { return false }
+        guard let paket = try? await Mediathek.packe(ortlich, live: a.istLive, in: ordner) else { return .misslungen }
         try await wolke.speichere(Namen.foto(a.id), daten: Data(), bild: paket.bild, film: paket.film)
-        return true
+        return .geladen
     }
 
     // MARK: Album

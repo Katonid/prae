@@ -11,6 +11,9 @@ final class Freigabe: NSObject, UICloudSharingControllerDelegate {
     private var titel = ""
 
     func oeffne(_ wolke: CKWolke, name: String) async {
+        // Hochladen und Einladen kämen sich im selben Bereich in die Quere, auch solange das Blatt offen ist.
+        Verteiler.shared.pausiert = true
+        defer { Verteiler.shared.pausiert = false }
         do {
             let share = try await vorbereiten(wolke, name: name)
             guard share.url != nil else {
@@ -30,20 +33,24 @@ final class Freigabe: NSObject, UICloudSharingControllerDelegate {
                 p.permittedArrowDirections = []
             }
             halter.present(blatt, animated: true)
+            try? await Task.sleep(for: .seconds(2))
+            for _ in 0..<600 where blatt.presentingViewController != nil { try? await Task.sleep(for: .seconds(1)) }
         } catch { Verteiler.shared.meldung = Fehlertext.von(error) }
     }
 
     private func vorbereiten(_ w: CKWolke, name: String) async throws -> CKShare {
         let id = CKRecord.ID(recordName: CKRecordNameZoneWideShare, zoneID: w.zone)
         do {
-            if let da = try await w.datenbank.record(for: id) as? CKShare { return da }
+            if let da = try await Geduld.mit({ try await w.datenbank.record(for: id) }) as? CKShare { return da }
         } catch let f as CKError where f.code == .unknownItem {}
         let neu = CKShare(recordZoneID: w.zone)
         neu[CKShare.SystemFieldKey.title] = "Weißt du noch, \(name)?"
         neu.publicPermission = .none
-        let (gesichert, _) = try await w.datenbank.modifyRecords(saving: [neu], deleting: [])
-        guard let share = try gesichert[neu.recordID]?.get() as? CKShare else { return neu }
-        return share
+        return try await Geduld.mit {
+            let (gesichert, _) = try await w.datenbank.modifyRecords(saving: [neu], deleting: [])
+            try Geduld.pruefe(gesichert)
+            return try gesichert[neu.recordID]?.get() as? CKShare ?? neu
+        }
     }
 
     func itemTitle(for controller: UICloudSharingController) -> String? { titel }
