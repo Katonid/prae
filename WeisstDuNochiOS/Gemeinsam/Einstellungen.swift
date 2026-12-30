@@ -20,6 +20,12 @@ enum Einstellungen {
         return neu
     }
 
+    /// Beim Verteiler: für wen das Widget etwas zeigen kann (Bereich → Name).
+    static var personen: [String: String] {
+        get { ablage.dictionary(forKey: "personen") as? [String: String] ?? [:] }
+        set { ablage.set(newValue, forKey: "personen") }
+    }
+
     static var ordner: URL {
         FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: gruppe)
             ?? URL.applicationSupportDirectory

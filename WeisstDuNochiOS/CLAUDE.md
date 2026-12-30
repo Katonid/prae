@@ -62,6 +62,11 @@
   werden ausdrücklich übergeben (`dismiss` nicht benutzen).
   `simctl io screenshot` greift von außen ab und zeigt die Fotos trotzdem. Geprüft wurde per
   lldb, dass `disableUpdateMask` der Fläche 18 ist (gewöhnliche Flächen: 0).
+- **Widget auch beim Verteiler** (Wunsch des Nutzers, 1.0.4): dasselbe Widget, mit „Widget
+  bearbeiten" → Person; ohne Wahl die erste. Die Namen liest es aus `Einstellungen.personen`
+  (App-Gruppe), die Fotos holt es selbst in `Widget-<Bereich>`, ohne Filme. Welches Bild gerade
+  dran ist, hängt an der Stunde und ist deshalb dasselbe wie beim Empfänger, solange dort alle Bilder
+  des Tages angekommen sind.
 - Einladung: Lehren aus Tafelbild (`Freigabe.swift`). War die App beendet, kommt die
   Einladung nur in `configurationForConnecting` an.
 - Gestaltung wie Web-App 1.2.0: Nachtviolett, Glasblau, Rosa; kein Orange, kein Petrol.
@@ -86,9 +91,9 @@ Ein Ordner ersetzt die iCloud (`Ordnerwolke`), aus allen Fotos wird ein Album.
 Live-Fotos lassen sich mit `simctl addmedia <Gerät> bild.jpg film.mov` einspielen, wenn beide
 dieselbe Inhaltskennung tragen (1.0.1 mit einem erzeugten Paar geprüft).
 
-**Nicht gemessen (1.0.3):** ein echtes Bildschirmfoto und eine Bildschirmaufnahme am iPhone,
+**Nicht gemessen (1.0.4):** ein echtes Bildschirmfoto und eine Bildschirmaufnahme am iPhone,
 Einladung und Annahme, die Wiederholung bei Fehler 23 gegen die echte iCloud (nur nachgestellt),
-Live-Fotos aus einer echten Kamera, das Widget auf dem Home-Bildschirm. Das Hochladen in die
+Live-Fotos aus einer echten Kamera, das Widget mit echter iCloud. Das Hochladen in die
 echte iCloud läuft beim Nutzer (30.12.2026).
 
 ## Offen

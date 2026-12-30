@@ -12,7 +12,7 @@ struct Fund: Sendable {
 protocol Wolke: Sendable {
     /// Uhrzeit des Servers. Eine vorgestellte Geräteuhr öffnet damit keinen Tag.
     func uhr() async throws -> Date
-    func hole(_ namen: [String]) async throws -> [String: Fund]
+    func hole(_ namen: [String], ohneFilm: Bool) async throws -> [String: Fund]
     /// Alle Einträge des Bereichs, ohne Bilder und Filme.
     func alle() async throws -> [String: Data]
     func gibtEs(_ name: String) async throws -> Bool
@@ -20,6 +20,10 @@ protocol Wolke: Sendable {
     /// Viele kleine Einträge ohne Dateien auf einmal.
     func speichere(_ eintraege: [String: Data]) async throws
     func loesche(_ namen: [String]) async throws
+}
+
+extension Wolke {
+    func hole(_ namen: [String]) async throws -> [String: Fund] { try await hole(namen, ohneFilm: false) }
 }
 
 /// Ein Bereich (Zone) je Empfänger, in der privaten Datenbank des Verteilers.
@@ -54,10 +58,11 @@ struct CKWolke: Wolke {
         }
     }
 
-    func hole(_ namen: [String]) async throws -> [String: Fund] {
+    func hole(_ namen: [String], ohneFilm: Bool) async throws -> [String: Fund] {
         var aus: [String: Fund] = [:]
+        let felder = ohneFilm ? ["daten", "bild"] : ["daten", "bild", "film"]
         // Der Empfänger (auch das Widget) wartet nicht lange, er versucht es ohnehin wieder.
-        for (id, ergebnis) in try await Geduld.mit(versuche: geteilt ? 2 : 6, { try await datenbank.records(for: namen.map(id)) }) {
+        for (id, ergebnis) in try await Geduld.mit(versuche: geteilt ? 2 : 6, { try await datenbank.records(for: namen.map(id), desiredKeys: felder) }) {
             do {
                 let r = try ergebnis.get()
                 aus[id.recordName] = Fund(daten: r["daten"] as? Data, bild: (r["bild"] as? CKAsset)?.fileURL,
@@ -152,11 +157,11 @@ struct Ordnerwolke: Wolke {
     private func wenn(_ u: URL) -> URL? { FileManager.default.fileExists(atPath: u.path) ? u : nil }
 
     func uhr() async throws -> Date { .now }
-    func hole(_ namen: [String]) async throws -> [String: Fund] {
+    func hole(_ namen: [String], ohneFilm: Bool) async throws -> [String: Fund] {
         var aus: [String: Fund] = [:]
         for n in namen {
             guard let d = try? Data(contentsOf: datei(n, "json")) else { continue }
-            aus[n] = Fund(daten: d, bild: wenn(datei(n, "jpg")), film: wenn(datei(n, "mp4")))
+            aus[n] = Fund(daten: d, bild: wenn(datei(n, "jpg")), film: ohneFilm ? nil : wenn(datei(n, "mp4")))
         }
         return aus
     }

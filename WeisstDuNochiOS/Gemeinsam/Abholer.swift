@@ -1,5 +1,6 @@
 // Die Seite des Empfängers: holt die freigegebenen Tage und räumt ältere wieder weg.
 // App und Widget benutzen beide diese Datei.
+import CloudKit
 import Foundation
 
 struct Person: Codable, Equatable, Sendable {
@@ -79,7 +80,7 @@ struct Abholer: Sendable {
     let wolke: any Wolke
     let ablage: Ablage
 
-    /// `nurHeute` für das Widget. `neues` wird nach jedem fertigen Schritt gerufen.
+    /// `nurHeute` für das Widget: ein Tag und keine Filme, denn es hat nur Sekunden. `neues` wird nach jedem fertigen Schritt gerufen.
     func hole(nurHeute: Bool = false, neues: @Sendable () async -> Void = {}) async throws {
         // Das Frühere von Geräte- und Serveruhr: Vorstellen der Uhr öffnet keinen Tag.
         let heute = Kalendertag(min(.now, try await wolke.uhr()))
@@ -88,14 +89,24 @@ struct Abholer: Sendable {
         if let p = funde[Namen.person]?.daten { ablage.schreibe(p, Namen.person) }
         for t in tage { ablage.schreibe(funde[Namen.tag(t)]?.daten, Namen.tag(t)) }
         await neues()
-        for a in tage.compactMap(ablage.blatt).flatMap(\.aufnahmen) where !ablage.hat(a) {
+        for a in tage.compactMap(ablage.blatt).flatMap(\.aufnahmen) where nurHeute ? !FileManager.default.fileExists(atPath: ablage.bild(a.id).path) : !ablage.hat(a) {
             try Task.checkCancellation()
-            if let fund = try await wolke.hole([Namen.foto(a.id)])[Namen.foto(a.id)] {
+            if let fund = try await wolke.hole([Namen.foto(a.id)], ohneFilm: nurHeute)[Namen.foto(a.id)] {
                 ablage.uebernimm(a.id, fund)
                 await neues()
             }
         }
         ablage.raeumeAuf(heute)
+    }
+
+    /// Beim Verteiler hat das Widget je Person einen eigenen Ordner.
+    static let widgetOrdner = "Widget-"
+    static func widget(_ id: String) -> Abholer {
+        let ablage = Ablage(widgetOrdner + id)
+        #if DEBUG
+        if Ordnerwolke.an { return Abholer(wolke: Ordnerwolke.probe, ablage: ablage) }
+        #endif
+        return Abholer(wolke: CKWolke(zone: CKRecordZone.ID(zoneName: id), geteilt: false), ablage: ablage)
     }
 
     /// Der Bereich, den der Empfänger angenommen hat.
