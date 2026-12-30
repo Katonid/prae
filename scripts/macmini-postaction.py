@@ -9,7 +9,9 @@ Eingetragen wird eine „Run Script Action" unter Build → Post-actions
 Ausführen ändert nichts; eine ältere Aktion, die das Skript eingebettet hat
 oder anders aufruft, wird ersetzt. Fremde Post-Actions bleiben stehen.
 
-Das Skript selbst liegt NUR auf dem MacBook des Nutzers. Hier stehen weder
+Das Skript selbst liegt auf dem Mac mini des Nutzers, wo gebaut wird, und
+schickt die App von dort ans MacBook. Der Titel der Aktion bleibt trotzdem
+gleich, damit eingerichtete Schemes unverändert gelten. Hier stehen weder
 Adressen noch Zugangsdaten, und das bleibt so.
 """
 
