@@ -72,16 +72,17 @@ danach bei jeder Arbeitseinheit mitziehen:
    bei neuen Apps gleich beim Anlegen, nie `""` stehen lassen. Sonst
    muss der Nutzer es in Xcode jedes Mal von Hand wählen.
 
-## Automatische Bereitstellung auf dem Mac mini — bei JEDEM Xcode-Projekt
+## Automatische Bereitstellung auf Mac mini und MacBook — bei JEDEM Xcode-Projekt
 
 Dauerhafte Ansage des Nutzers, 12/2026, für alle bestehenden, neuen und
 wieder geöffneten Xcode-Projekte, unabhängig von Name und Speicherort. Bei
 jeder Arbeit an einem Projekt ohne Nachfrage prüfen und ergänzen.
 
-Auf dem MacBook des Nutzers liegt das zentral verwaltete Skript
-`$HOME/bin/xcode-macmini-deploy.sh`. Es überträgt eine fertig gebaute
-Mac-App per SSH auf den Mac mini, installiert oder aktualisiert sie dort
-und startet sie.
+**Gebaut wird seit 30.12.2026 auf dem neuen Mac mini (M1)**, nicht mehr auf
+dem MacBook (Ansage des Nutzers). Dort liegt das zentral verwaltete Skript
+`$HOME/bin/xcode-macmini-deploy.sh` (der Name blieb, weil alle Schemes ihn
+aufrufen). Es legt eine fertig gebaute Mac-App auf dem Mac mini ab und
+überträgt danach eine Kopie per SSH auf das MacBook.
 
 1. Prüfen, ob die App macOS unterstützt. iOS-/iPadOS-Apps nach Möglichkeit
    zusätzlich für **Mac Catalyst** einrichten; alle iPhone- und
@@ -104,23 +105,23 @@ und startet sie.
    Übertragungsskript durch den zentralen Aufruf ersetzen.
 9. Das zentrale Skript nie in Projekte kopieren. Keine privaten
    Netzwerkadressen, Zugangsdaten oder SSH-Schlüssel in Git.
-10. Die Mac-Fassung soll nach Möglichkeit zur macOS-Version des Mac mini
-    passen. Braucht das größere Änderungen am Quelltext, den Nutzer
+10. Die Mac-Fassung soll nach Möglichkeit auf beiden Macs laufen;
+    maßgeblich ist die ältere macOS-Version (12/2026: Mac mini 26.7,
+    MacBook 27.3). Braucht das größere Änderungen am Quelltext, den Nutzer
     informieren.
 11. Normale iOS-Builds, Archive und App-Store-Veröffentlichungen dürfen
     nicht beeinträchtigt werden.
-12. **Auch lokal installieren** (Ansage des Nutzers, 12/2026): Das zentrale
-    Skript legt jede erfolgreich gebaute macOS-/Catalyst-App zusätzlich
-    dauerhaft auf dem MacBook in `~/Applications` ab. Anforderungen, die
-    bei jeder Änderung am Skript erhalten bleiben:
-    - VOR der Netzwerkübertragung und unabhängig von ihr — auch wenn der
-      Mac mini aus oder nicht erreichbar ist.
+12. **Auf beiden Macs installieren** (Ansage des Nutzers, 12/2026): Das
+    Skript legt jede erfolgreich gebaute macOS-/Catalyst-App dauerhaft in
+    `~/Applications` ab, erst auf dem Mac mini, dann auf dem MacBook.
+    Anforderungen, die bei jeder Änderung am Skript erhalten bleiben:
+    - Örtlich VOR der Netzwerkübertragung und unabhängig von ihr — auch
+      wenn das MacBook aus oder nicht erreichbar ist.
     - Eine vorhandene Fassung DERSELBEN App wird aktualisiert (gleiche
       Bundle-Id); andere Programme werden nie verändert oder gelöscht.
-    - Die lokale Kopie wird nicht gestartet (Xcode startet schon selbst),
-      laufende Apps werden nie zwangsweise beendet.
-    - Lokale Installation und Übertragung stehen getrennt in der
-      vorhandenen Protokolldatei.
+    - Auf keinem der beiden Macs wird die Kopie gestartet, und laufende
+      Apps werden nie beendet.
+    - Beide Schritte stehen getrennt in der Protokolldatei.
     - Alle bisherigen Funktionen bleiben; nach jeder Änderung `bash -n`.
 
 **In diesem Repo:**
@@ -142,16 +143,19 @@ und startet sie.
 - Eine reine Scheme-Änderung ist keine neue Fassung (keine neue
   Build-Nummer); das Einschalten von Catalyst schon.
 - Die Post-Action läuft nach JEDEM Bau des Schemes, auch für iPhone und
-  beim Archivieren. Dass dann nichts übertragen wird, muss das zentrale
-  Skript selbst entscheiden (`EFFECTIVE_PLATFORM_NAME`, `ACTION`). Hier
-  hat es niemand gesehen.
-- Punkt 12 ist eingebaut (23.12.2026, vom Nutzer bestätigt): Das Skript legt
-  erst örtlich in `~/Applications` ab, beendet dann auf dem Mac mini die alte
-  Fassung höflich (sonst holt `open` nur die laufende alte nach vorn —
-  DocFinder lebt in der Menüleiste weiter), überträgt und startet. Protokoll:
-  `~/Library/Logs/Xcode-MacMini-Deploy.log`, Zeilen `[MacBook]`/`[Mac mini]`.
-  Aus einer Cloud-Sitzung kommt niemand an das Skript; Änderungen bekommt der
-  Nutzer als Befehl zum Einfügen, die Adresse übernimmt dieser aus dem alten.
+  beim Archivieren. Das zentrale Skript überspringt beides selbst
+  (`PLATFORM_NAME`, `ACTION`; geprüft 30.12.2026).
+- Punkt 12 ist eingebaut und auf beiden Macs geprüft (30.12.2026, mit
+  Wegzeit aus Xcode). Das Ziel steht als Eintrag `macbook` in
+  `~/.ssh/config` auf dem Mac mini, nicht im Skript. Protokoll (auf dem
+  Mac mini): `~/Library/Logs/Xcode-MacMini-Deploy.log`, Zeilen
+  `[Mac mini]`/`[MacBook]`. Eine Sitzung auf dem Mac mini kann das Skript
+  selbst lesen und ändern; aus einer Cloud-Sitzung kommt niemand heran,
+  dann bekommt der Nutzer die Änderung als Befehl zum Einfügen.
+- Auf dem MacBook liegt noch das alte Skript mit der umgekehrten Richtung.
+  Wer dort baut, kann auf dem Mac mini eine neuere Fassung überschreiben.
+- Nennen Projektdateien „Mac mini mit macOS 15.7“ (DocFinder, Wegzeit),
+  ist der alte Intel-Mac gemeint, den es nicht mehr gibt.
 - `~/.claude/CLAUDE.md` überlebt in Cloud-Sitzungen nicht; deshalb steht
   die Regel hier noch einmal.
 
