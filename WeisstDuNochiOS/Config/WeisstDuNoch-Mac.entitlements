@@ -13,7 +13,7 @@
 	<array>
 		<string>group.de.familie.weisstdunoch</string>
 	</array>
-	<!-- Beim ersten Einrichten „Development", danach überall „Production"; siehe CLAUDE.md. -->
+	<!-- Bleibt „Production"; siehe CLAUDE.md. -->
 	<key>com.apple.developer.icloud-container-environment</key>
 	<string>Production</string>
 	<key>com.apple.developer.icloud-container-identifiers</key>

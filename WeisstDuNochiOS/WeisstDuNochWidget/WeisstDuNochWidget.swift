@@ -1,3 +1,4 @@
+import AppIntents
 import ImageIO
 import SwiftUI
 import WidgetKit
@@ -9,49 +10,83 @@ struct Eintrag: TimelineEntry {
     var bild: UIImage?
 }
 
-struct Anbieter: TimelineProvider {
-    static let platzhalter = Eintrag(date: .now, titel: "Weißt du noch?", zeile: "Dein Foto des Tages")
+/// Zur Auswahl beim Verteiler. Bei den Empfängern bleibt die Liste leer, dort gibt es nur die eigenen Fotos.
+struct Empfaengerwahl: AppEntity {
+    static let typeDisplayRepresentation: TypeDisplayRepresentation = "Person"
+    static let defaultQuery = Empfaengersuche()
+    let id: String
+    let name: String
+    var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
 
-    func placeholder(in context: Context) -> Eintrag { Self.platzhalter }
+    static var alle: [Empfaengerwahl] {
+        guard Einstellungen.rolle == .verteilen else { return [] }
+        return Einstellungen.personen.map { Empfaengerwahl(id: $0.key, name: $0.value) }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+    }
+}
 
-    func getSnapshot(in context: Context, completion: @escaping (Eintrag) -> Void) {
-        lade(context, fertig: completion)
+struct Empfaengersuche: EntityQuery {
+    func entities(for ids: [String]) async throws -> [Empfaengerwahl] { Empfaengerwahl.alle.filter { ids.contains($0.id) } }
+    func suggestedEntities() async throws -> [Empfaengerwahl] { Empfaengerwahl.alle }
+    func defaultResult() async -> Empfaengerwahl? { Empfaengerwahl.alle.first }
+}
+
+struct Widgetwahl: WidgetConfigurationIntent {
+    static let title: LocalizedStringResource = "Foto des Tages"
+    static let description = IntentDescription("Wer Fotos verteilt, wählt hier, wessen Foto zu sehen ist.")
+    @Parameter(title: "Person") var person: Empfaengerwahl?
+}
+
+struct Anbieter: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> Eintrag {
+        Eintrag(date: .now, titel: "Weißt du noch?", zeile: "Dein Foto des Tages")
     }
 
-    func getTimeline(in context: Context, completion: @escaping (Timeline<Eintrag>) -> Void) {
-        lade(context) { eintrag in
-            // Zur nächsten vollen Stunde: nächstes Bild, und nach Mitternacht der neue Tag.
-            let naechste = Calendar.current.nextDate(after: .now, matching: DateComponents(minute: 0, second: 5),
-                                                     matchingPolicy: .nextTime) ?? .now.addingTimeInterval(3600)
-            completion(Timeline(entries: [eintrag], policy: .after(naechste)))
-        }
+    func snapshot(for wahl: Widgetwahl, in context: Context) async -> Eintrag { await lade(wahl, context) }
+
+    func timeline(for wahl: Widgetwahl, in context: Context) async -> Timeline<Eintrag> {
+        let eintrag = await lade(wahl, context)
+        // Zur nächsten vollen Stunde: nächstes Bild, und nach Mitternacht der neue Tag.
+        let naechste = Calendar.current.nextDate(after: .now, matching: DateComponents(minute: 0, second: 5),
+                                                 matchingPolicy: .nextTime) ?? .now.addingTimeInterval(3600)
+        return Timeline(entries: [eintrag], policy: .after(naechste))
     }
 
-    private func lade(_ context: Context, fertig: @escaping (Eintrag) -> Void) {
+    private func lade(_ wahl: Widgetwahl, _ context: Context) async -> Eintrag {
         let kante = min(1000, max(context.displaySize.width, context.displaySize.height) * 2.5)
-        Task {
-            guard Einstellungen.rolle == .empfangen else {
-                return fertig(Eintrag(date: .now, titel: "Weißt du noch?", zeile: Einstellungen.rolle == nil
-                    ? "Tippe zuerst auf deine Einladung" : "Dieses Widget ist für die Empfänger"))
+        let jetzt = Date.now
+        let person: Empfaengerwahl?, ablage: Ablage
+        switch Einstellungen.rolle {
+        case nil: return Eintrag(date: jetzt, titel: "Weißt du noch?", zeile: "Tippe zuerst auf deine Einladung")
+        case .empfangen: (person, ablage) = (nil, Ablage("Empfang"))
+        case .verteilen:
+            // Eine inzwischen entfernte Person zählt nicht mehr.
+            let alle = Empfaengerwahl.alle
+            guard let p = alle.first(where: { $0.id == wahl.person?.id }) ?? alle.first else {
+                return Eintrag(date: jetzt, titel: "Weißt du noch?", zeile: "Lege in der App zuerst eine Person an")
             }
-            // Bei zähem Netz lieber zeigen, was schon da ist, als gar nichts.
-            await withTaskGroup(of: Void.self) { gruppe in
-                gruppe.addTask { try? await Abholer.empfang()?.hole(nurHeute: true) }
-                gruppe.addTask { try? await Task.sleep(for: .seconds(15)) }
-                await gruppe.next()
-                gruppe.cancelAll()
-            }
-            let ablage = Ablage("Empfang"), jetzt = Date.now
-            let alle = (ablage.blatt(Kalendertag(jetzt))?.gruppen ?? [])
-                .flatMap { g in g.aufnahmen.map { (g.ueberschrift, $0) } }
-                .filter { FileManager.default.fileExists(atPath: ablage.bild($0.1.id).path) }
-            guard !alle.isEmpty else {
-                return fertig(Eintrag(date: jetzt, titel: "Weißt du noch?", zeile: "Antippen für die Erinnerung von heute"))
-            }
-            let (titel, a) = alle[Calendar.current.component(.hour, from: jetzt) % alle.count]
-            fertig(Eintrag(date: jetzt, titel: titel, zeile: a.tag.text("d. MMMM yyyy"),
-                           bild: Self.verkleinert(ablage.bild(a.id), kante: kante)))
+            (person, ablage) = (p, Ablage(Abholer.widgetOrdner + p.id))
         }
+        // Bei zähem Netz lieber zeigen, was schon da ist, als gar nichts.
+        await withTaskGroup(of: Void.self) { gruppe in
+            gruppe.addTask {
+                if let person { try? await Abholer.widget(person.id).hole(nurHeute: true) }
+                else { try? await Abholer.empfang()?.hole(nurHeute: true) }
+            }
+            gruppe.addTask { try? await Task.sleep(for: .seconds(15)) }
+            await gruppe.next()
+            gruppe.cancelAll()
+        }
+        let alle = (ablage.blatt(Kalendertag(jetzt))?.gruppen ?? [])
+            .flatMap { g in g.aufnahmen.map { (g.ueberschrift, $0) } }
+            .filter { FileManager.default.fileExists(atPath: ablage.bild($0.1.id).path) }
+        guard !alle.isEmpty else {
+            return Eintrag(date: jetzt, titel: person?.name ?? "Weißt du noch?",
+                           zeile: person == nil ? "Antippen für die Erinnerung von heute" : "Für heute ist noch nichts in der iCloud")
+        }
+        let (titel, a) = alle[Calendar.current.component(.hour, from: jetzt) % alle.count]
+        let datum = a.tag.text("d. MMMM yyyy")
+        return Eintrag(date: jetzt, titel: titel, zeile: person.map { "\($0.name) · \(datum)" } ?? datum,
+                       bild: Self.verkleinert(ablage.bild(a.id), kante: kante))
     }
 
     /// Klein gelesen: iOS bricht Widgets ab rund 30 MB Arbeitsspeicher ab.
@@ -102,7 +137,7 @@ struct WidgetAnsicht: View {
 @main
 struct WeisstDuNochWidget: Widget {
     var body: some WidgetConfiguration {
-        StaticConfiguration(kind: "FotoDesTages", provider: Anbieter()) { WidgetAnsicht(eintrag: $0) }
+        AppIntentConfiguration(kind: "FotoDesTages", intent: Widgetwahl.self, provider: Anbieter()) { WidgetAnsicht(eintrag: $0) }
             .configurationDisplayName("Foto des Tages")
             .description("Eine Erinnerung vom selben Tag früherer Jahre, jede Stunde eine andere.")
             .supportedFamilies([.systemSmall, .systemMedium, .systemLarge])

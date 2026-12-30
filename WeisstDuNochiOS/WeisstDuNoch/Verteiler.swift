@@ -1,6 +1,7 @@
 import CloudKit
 import Photos
 import SwiftUI
+import WidgetKit
 
 /// Hält für jeden Empfänger das ganze Album und die Tagespläne für ein Jahr in der Cloud.
 @MainActor @Observable
@@ -88,6 +89,7 @@ final class Verteiler {
             // Beim ersten Mal dauert das Hochladen: Erst bekommen alle die nächsten Tage.
             if empfaenger.count > 1 { for e in empfaenger { await versorge(e, voraus: Fenster.zuerst) } }
             for e in empfaenger { await versorge(e, voraus: Fenster.voraus) }
+            WidgetCenter.shared.reloadAllTimelines()
         } while nochmal
     }
 
@@ -114,6 +116,19 @@ final class Verteiler {
         }
         empfaenger = neu.sorted { $0.person.name < $1.person.name }
         geladen = true
+        merkeFuerWidget()
+    }
+
+    /// Wer entfernt ist, verschwindet auch aus dem Widget, samt Fotos.
+    private func merkeFuerWidget() {
+        let neu = Dictionary(empfaenger.map { ($0.id, $0.person.name) }, uniquingKeysWith: { a, _ in a })
+        guard neu != Einstellungen.personen else { return }
+        Einstellungen.personen = neu
+        for u in (try? FileManager.default.contentsOfDirectory(at: Einstellungen.ordner, includingPropertiesForKeys: nil)) ?? []
+        where u.lastPathComponent.hasPrefix(Abholer.widgetOrdner) && neu[String(u.lastPathComponent.dropFirst(Abholer.widgetOrdner.count))] == nil {
+            try? FileManager.default.removeItem(at: u)
+        }
+        WidgetCenter.shared.reloadAllTimelines()
     }
 
     // MARK: Verteilen
@@ -261,6 +276,7 @@ final class Verteiler {
         do {
             _ = try await w.datenbank.deleteRecordZone(withID: w.zone)
             empfaenger.removeAll { $0.id == e.id }
+            merkeFuerWidget()
         } catch { meldung = Fehlertext.von(error) }
     }
 
