@@ -23,6 +23,10 @@
 - Der livespotting-Player brauchte bei Schierke 12 bis 22 Sekunden bis zum
   ersten Bild, das direkte `<video>` rund eine. Darum `stream` vor
   `player`; der Player ist nur der Rückfall.
+- **Bad Harzburg nur über `…_720.m3u8`:** Die 360p-Spur in der gemischten
+  Playlist (auch in `_hub`) lädt, spielt aber nie los. Eine neue Kamera
+  deshalb mindestens 20 Sekunden laufen lassen und `currentTime` prüfen;
+  `readyState` allein täuscht.
 - Den allgemeinen Alias `PS_67c7a` nicht nehmen: Er schaltet Werbung ein.
 
 ## Geprüft und bewusst nicht aufgenommen (31.12.2026)
