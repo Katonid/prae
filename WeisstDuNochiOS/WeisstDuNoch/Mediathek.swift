@@ -92,6 +92,13 @@ enum Mediathek {
         }
     }
 
+    /// Nur aus dem Album; in der Mediathek bleibt die Aufnahme.
+    static func nimmHeraus(_ id: String, aus album: PHAssetCollection) async throws {
+        try await PHPhotoLibrary.shared().performChanges {
+            PHAssetCollectionChangeRequest(for: album)?.removeAssets(PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil))
+        }
+    }
+
     static func legeAlbumAn(_ titel: String) async throws -> Album {
         let id = Merker()
         try await PHPhotoLibrary.shared().performChanges {
@@ -134,9 +141,20 @@ enum Mediathek {
                         text: text?.isEmpty == false ? text : nil, alben: alben.sorted(), ort: a.location?.coordinate)
     }
 
+    /// Was gerade auf dem Gerät liegt, auch wenn das Original fehlt oder beschädigt ist.
+    static func schnellbild(_ id: String) async -> UIImage? {
+        guard let a = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { return nil }
+        let wahl = PHImageRequestOptions()
+        wahl.deliveryMode = .fastFormat      // genau eine Antwort
+        return await withCheckedContinuation { weiter in
+            PHImageManager.default().requestImage(for: a, targetSize: CGSize(width: 400, height: 400),
+                                                  contentMode: .aspectFit, options: wahl) { b, _ in weiter.resume(returning: b) }
+        }
+    }
+
     static func kleinbild(_ id: String, kante: CGFloat) async -> UIImage? {
         guard let a = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { return nil }
-        return await standbild(a, kante: kante)
+        return try? await standbild(a, kante: kante)
     }
 
     // MARK: Verpacken
@@ -144,21 +162,32 @@ enum Mediathek {
     struct Paket { let bild: URL, film: URL? }
 
     enum Packfehler: LocalizedError {
-        case nichtLadbar
-        var errorDescription: String? { "Eine Aufnahme ließ sich nicht aus der Mediathek laden." }
+        case nichtLadbar, nichtHier, keinBild, keinVideo
+        var errorDescription: String? {
+            switch self {
+            case .nichtLadbar: "Eine Aufnahme ließ sich nicht aus der Mediathek laden."
+            case .nichtHier: "Diese Aufnahme gibt es auf diesem Gerät nicht."
+            case .keinBild: "„Fotos“ gibt das Bild nicht heraus. Vielleicht ist die Datei beschädigt oder noch nicht aus iCloud geladen."
+            case .keinVideo: "„Fotos“ gibt das Video nicht heraus. Vielleicht ist die Datei beschädigt oder noch nicht aus iCloud geladen."
+            }
+        }
     }
 
     /// Verkleinert und ohne Ortsangaben.
     static func packe(_ id: String, film mitFilm: Bool = true, kante: CGFloat = 2600, in ordner: URL) async throws -> Paket {
         guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { throw Packfehler.nichtLadbar }
+        #if DEBUG
+        // Zum Ausprobieren: `-stoere live.jpg` lässt genau diese Aufnahme scheitern.
+        if let n = UserDefaults.standard.string(forKey: "stoere"),
+           PHAssetResource.assetResources(for: asset).contains(where: { $0.originalFilename == n }) { throw Packfehler.keinBild }
+        #endif
         let bild = ordner.appending(path: "bild.jpg")
-        guard let daten = await standbild(asset, kante: kante)?.jpegData(compressionQuality: 0.86) else { throw Packfehler.nichtLadbar }
+        guard let daten = try await standbild(asset, kante: kante).jpegData(compressionQuality: 0.86) else { throw Packfehler.keinBild }
         try daten.write(to: bild)
         var film: URL?
         if !mitFilm { return Paket(bild: bild, film: nil) }
         if asset.mediaType == .video {
-            guard let quelle = await video(asset) else { throw Packfehler.nichtLadbar }
-            film = try await wandle(quelle, in: ordner)
+            film = try await wandle(try await video(asset), in: ordner)
         } else if asset.mediaSubtypes.contains(.photoLive), let teil = PHAssetResource.assetResources(for: asset)
             .filter({ $0.type == .fullSizePairedVideo || $0.type == .pairedVideo })
             .max(by: { ($0.type == .fullSizePairedVideo ? 1 : 0) < ($1.type == .fullSizePairedVideo ? 1 : 0) }) {
@@ -171,23 +200,27 @@ enum Mediathek {
         return Paket(bild: bild, film: film)
     }
 
-    private static func standbild(_ asset: PHAsset, kante: CGFloat) async -> UIImage? {
+    private static func standbild(_ asset: PHAsset, kante: CGFloat) async throws -> UIImage {
         let wahl = PHImageRequestOptions()
         wahl.isNetworkAccessAllowed = true
         wahl.deliveryMode = .highQualityFormat      // genau eine Antwort
         wahl.resizeMode = .exact
-        return await withCheckedContinuation { weiter in
+        return try await withCheckedThrowingContinuation { weiter in
             PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: kante, height: kante),
-                                                  contentMode: .aspectFit, options: wahl) { b, _ in weiter.resume(returning: b) }
+                                                  contentMode: .aspectFit, options: wahl) { b, info in
+                if let b { weiter.resume(returning: b) } else { weiter.resume(throwing: info?[PHImageErrorKey] as? Error ?? Packfehler.keinBild) }
+            }
         }
     }
 
-    private static func video(_ asset: PHAsset) async -> AVAsset? {
+    private static func video(_ asset: PHAsset) async throws -> AVAsset {
         let wahl = PHVideoRequestOptions()
         wahl.isNetworkAccessAllowed = true
         wahl.deliveryMode = .highQualityFormat
-        return await withCheckedContinuation { weiter in
-            PHImageManager.default().requestAVAsset(forVideo: asset, options: wahl) { a, _, _ in weiter.resume(returning: a) }
+        return try await withCheckedThrowingContinuation { weiter in
+            PHImageManager.default().requestAVAsset(forVideo: asset, options: wahl) { a, _, info in
+                if let a { weiter.resume(returning: a) } else { weiter.resume(throwing: info?[PHImageErrorKey] as? Error ?? Packfehler.keinVideo) }
+            }
         }
     }
 

@@ -132,22 +132,27 @@ private struct TagfotosView: View {
 struct Fotokennung: Identifiable { let id: String }
 
 /// Verkleinertes Bild geradewegs aus der Mediathek.
-private struct Mediathekbild: View {
+struct Mediathekbild: View {
     let id: String
     let kante: CGFloat
     var ganz = false
     @State private var bild: UIImage?
+    @State private var fehlt = false
 
     var body: some View {
         Color.flaeche.opacity(ganz ? 0 : 1)
             .overlay {
                 if let bild {
                     if ganz { Image(uiImage: bild).resizable().scaledToFit() } else { Image(uiImage: bild).resizable().scaledToFill() }
-                } else { ProgressView() }
+                } else if fehlt { Image(systemName: "photo.badge.exclamationmark").font(.title2).foregroundStyle(Color.leise) } else { ProgressView() }
             }
             .clipped()
             .contentShape(Rectangle())
-            .task { bild = await Mediathek.kleinbild(id, kante: kante) }
+            .task {
+                bild = await Mediathek.schnellbild(id)
+                if let b = await Mediathek.kleinbild(id, kante: kante) { bild = b }
+                fehlt = bild == nil
+            }
     }
 }
 

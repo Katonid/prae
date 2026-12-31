@@ -71,6 +71,9 @@
   Ansicht, nur beim Verteiler (`Fotosuche` in der Umgebung). Das Widget des Verteilers öffnet per
   `widgetURL` genau das gezeigte Foto. Liegt in der App noch ein Blatt offen, erschiene darüber nichts;
   `VerteilerView.zeige` schließt es deshalb zuerst, nur eine offene Einladung nicht.
+- **Nicht geladene Aufnahmen** (1.0.6; beim Nutzer klemmte dauerhaft eine): Die Seite der Person nennt
+  jede mit Bild, Datum und Grund und nimmt sie auf Wunsch aus dem Album (`Empfaenger.sorgen`), nie aus
+  der Mediathek. Nachstellen: Startargument `-stoere <Dateiname>` zusätzlich zu `-probe`.
 - **Jahresübersicht** (1.0.5; `Kern/Jahr.swift`): alle 366 Tage mit Anzahl, Fotos je Tag, Lücken
   zusammengefasst. Liest das Album auf dem Gerät, nicht die iCloud.
 - **Eigener Rückblick** (1.0.5; `Eigen.swift`): ein Album des Nutzers für ihn selbst. Kommt über
