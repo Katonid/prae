@@ -8,7 +8,12 @@ struct Eintrag: TimelineEntry {
     var titel: String
     var zeile: String
     var bild: UIImage?
+    /// Beim Verteiler: öffnet genau dieses Foto, dort steht auch, welches es ist.
+    var ziel: URL?
 }
+
+/// Der eigene Rückblick des Verteilers; dieselbe Kennung wie `Eigen.id` in der App.
+enum Eigenwidget { static let id = "eigen" }
 
 /// Zur Auswahl beim Verteiler. Bei den Empfängern bleibt die Liste leer, dort gibt es nur die eigenen Fotos.
 struct Empfaengerwahl: AppEntity {
@@ -20,7 +25,9 @@ struct Empfaengerwahl: AppEntity {
 
     static var alle: [Empfaengerwahl] {
         guard Einstellungen.rolle == .verteilen else { return [] }
-        return Einstellungen.personen.map { Empfaengerwahl(id: $0.key, name: $0.value) }.sorted { ($0.name, $0.id) < ($1.name, $1.id) }
+        return Einstellungen.personen.map { Empfaengerwahl(id: $0.key, name: $0.value) }
+            // Der eigene Rückblick zuletzt: Ein Widget ohne Wahl zeigt den ersten Eintrag und soll nicht umspringen.
+            .sorted { ($0.id == Eigenwidget.id ? 1 : 0, $0.name, $0.id) < ($1.id == Eigenwidget.id ? 1 : 0, $1.name, $1.id) }
     }
 }
 
@@ -69,6 +76,7 @@ struct Anbieter: AppIntentTimelineProvider {
         // Bei zähem Netz lieber zeigen, was schon da ist, als gar nichts.
         await withTaskGroup(of: Void.self) { gruppe in
             gruppe.addTask {
+                if person?.id == Eigenwidget.id { return }     // die App hat vorgesorgt
                 if let person { try? await Abholer.widget(person.id).hole(nurHeute: true) }
                 else { try? await Abholer.empfang()?.hole(nurHeute: true) }
             }
@@ -81,12 +89,14 @@ struct Anbieter: AppIntentTimelineProvider {
             .filter { FileManager.default.fileExists(atPath: ablage.bild($0.1.id).path) }
         guard !alle.isEmpty else {
             return Eintrag(date: jetzt, titel: person?.name ?? "Weißt du noch?",
-                           zeile: person == nil ? "Antippen für die Erinnerung von heute" : "Für heute ist noch nichts in der iCloud")
+                           zeile: person == nil ? "Antippen für die Erinnerung von heute" : person?.id == Eigenwidget.id
+                               ? "Öffne die App einmal, dann kommen neue Fotos" : "Für heute ist noch nichts in der iCloud")
         }
         let (titel, a) = alle[Calendar.current.component(.hour, from: jetzt) % alle.count]
         let datum = a.tag.text("d. MMMM yyyy")
         return Eintrag(date: jetzt, titel: titel, zeile: person.map { "\($0.name) · \(datum)" } ?? datum,
-                       bild: Self.verkleinert(ablage.bild(a.id), kante: kante))
+                       bild: Self.verkleinert(ablage.bild(a.id), kante: kante),
+                       ziel: person.flatMap { URL(string: "weisstdunoch://person/\($0.id)/\(a.id)") })
     }
 
     /// Klein gelesen: iOS bricht Widgets ab rund 30 MB Arbeitsspeicher ab.
@@ -118,6 +128,7 @@ struct WidgetAnsicht: View {
         .foregroundStyle(.white)
         .shadow(color: .black.opacity(0.5), radius: 3)
         .frame(maxWidth: .infinity, alignment: .leading)
+        .widgetURL(eintrag.ziel)
         .containerBackground(for: .widget) {
             ZStack {
                 LinearGradient(colors: [Color(red: 0.48, green: 0.36, blue: 0.88), Color(red: 0.11, green: 0.08, blue: 0.31)],

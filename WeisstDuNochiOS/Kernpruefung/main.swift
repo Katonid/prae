@@ -56,4 +56,19 @@ v = Plan.vereint(eigenes: blatt([f(2021, 12, 30, "neu")]), vorhanden: blatt([ers
 pruefe("Genauer Treffer verdrängt den Ersatz", v.aufnahmen.map(\.id) == ["neu"])
 let hin = try! JSONDecoder().decode(Tagesblatt.self, from: JSONEncoder().encode(v))
 pruefe("JSON hin und zurück", hin == v)
+
+// Wunsch des Nutzers (31.12.2026): An einem leeren Tag bleibt das Foto des Vortages.
+var bleibtStehen = true
+let duenn = [f(2019, 1, 5, "a"), f(2021, 2, 28, "b"), f(2020, 2, 29, "c"), f(2018, 7, 1, "d"), f(2022, 7, 1, "e"), f(2015, 12, 28, "g")]
+for n in 0..<800 {
+    let t = Kalendertag(2026, 12, 31).verschoben(um: n), b = Plan.blatt(fuer: t, aus: duenn), davor = Plan.blatt(fuer: t.verschoben(um: -1), aus: duenn)
+    if b.abstand > 0, Set(b.aufnahmen.map(\.id)) != Set(davor.aufnahmen.map(\.id)) { bleibtStehen = false }
+}
+pruefe("Leerer Tag zeigt weiter die Fotos des Vortages", bleibtStehen)
+let uebersicht = Jahresuebersicht(duenn)
+pruefe("366 Tage im Jahr", Set(Jahrestag.alle).count == 366)
+pruefe("Übersicht zählt je Tag, jüngste zuerst", uebersicht.tage[Jahrestag(monat: 7, tag: 1)]?.map(\.id) == ["e", "d"])
+pruefe("Belegte und leere Tage ergeben das Jahr", uebersicht.fehlende.count == 366 - 5 && uebersicht.luecken.map(\.anzahl).reduce(0, +) == 366 - 5)
+pruefe("Lücken zusammengefasst", uebersicht.luecken.first?.text == "1. Januar bis 4. Januar" && uebersicht.luecken.last?.text == "29. Dezember bis 31. Dezember")
+pruefe("Ersatz über den Jahreswechsel", uebersicht.ersatz(fuer: Jahrestag(monat: 1, tag: 2)) == Jahrestag(monat: 12, tag: 28))
 exit(fehler == 0 ? 0 : 1)

@@ -10,7 +10,10 @@ final class Verteiler {
 
     struct Empfaenger: Identifiable {
         let id: String
-        let wolke: any Wolke
+        /// Beim eigenen Rückblick die Mediathek, sonst die iCloud.
+        let quelle: any Quelle
+        var wolke: (any Wolke)? { quelle as? any Wolke }
+        var istEigen: Bool { id == Eigen.id }
         var person: Person
         var zustand = "Wird geprüft …"
         var fehler = false
@@ -18,6 +21,7 @@ final class Verteiler {
     }
 
     private(set) var empfaenger: [Empfaenger] = []
+    private(set) var eigen: Empfaenger?
     private(set) var geladen = false
     private(set) var laeuft = false
     var meldung: String?
@@ -79,6 +83,7 @@ final class Verteiler {
             if Mediathek.erlaubt, beobachter == nil {
                 beobachter = Fotobeobachter { Task { @MainActor in Verteiler.shared.laufeBald() } }
             }
+            await versorgeEigen()
             do { try await ladeEmpfaenger() } catch {
                 // Schon Bekanntes bleibt stehen; eine kurze Störung meldet sich nicht bei jedem Versuch.
                 if Geduld.voruebergehend(error) { spaeterNochmal() }
@@ -110,7 +115,7 @@ final class Verteiler {
         for (id, w) in wolken {
             guard let d = try await w.hole([Namen.person])[Namen.person]?.daten,
                   let p = try? JSONDecoder().decode(Person.self, from: d) else { continue }
-            var e = empfaenger.first { $0.id == id } ?? Empfaenger(id: id, wolke: w, person: p)
+            var e = empfaenger.first { $0.id == id } ?? Empfaenger(id: id, quelle: w, person: p)
             e.person = p
             neu.append(e)
         }
@@ -121,7 +126,9 @@ final class Verteiler {
 
     /// Wer entfernt ist, verschwindet auch aus dem Widget, samt Fotos.
     private func merkeFuerWidget() {
-        let neu = Dictionary(empfaenger.map { ($0.id, $0.person.name) }, uniquingKeysWith: { a, _ in a })
+        // Solange die iCloud noch nicht gelesen ist, bleiben die bekannten Personen stehen.
+        var neu = geladen ? Dictionary(empfaenger.map { ($0.id, $0.person.name) }, uniquingKeysWith: { a, _ in a }) : Einstellungen.personen
+        neu[Eigen.id] = eigen?.person.name
         guard neu != Einstellungen.personen else { return }
         Einstellungen.personen = neu
         for u in (try? FileManager.default.contentsOfDirectory(at: Einstellungen.ordner, includingPropertiesForKeys: nil)) ?? []
@@ -134,6 +141,7 @@ final class Verteiler {
     // MARK: Verteilen
 
     private func versorge(_ e: Empfaenger, voraus: Int) async {
+        guard let wolke = e.wolke else { return }
         guard Mediathek.erlaubt else { return setze(e.id, "Kein voller Zugriff auf die Fotos.", fehler: true) }
         guard let albumID = albumHier(e) else {
             return setze(e.id, "Das Album „\(e.person.albumTitel)“ gibt es auf diesem Gerät nicht.", fehler: true, albumFehlt: true)
@@ -152,7 +160,7 @@ final class Verteiler {
                 return (blaetter, Dictionary(fest.map { ($0.value, $0.key) }, uniquingKeysWith: { a, _ in a }))
             }.value
 
-            let vorhanden = try await e.wolke.alle()
+            let vorhanden = try await wolke.alle()
             // Ein plötzlich leeres Album ist eher ein laufender Abgleich von „Fotos" als Absicht.
             // Dann bleibt in der Cloud alles stehen. Wer wirklich leeren will, entfernt die Person.
             if ortlich.isEmpty, vorhanden.keys.contains(where: { $0.hasPrefix("foto-") }) {
@@ -179,27 +187,27 @@ final class Verteiler {
                     let bis = !vonHinten && i > Fenster.zurueck + 1 ? " Versorgt bis \(plan[i - 1].tag.text("d. MMMM yyyy"))." : ""
                     setze(e.id, "Lädt hoch: \(versucht.count) von \(anzahl).\(bis)")
                     try await freieBahn()
-                    switch try await lade(a, ortlich[a.id], e.wolke) {
+                    switch try await lade(a, ortlich[a.id], wolke) {
                     case .geladen: da.insert(Namen.foto(a.id))
                     case .schonDa:
                         da.insert(Namen.foto(a.id))
                         if !mac, i > Fenster.zurueck + Fenster.zuerst { vonHinten = true }
                     case .misslungen: misslungen += 1
                     }
-                    if versucht.count % 10 == 0, !wartend.isEmpty { try await e.wolke.speichere(wartend); wartend = [:] }
+                    if versucht.count % 10 == 0, !wartend.isEmpty { try await wolke.speichere(wartend); wartend = [:] }
                 }
                 plan[i].aufnahmen.removeAll { !da.contains(Namen.foto($0.id)) }
                 let daten = try schreiber.encode(plan[i]), name = Namen.tag(plan[i].tag)
                 if vorhanden[name] != daten { wartend[name] = daten }
             }
             try await freieBahn()
-            try await e.wolke.speichere(wartend)
+            try await wolke.speichere(wartend)
 
             guard voraus == Fenster.voraus else { return }
             // Weg kommt, was nicht mehr im Album ist, dazu Tagesblätter älter als zehn Tage.
             let gebraucht = Set(plan.map { Namen.tag($0.tag) } + plan.flatMap(\.aufnahmen).map { Namen.foto($0.id) } + [Namen.person])
             let weg = da.subtracting(gebraucht)
-            if !weg.isEmpty { try await e.wolke.loesche(Array(weg)) }
+            if !weg.isEmpty { try await wolke.loesche(Array(weg)) }
 
             let bis = plan.last!.tag.text("d. MMMM yyyy")
             if plan.allSatisfy(\.aufnahmen.isEmpty) {
@@ -227,15 +235,63 @@ final class Verteiler {
         let ordner = URL.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: ordner) }
-        guard let paket = try? await Mediathek.packe(ortlich, live: a.istLive, in: ordner) else { return .misslungen }
+        guard let paket = try? await Mediathek.packe(ortlich, in: ordner) else { return .misslungen }
         try await wolke.speichere(Namen.foto(a.id), daten: Data(), bild: paket.bild, film: paket.film)
         return .geladen
+    }
+
+    // MARK: Eigener Rückblick
+
+    /// Liest nur die Mediathek; geht auch ohne Internet und ohne iCloud.
+    private func versorgeEigen() async {
+        ladeEigen()
+        guard let e = eigen, !e.fehler, let album = albumHier(e) else { return }
+        await Task.detached { await Eigen.fuelleWidget(album: album) }.value
+    }
+
+    func finde(_ id: String) -> Empfaenger? { id == Eigen.id ? eigen : empfaenger.first { $0.id == id } }
+
+    func ladeEigen() {
+        defer { merkeFuerWidget() }
+        guard let p = Eigen.person else { eigen = nil; return }
+        var e = Empfaenger(id: Eigen.id, quelle: Mediathekquelle(album: ""), person: p)
+        if !Mediathek.erlaubt {
+            (e.zustand, e.fehler) = ("Kein voller Zugriff auf die Fotos.", true)
+        } else if let album = albumHier(e) {
+            e = Empfaenger(id: Eigen.id, quelle: Mediathekquelle(album: album), person: p)
+            e.zustand = "Kommt direkt aus deinen Fotos. Es wird nichts hochgeladen."
+        } else {
+            (e.zustand, e.fehler, e.albumFehlt) = ("Das Album „\(p.albumTitel)“ gibt es auf diesem Gerät nicht.", true, true)
+        }
+        eigen = e
+    }
+
+    func waehleEigen(_ album: Album) {
+        Eigen.person = beschreibe(Eigen.name, album, id: Eigen.id)
+        ladeEigen()
+        Task { await versorgeEigen() }
+    }
+
+    func entferneEigen() {
+        Eigen.person = nil
+        Ablage("Vorschau-" + Eigen.id).leere()
+        ladeEigen()
+    }
+
+    /// Verteilte Aufnahme → Foto in der Mediathek dieses Geräts.
+    func ortlicheKennung(_ id: String, _ e: Empfaenger) async -> String? {
+        if e.istEigen { return Eigen.ortlich(id) }
+        guard let albumID = albumHier(e) else { return nil }
+        return await Task.detached {
+            guard let a = Mediathek.album(albumID) else { return nil }
+            return Mediathek.festeKennungen(Mediathek.aufnahmen(in: a).map(\.id)).first { $0.value == id }?.key
+        }.value
     }
 
     // MARK: Album
 
     /// Die örtliche Wahl gilt nur, solange niemand auf einem anderen Gerät das Album gewechselt hat.
-    private func albumHier(_ e: Empfaenger) -> String? {
+    func albumHier(_ e: Empfaenger) -> String? {
         let marke = e.person.album + "|" + e.person.albumTitel
         if let w = Einstellungen.ablage.stringArray(forKey: "album-" + e.id), w.count == 2, w[0] == marke, Mediathek.album(w[1]) != nil { return w[1] }
         return Mediathek.sucheAlbum(kennung: e.person.album, titel: e.person.albumTitel)
@@ -264,7 +320,7 @@ final class Verteiler {
             var p = e.person
             if let album { p = beschreibe(name, album, id: e.id) }
             p.name = name
-            try await e.wolke.speichere(Namen.person, daten: try JSONEncoder().encode(p), bild: nil, film: nil)
+            try await e.wolke?.speichere(Namen.person, daten: try JSONEncoder().encode(p), bild: nil, film: nil)
             Task { await laufe() }
             return true
         } catch { meldung = Fehlertext.von(error); return false }
@@ -272,7 +328,7 @@ final class Verteiler {
 
     /// Löscht den Bereich samt Freigabe. Die Fotos in der Mediathek bleiben unberührt.
     func entferne(_ e: Empfaenger) async {
-        guard let w = e.wolke as? CKWolke else { return }
+        guard let w = e.quelle as? CKWolke else { return }
         do {
             _ = try await w.datenbank.deleteRecordZone(withID: w.zone)
             empfaenger.removeAll { $0.id == e.id }
@@ -287,9 +343,10 @@ final class Verteiler {
         }
         do {
             try await Mediathek.fuegeHinzu(ids, zu: album)
+            let wer = e.istEigen ? "Du siehst" : "\(e.person.name) sieht"
             meldung = ids.count == 1
-                ? "Ein Foto ist jetzt im Album „\(album.localizedTitle ?? "")“. \(e.person.name) sieht es an seinem Jahrestag."
-                : "\(ids.count) Fotos sind jetzt im Album „\(album.localizedTitle ?? "")“. \(e.person.name) sieht jedes an seinem Jahrestag."
+                ? "Ein Foto ist jetzt im Album „\(album.localizedTitle ?? "")“. \(wer) es an seinem Jahrestag."
+                : "\(ids.count) Fotos sind jetzt im Album „\(album.localizedTitle ?? "")“. \(wer) jedes an seinem Jahrestag."
             await laufe()
         } catch { meldung = Fehlertext.von(error) }
     }
