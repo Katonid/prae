@@ -101,17 +101,15 @@ private struct Kachel: View {
         _quelle = State(initialValue: Quelle(kamera, klein: true))
     }
 
-    private var laeuft: Bool { zuSehen && !ruht && kamera.art != .web }
+    private var laeuft: Bool { zuSehen && !ruht && kamera.stoerung == nil }
 
     var body: some View {
         Button(action: oeffne) {
             QuelleView(quelle: quelle)
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .overlay {
-                    if kamera.art == .web {
-                        Label(kamera.stoerung == nil ? "Zum Ansehen öffnen" : "Zurzeit ohne Bild",
-                              systemImage: kamera.stoerung == nil ? "play.circle" : "video.slash")
-                            .font(.headline)
+                    if kamera.stoerung != nil {
+                        Label("Zurzeit ohne Bild", systemImage: "video.slash").font(.headline)
                     } else if quelle.zustand == .ausgefallen {
                         Label("Gerade kein Bild", systemImage: "video.slash")
                     } else if quelle.zustand == .laedt {

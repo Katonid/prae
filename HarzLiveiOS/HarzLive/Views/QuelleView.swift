@@ -32,7 +32,9 @@ struct QuelleView: View {
                 }
                 if let web = quelle.web {
                     // Der Player zieht das Bild sonst auf das ganze Hochformat.
-                    WebAnsicht(adresse: web).aspectRatio(16 / 9, contentMode: .fit)
+                    WebAnsicht(adresse: web, bedienbar: !quelle.klein)
+                        .aspectRatio(16 / 9, contentMode: .fit)
+                        .allowsHitTesting(!quelle.klein)
                 } else if let player = quelle.player {
                     // Auf üblichen Bildschirmen ganz füllen, der Beschnitt bleibt klein.
                     Videoebene(player: player, fuellen: quelle.klein || (1.5...2.0).contains(seiten))
@@ -106,7 +108,8 @@ struct Videoebene: NSViewRepresentable {
 
 struct WebAnsicht: NSViewRepresentable {
     let adresse: URL
-    func makeNSView(context: Context) -> WKWebView { .fuerPlayer(adresse) }
+    let bedienbar: Bool
+    func makeNSView(context: Context) -> WKWebView { WKWebView.fuerPlayer(adresse, bedienbar) }
     func updateNSView(_ v: WKWebView, context: Context) {}
 }
 #else
@@ -129,7 +132,8 @@ struct Videoebene: UIViewRepresentable {
 
 struct WebAnsicht: UIViewRepresentable {
     let adresse: URL
-    func makeUIView(context: Context) -> WKWebView { .fuerPlayer(adresse) }
+    let bedienbar: Bool
+    func makeUIView(context: Context) -> WKWebView { WKWebView.fuerPlayer(adresse, bedienbar) }
     func updateUIView(_ v: WKWebView, context: Context) {}
 }
 #endif
@@ -141,15 +145,39 @@ private extension AVPlayerLayer {
     }
 }
 
+/// In der Kachel gehört der Tipp der Kachel, nicht dem Player.
+private final class StilleWebView: WKWebView {
+    #if os(macOS)
+    override func hitTest(_ point: NSPoint) -> NSView? { nil }
+    override func scrollWheel(with event: NSEvent) { nextResponder?.scrollWheel(with: event) }
+    #endif
+}
+
 private extension WKWebView {
-    static func fuerPlayer(_ adresse: URL) -> WKWebView {
+    /// Stößt den Player an, bis er einmal läuft. Danach gilt, was der Nutzer drückt.
+    static let anstoss = """
+    (() => { let n = 0; const t = setInterval(() => {
+      const v = document.querySelector("video");
+      if (v && !v.paused && v.currentTime > 0 || ++n > 40) return clearInterval(t);
+      if (v && v.paused) { v.muted = true; v.play().catch(() => {}); }
+    }, 500); })();
+    """
+
+    static func fuerPlayer(_ adresse: URL, _ bedienbar: Bool) -> WKWebView {
         let c = WKWebViewConfiguration()
         c.websiteDataStore = .nonPersistent()
         c.mediaTypesRequiringUserActionForPlayback = []
         #if os(iOS)
         c.allowsInlineMediaPlayback = true
         #endif
-        let v = WKWebView(frame: .zero, configuration: c)
+        c.userContentController.addUserScript(
+            WKUserScript(source: anstoss, injectionTime: .atDocumentEnd, forMainFrameOnly: false))
+        let v = bedienbar ? WKWebView(frame: .zero, configuration: c) : StilleWebView(frame: .zero, configuration: c)
+        #if os(iOS)
+        v.isUserInteractionEnabled = bedienbar
+        v.isOpaque = false
+        v.backgroundColor = .clear
+        #endif
         v.load(URLRequest(url: adresse))
         return v
     }
