@@ -7,7 +7,6 @@
 // mjpeg: Bild, das der Server fortlaufend erneuert.
 // farben: Stimmung der Karte und des Himmels, solange kein Umgebungslicht läuft.
 // tippen: Der Player startet oft erst nach einem Tipp.
-const LUCHSE = "https://www.nationalpark-harz.de/luchsprojekt/de/luchse-erleben/luchsgehege-cam/";
 const BOCKSBERG = "https://www.erlebnisbocksberg.de/service-kontakt/webcams/";
 
 // 36 = volle Auflösung (bis 4K, rund 2 MB), 37 = 720 Pixel breit.
@@ -25,28 +24,22 @@ const KAMERAS = [
   { id: "braunlage", farben: ["#6a4fa3", "#f09a72"], ort: "Braunlage", blick: "Vom The Hearts Hotel über den Ort, Kamera schwenkt", tippen: true,
     player: "https://rtsp.me/embed/63ZYyHQr/",
     seite: "https://theheartshotel.com/webcam/" },
-  { id: "wernigerode", farben: ["#a8443f", "#f2b765"], ort: "Wernigerode", blick: "Marktplatz und Rathaus", tippen: true,
-    player: "https://start.video-stream-hosting.de/player.html?serverip=62.113.221.6&serverapp=stadtverwaltungWernigerrode-live&live=1&autostart=1&stream1080p=camera1.stream",
+  { id: "wernigerode", farben: ["#a8443f", "#f2b765"], ort: "Wernigerode", blick: "Marktplatz und Rathaus",
+    stream: "https://h058.video-stream-hosting.de/stadtverwaltungWernigerrode-live/_definst_/mp4:camera1.stream/playlist.m3u8",
+    player: "https://start.video-stream-hosting.de/player.html?serverip=62.113.221.6&serverapp=stadtverwaltungWernigerrode-live&live=1&autostart=1&mute=1&stream1080p=camera1.stream",
     seite: "https://www.hotel-weisser-hirsch.de/webcam-wernigerode/" },
   { id: "bad-harzburg", farben: ["#2f7fa8", "#e8c07a"], ort: "Bad Harzburg", blick: "Baumschwebebahn am Burgberg",
     stream: "https://cdn.livespotting.com/vpu/gu43zuoj/y9d76k31_720.m3u8",
     player: "https://player.livespotting.com/?alias=abpb2stm&ch=y9d76k31",
     seite: "https://www.bad-harzburg.de/aktuell/webcam" },
   { id: "blankenburg", farben: ["#3d74c9", "#e2825a"], ort: "Blankenburg", blick: "Großes Schloss und Bergkirche",
+    stream: "https://stream.netco.de/LiveApp/streams/SH9Aq4qST1vCrByc21091825466024.m3u8",
     player: "https://stream.netco.de/LiveApp/play.html?name=SH9Aq4qST1vCrByc21091825466024&playOrder=hls",
     seite: "https://3427e25m43.bautvplus.de/live" },
   { id: "eisleben", farben: ["#b8623a", "#7fa6dc"], ort: "Eisleben", blick: "Marktplatz, am östlichen Harzrand",
     stream: "https://cdn.livespotting.com/vpu/bjanq64x/paxsubp4.m3u8",
     player: "https://player.livespotting.com/?alias=h3wxf7kr&ch=paxsubp4",
     seite: "https://www.eisleben.eu/webcam" },
-  { id: "luchs-gross", farben: ["#8a5a3c", "#e0b070"], ort: "Luchse, großes Gehege", blick: "Rabenklippe bei Bad Harzburg",
-    stream: "https://webcam2.heuer-und-sack.de/LG2_2160p/index.m3u8",
-    player: "https://webcam2.heuer-und-sack.de/LG2_2160p/",
-    seite: LUCHSE },
-  { id: "luchs-klein", farben: ["#7a4f5c", "#d99a6a"], ort: "Luchse, kleines Gehege", blick: "Rabenklippe bei Bad Harzburg",
-    stream: "https://webcam2.heuer-und-sack.de/LG4_2160p/index.m3u8",
-    player: "https://webcam2.heuer-und-sack.de/LG4_2160p/",
-    seite: LUCHSE },
   { id: "miniaturenpark", farben: ["#a3436b", "#f0c05a"], ort: "Miniaturenpark", blick: "Bürgerpark Wernigerode",
     mjpeg: "https://www.buerger-und-miniaturenpark-wr.de/videostream/grabber.php",
     seite: "https://www.buerger-und-miniaturenpark-wr.de/de/besucherinformationen/webcam.html" },
@@ -122,7 +115,7 @@ const KAMERAS = [
     seite: "https://altenau-harz.com/" },
   { id: "rabenklippe", farben: ["#c08040", "#8098d0"], ort: "Rabenklippe", blick: "Über das Eckertal zum Brocken",
     foto: "https://www.luchsprojekt-harz.de/rabenklippe_cam", takt: 15, neu: "alle paar Sekunden neu",
-    seite: LUCHSE },
+    seite: "https://www.nationalpark-harz.de/luchsprojekt/de/luchse-erleben/luchsgehege-cam/" },
   { id: "bad-sachsa", farben: ["#565c80", "#8a8fb0"], ort: "Bad Sachsa", blick: "Ortskamera",
     stoerung: "Am 31.12.2026 meldete diese Kamera „nicht verfügbar“. Sie bleibt in der Liste, falls sie zurückkommt.",
     player: "https://ipcamlive.com/player/player.php?alias=badsachsa&autoplay=1&mute=1",
