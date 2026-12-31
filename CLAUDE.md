@@ -238,6 +238,7 @@ gilt.
 | Kontaktwandler (Web) | `kontaktwandler/` | `FASSUNG` in `sw.js`, `einzeldatei.html` neu bauen |
 | Weißt du noch? (Fotos vom selben Tag früherer Jahre; Python auf der DiskStation) | `weisst-du-noch/` | `FASSUNG` in `abholen.py`, `weisst-du-noch.zip` neu bauen |
 | Klassenraum (Web) | `klassenraum/` | — |
+| Harz live (Web, Webcams im Harz) | `harz-webcams/` | `FASSUNG` in `app.js` + `?v=` in `index.html` |
 | Container-Finder (Web) | `container-finder/` | `FASSUNG` in `sw.js` + `js/app.js` |
 | Rufnummer-Detektiv (Web) | `rufnummer/` | `FASSUNG` in `sw.js` + `js/app.js` |
 | Fehlerdetektive (Web) | `fehlerdetektive/` | Fassung in der Fußzeile von `index.html` |

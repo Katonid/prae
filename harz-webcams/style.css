@@ -1,0 +1,48 @@
+:root {
+  color-scheme: dark;
+  --grund: #14201b; --flaeche: #1e2e27; --linie: #35493f;
+  --text: #eef3ef; --leise: #a9bab0; --akzent: #f2b84b;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+body {
+  margin: 0; background: var(--grund); color: var(--text);
+  font: 1rem/1.45 -apple-system, system-ui, "Segoe UI", sans-serif;
+  padding: env(safe-area-inset-top) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+}
+header, main, footer { max-width: 1280px; margin-inline: auto; }
+header { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 0; }
+h1 { font-size: 1.35rem; margin: 0; }
+h2 { font-size: 1.15rem; margin: 0; }
+p { margin: 0; }
+a { color: var(--akzent); }
+button {
+  font: inherit; color: inherit; background: var(--flaeche);
+  border: 1px solid var(--linie); border-radius: 10px; min-height: 44px; cursor: pointer;
+}
+button:focus-visible, a:focus-visible { outline: 3px solid var(--akzent); outline-offset: 2px; }
+.ansicht { display: flex; }
+.ansicht button { padding: 0 14px; font-size: .92rem; }
+.ansicht button:first-child { border-radius: 10px 0 0 10px; }
+.ansicht button:last-child { border-radius: 0 10px 10px 0; border-left: 0; }
+.ansicht [aria-pressed="true"] { background: var(--akzent); color: #20180a; border-color: var(--akzent); }
+.bild { background: #000; aspect-ratio: 16 / 9; border-radius: 12px; overflow: hidden; }
+/* Auf breiten, flachen Schirmen soll die Leiste unter dem Bild sichtbar bleiben. */
+#buehne { width: min(100%, calc((100dvh - 190px) * 16 / 9)); min-width: min(100%, 480px); margin-inline: auto; }
+iframe, video { display: block; width: 100%; height: 100%; border: 0; }
+.leiste { display: flex; align-items: center; gap: 8px; margin-top: 12px; }
+.leiste button { width: 48px; flex: none; font-size: 1.4rem; line-height: 1; }
+.titel { flex: 1; min-width: 0; }
+.titel p, .hinweis, .weitere p, footer { color: var(--leise); }
+.hinweis { margin-top: 8px; font-size: .92rem; }
+#auswahl { display: grid; grid-template-columns: repeat(auto-fill, minmax(155px, 1fr)); gap: 8px; margin-top: 16px; }
+#auswahl button { text-align: left; padding: 10px 12px; display: flex; flex-direction: column; justify-content: flex-start; }
+#auswahl span { font-size: .84rem; color: var(--leise); }
+#auswahl [aria-current] { border-color: var(--akzent); box-shadow: inset 0 0 0 1px var(--akzent); }
+#auswahl .gestoert strong { color: var(--leise); }
+#alle { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr)); gap: 14px; }
+#alle article button { width: 100%; margin-top: 6px; font-weight: 600; }
+.weitere { margin-top: 28px; padding-top: 16px; border-top: 1px solid var(--linie); }
+.weitere ul { margin: 8px 0 0; padding-left: 20px; }
+.weitere li { padding: 4px 0; }
+footer { margin-top: 24px; font-size: .84rem; }
