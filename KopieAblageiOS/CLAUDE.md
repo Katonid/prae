@@ -20,7 +20,8 @@
   große Seitenübersicht, Teilen neu: 1.0.7 (8); Datum aus dem
   Dokument + Fragesuche (KI), Bildschirm bleibt beim Scannen an,
   Umbenennen per langem Druck: 1.0.8 (9); Mac-Fassung (Catalyst):
-  1.0.9 (10); geteilte Ordner: 1.0.10 (11).
+  1.0.9 (10); geteilte Ordner: 1.0.10 (11);
+  Einladen statt Kopie: 1.0.11 (12).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - **iCloud seit 1.0.1** (Ansage des Nutzers, 12/2026: „iCloud-Abgleich ist
@@ -560,6 +561,31 @@ mit anderen Personen teile, beziehungsweise diese Ordner mit mir teilen."
 - Originalfotos bleiben im eigenen Behälter; ein Dokument, das jemand
   anderes in den geteilten Ordner gelegt hat, wird aus dem PDF
   nachbearbeitet.
+
+## Einladen statt Kopie (Lehre 1.0.11)
+
+Rückmeldung des Nutzers zu 1.0.10: „Das Teilen scheint zu funktionieren,
+aber das Annehmen nicht. Über WhatsApp kommt eine ZIP-Datei an … über
+Nachrichten lässt sich der Anhang nicht speichern … AirDrop fehlgeschlagen."
+Ursache: Das Teilen-Fenster steht bei einer iCloud-Drive-Ordner-URL oben
+auf **„Kopie senden"** — dann geht der Ordner als Kopie (ZIP) hinaus, nicht
+als Einladung. „Zusammenarbeiten" lässt sich über öffentliche Schnittstellen
+NICHT vorwählen (ohne CloudKit). Seit 1.0.11:
+
+- „Personen einladen" öffnet erst `Views/EinladenView.swift`: Schritte
+  („Kopie senden" antippen → „Zusammenarbeiten", Freigabe, für WhatsApp
+  „Link kopieren"), Hinweis „eine Einladung ist immer ein Link", Knopf
+  „Teilen-Fenster öffnen" und „In der Dateien-App zeigen"
+  (`shareddocuments://` des Elternordners; Mac: Finder), Schritte für die
+  eingeladene Person.
+- Ein Ordner „Auf meinem iPhone" ist nicht teilbar: „Neuer geteilter
+  Ordner" lehnt einen Ort außerhalb von iCloud ab
+  (`Ordnerfehler.nichtInICloud`, `isUbiquitousItem`); die Mappe sagt
+  „nicht in iCloud – nicht teilbar", der Einladen-Knopf ist dann grau.
+- Nicht gesehen: ob „Zusammenarbeiten" für Ordner in diesem Fenster
+  überhaupt erscheint (in der Dateien-App gibt es das sicher) und ob
+  `shareddocuments://` mit einem iCloud-Drive-Pfad den richtigen Ordner
+  öffnet.
 
 ## Tests ohne iPhone
 

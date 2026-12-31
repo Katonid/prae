@@ -34,6 +34,7 @@ struct AblageInhalt: View {
     @State private var einladen: String?
     @State private var trennen: String?
     @State private var hilfe = false
+    @State private var einladenOffen: Einladung?
     @State private var neuerName = ""
     @State private var aufloesen: String?
     @State private var fehler: String?
@@ -237,10 +238,10 @@ struct AblageInhalt: View {
                isPresented: Binding(get: { einladen != nil }, set: { if !$0 { einladen = nil } })) {
             Button("Später", role: .cancel) {}
             Button("Personen einladen") {
-                if let e = einladen { Teilen.datei(ablage.url(fuer: e)) }
+                if let e = einladen { einladenOffen = Einladung(pfad: e) }
             }
         } message: {
-            Text("Lade jetzt ein, wer den Ordner mitbenutzen soll. Im Teilen-Fenster „Zusammenarbeiten“ wählen und dann z. B. Nachrichten oder Mail.")
+            Text("Lade jetzt ein, wer den Ordner mitbenutzen soll. Die App zeigt dir, worauf es im Teilen-Fenster ankommt.")
         }
         .confirmationDialog("Verbindung zu „\(Ordnerpfad.name(trennen ?? Ordnerpfad.wurzel))“ trennen?",
                             isPresented: Binding(get: { trennen != nil }, set: { if !$0 { trennen = nil } }),
@@ -255,6 +256,7 @@ struct AblageInhalt: View {
             Text("Der Ordner und alles darin bleiben in iCloud Drive erhalten, auch für alle anderen. Nur diese App zeigt ihn auf diesem Gerät nicht mehr – du kannst ihn jederzeit wieder verbinden.")
         }
         .sheet(isPresented: $hilfe) { TeilenHilfe() }
+        .sheet(item: $einladenOffen) { e in EinladenView(pfad: e.pfad).environment(ablage) }
         .alert("Ordner umbenennen", isPresented: Binding(get: { umbenennen != nil }, set: { if !$0 { umbenennen = nil } })) {
             TextField("Name", text: $ordnerName)
             Button("Abbrechen", role: .cancel) {}
@@ -340,7 +342,7 @@ struct AblageInhalt: View {
     private func ordnerMenue(_ o: String) -> some View {
         if Ordnerpfad.istGeteilteWurzel(o) {
             Button("Personen einladen …", systemImage: "person.crop.circle.badge.plus") {
-                Teilen.datei(ablage.url(fuer: o))
+                einladenOffen = Einladung(pfad: o)
             }
             Button("So funktioniert das Teilen", systemImage: "questionmark.circle") { hilfe = true }
             Button("Verbindung trennen", systemImage: "xmark.circle", role: .destructive) { trennen = o }
@@ -419,6 +421,7 @@ struct OrdnerView: View {
     @Environment(Ablage.self) private var ablage
     @Environment(\.dismiss) private var dismiss
     @State private var suche = ""
+    @State private var einladenOffen: Einladung?
 
     var body: some View {
         ScrollView {
@@ -435,12 +438,13 @@ struct OrdnerView: View {
             if Ordnerpfad.istGeteilteWurzel(pfad) {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("Personen einladen", systemImage: "person.crop.circle.badge.plus") {
-                        Teilen.datei(ablage.url(fuer: pfad), anker: .obenRechts)
+                        einladenOffen = Einladung(pfad: pfad)
                     }
                 }
             }
         }
         .refreshable { ablage.neuLaden() }
+        .sheet(item: $einladenOffen) { e in EinladenView(pfad: e.pfad).environment(ablage) }
         .onChange(of: ablage.ordnerListe) { _, liste in
             // Umbenannt, verschoben oder aufgelöst (auch auf einem anderen
             // Gerät): Den Ordner gibt es hier nicht mehr.
@@ -616,10 +620,10 @@ struct TeilenHilfe: View {
                 Section("Einen Ordner teilen") {
                     schritt(1, "Ordner-Symbol oben in der Ablage → „Neuer geteilter Ordner …“, Namen eingeben.")
                     schritt(2, "Ort wählen – am einfachsten „iCloud Drive“ – und „Öffnen“ tippen.")
-                    schritt(3, "„Personen einladen“ → „Zusammenarbeiten“ → z. B. Nachrichten oder Mail.")
+                    schritt(3, "„Personen einladen“ → im Teilen-Fenster oben „Kopie senden“ antippen und auf „Zusammenarbeiten“ umstellen → dann Nachrichten, Mail oder „Link kopieren“.")
                 }
                 Section("Einen Ordner annehmen, den jemand mit dir teilt") {
-                    schritt(1, "Die Einladung öffnen – der Ordner liegt danach in deinem iCloud Drive.")
+                    schritt(1, "Den Einladungs-Link antippen (es ist ein Link, keine Datei) und „Öffnen“ – der Ordner liegt danach in deinem iCloud Drive.")
                     schritt(2, "Ordner-Symbol oben in der Ablage → „Geteilten Ordner verbinden …“.")
                     schritt(3, "In iCloud Drive den Ordner wählen und „Öffnen“ tippen.")
                 }

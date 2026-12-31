@@ -595,9 +595,10 @@ final class Ablage {
     }
 
     enum Ordnerfehler: LocalizedError {
-        case keinName, inSichSelbst, nichtGeladen, geteilt, nichtVerbunden, inDerAblage
+        case keinName, inSichSelbst, nichtGeladen, geteilt, nichtVerbunden, inDerAblage, nichtInICloud
         var errorDescription: String? {
             switch self {
+            case .nichtInICloud: "Dieser Ort liegt auf dem Gerät, nicht in iCloud Drive. Von dort lässt sich ein Ordner nur als Kopie verschicken, nicht teilen. Wähle als Ort „iCloud Drive“."
             case .geteilt: "Ein geteilter Ordner liegt nicht in der Ablage, sondern in iCloud Drive. Umbenennen oder verschieben lässt er sich in der Dateien-App; hier kannst du nur die Verbindung trennen."
             case .nichtVerbunden: "Der geteilte Ordner ist gerade nicht erreichbar. Vielleicht wurde er nicht mehr geteilt oder umbenannt – verbinde ihn neu."
             case .inDerAblage: "Dieser Ordner gehört schon zur Ablage. Geteilt werden Ordner, die außerhalb von „Kopie & Ablage“ in iCloud Drive liegen."
@@ -667,7 +668,9 @@ final class Ablage {
             u.removeAllCachedResourceValues()
             let w = try? u.resourceValues(forKeys: [.ubiquitousItemIsSharedKey, .ubiquitousSharedItemCurrentUserRoleKey,
                                                     .ubiquitousSharedItemOwnerNameComponentsKey])
-            if w?.ubiquitousItemIsShared != true {
+            if !FileManager.default.isUbiquitousItem(at: u) {
+                info[p] = "nicht in iCloud – nicht teilbar"
+            } else if w?.ubiquitousItemIsShared != true {
                 info[p] = "noch nicht geteilt"
             } else if w?.ubiquitousSharedItemCurrentUserRole == .owner {
                 info[p] = "von dir geteilt"
@@ -693,6 +696,9 @@ final class Ablage {
         if let neuerName {
             let sauber = Ordnerpfad.bereinigt(neuerName)
             guard !sauber.isEmpty else { throw Ordnerfehler.keinName }
+            // „Auf meinem iPhone" lässt sich nicht teilen — nur verschicken
+            // (dann kommt beim anderen eine ZIP-Kopie an; Lehre aus 1.0.10).
+            guard fm.isUbiquitousItem(at: gewaehlt) else { throw Ordnerfehler.nichtInICloud }
             let vorhanden = Set(((try? fm.contentsOfDirectory(atPath: gewaehlt.path)) ?? []).map { $0.lowercased() })
             unterpfad = Textwerkzeuge.frei(sauber, vorhanden: vorhanden)
             name = unterpfad
@@ -732,6 +738,12 @@ final class Ablage {
         verbindungenMerken()
         verbindungenOeffnen()
         neuLaden()
+    }
+
+    /// Liegt der geteilte Ordner wirklich in iCloud Drive (nur dann gibt es
+    /// eine Einladung statt einer Kopie)?
+    func inICloud(_ pfad: String) -> Bool {
+        geteilteOrte[Ordnerpfad.geteilteWurzel(pfad)].map { FileManager.default.isUbiquitousItem(at: $0) } ?? false
     }
 
     func verbindung(zu pfad: String) -> GeteilteVerbindung? {
