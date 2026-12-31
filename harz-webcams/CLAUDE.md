@@ -11,7 +11,7 @@
   „nicht so pingelig“, Hauptsache nicht 10 Stunden oder Wochen alt;
   ersetzt „nur Livestreams“ und „wenige Minuten“).
 - Neue Fassung: `FASSUNG` in `app.js` und alle `?v=` in `index.html`
-  (sechs) und `manifest.webmanifest` (drei; iPhones merken sich Icons lange).
+  (sieben) und `manifest.webmanifest` (drei; iPhones merken sich Icons lange).
   Kein Service Worker, die Seite ist ohne Netz ohnehin nutzlos.
 - `harz-live.zip` ist das Paket für den eigenen Webspace des Nutzers. Bei
   jeder neuen Fassung mit `./zip-bauen.sh` neu bauen.
@@ -43,6 +43,16 @@
   und Pfeiltasten. CSS-Hülle, weil das iPhone Vollbild nur für `<video>`
   kennt. Die Videos haben deshalb keine eigene Steuerung mehr. Fremde
   Player schlucken den Tipp, dort bleibt der Knopf.
+- **Fotoshow** (`show.js`, Wunsch des Nutzers für den Mac): eigene Ebene
+  `#show`, zufällige Reihenfolge, nächstes Bild lädt unsichtbar vor. Eine
+  Kamera ohne Bild nach 15 Sekunden wird übersprungen. Fremde Player
+  (Braunlage, Bad Sachsa) fehlen darin, weil sich nicht feststellen lässt,
+  ob sie ein Bild zeigen. Der Bildschirm bleibt nur über HTTPS wach (Wake
+  Lock), auf der DiskStation zeigt der Dialog einen Hinweis.
+- Eine native App wurde zurückgestellt („erst einmal als Web-App",
+  31.12.2026); nötig wäre sie erst als Bildschirmschoner oder für Autostart.
+- Entfernte Bilder immer über `leere()` abräumen: Nur dort enden die
+  Zeitgeber der Fotos, sonst laden sie unsichtbar weiter.
 
 ## Woher die Streams kommen
 
