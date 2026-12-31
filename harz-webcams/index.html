@@ -11,9 +11,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Harz live">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=1.2.2">
+<link rel="icon" href="favicon.ico?v=1.3.0" sizes="16x16 32x32 48x48">
+<link rel="icon" href="icon-klein.svg?v=1.3.0" type="image/svg+xml">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=1.3.0">
+<link rel="stylesheet" href="style.css?v=1.3.0">
 </head>
 <body>
 <div class="himmel" aria-hidden="true">
@@ -35,7 +36,13 @@
 
 <main>
   <section id="einzeln">
-    <div class="bild" id="buehne"></div>
+    <div id="huelle">
+      <div class="bild" id="buehne"></div>
+      <p class="nur-voll" id="voll-titel"></p>
+      <button type="button" class="nur-voll" id="voll-zu" aria-label="Vollbild schließen">✕</button>
+      <button type="button" class="nur-voll" id="voll-zurueck" aria-label="Vorherige Kamera">‹</button>
+      <button type="button" class="nur-voll" id="voll-weiter" aria-label="Nächste Kamera">›</button>
+    </div>
     <div class="leiste">
       <button type="button" id="zurueck" aria-label="Vorherige Kamera">‹</button>
       <div class="titel" aria-live="polite">
@@ -43,7 +50,8 @@
         <p id="blick"></p>
       </div>
       <span class="stand" id="stand"></span>
-      <button type="button" id="neu" aria-label="Stream neu laden">↻</button>
+      <button type="button" id="neu" aria-label="Bild neu laden">↻</button>
+      <button type="button" id="voll" aria-label="Bildschirmfüllend zeigen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg></button>
       <button type="button" id="weiter" aria-label="Nächste Kamera">›</button>
     </div>
     <p class="hinweis" id="hinweis"></p>
@@ -63,7 +71,7 @@
   <p>Die Bilder kommen direkt von den Servern der Betreiber. Fassung <span id="fassung"></span></p>
 </footer>
 <noscript>Diese Seite braucht JavaScript.</noscript>
-<script src="kameras.js?v=1.2.2"></script>
-<script src="app.js?v=1.2.2"></script>
+<script src="kameras.js?v=1.3.0"></script>
+<script src="app.js?v=1.3.0"></script>
 </body>
 </html>
