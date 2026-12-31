@@ -1,5 +1,5 @@
 "use strict";
-const FASSUNG = "1.2.2";
+const FASSUNG = "1.3.0";
 const $ = (id) => document.getElementById(id);
 const MERKER = "harz-webcams.letzte";
 
@@ -72,7 +72,6 @@ function bildquelle(k, klein) {
   v.muted = true;               // ohne Ton erlauben Browser den Selbststart
   v.autoplay = true;
   v.playsInline = true;
-  v.controls = !klein;          // in der Übersicht öffnet ein Tipp die große Ansicht
   v.setAttribute("aria-label", `Livestream ${k.ort}: ${k.blick}`);
   // Bei Fehlern zweimal neu versuchen, danach (oder wenn nach 12 Sekunden kein
   // Bild da ist) auf den Player des Betreibers ausweichen.
@@ -143,7 +142,7 @@ function ladeBuehne(vorhanden) {
   schicht.addEventListener("playing", da, true);
   schicht.addEventListener("bild", da);
   const spaetestens = setTimeout(da, 15000);
-  if (vorhanden) { el.controls = true; el.play().catch(() => {}); da(); }
+  if (vorhanden) { el.play().catch(() => {}); da(); }
 }
 
 function zeige(i, vorhanden) {
@@ -153,6 +152,7 @@ function zeige(i, vorhanden) {
   himmel(k.farben);
   $("ort").textContent = k.ort;
   $("blick").textContent = k.blick;
+  $("voll-titel").textContent = k.ort;
   const titel = document.querySelector(".titel");
   titel.classList.remove("neu");
   void titel.offsetWidth;       // Neustart der Einblendung erzwingen
@@ -212,7 +212,7 @@ function kachel(k, i, vorhanden) {
   const bild = document.createElement("div");
   bild.className = "bild";
   bild.kamera = k;
-  if (vorhanden) { vorhanden.controls = false; bild.append(vorhanden); vorhanden.play().catch(() => {}); }
+  if (vorhanden) { bild.append(vorhanden); vorhanden.play().catch(() => {}); }
   waechter.observe(bild);
   const gross = document.createElement("button");
   gross.type = "button";
@@ -286,6 +286,49 @@ EXTERN.forEach((k) => {
   a.textContent = k.ort;
   li.append(a, ` ${k.blick}`);
   $("extern").append(li);
+});
+
+// Bildschirmfüllend. Das iPhone kennt Vollbild nur für <video>, deshalb legt
+// sich die Hülle per CSS über alles; wo es echtes Vollbild gibt, kommt es dazu.
+const huelle = $("huelle");
+const vollElement = () => document.fullscreenElement || document.webkitFullscreenElement;
+function vollbild(an) {
+  document.documentElement.classList.toggle("voll", an);
+  if (an) {
+    const geht = huelle.requestFullscreen || huelle.webkitRequestFullscreen;
+    try { geht?.call(huelle)?.catch?.(() => {}); } catch { /* CSS genügt */ }
+    $("voll-zu").focus({ preventScroll: true });
+  } else {
+    if (vollElement()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    $("voll").focus({ preventScroll: true });
+  }
+}
+const istVoll = () => document.documentElement.classList.contains("voll");
+for (const e of ["fullscreenchange", "webkitfullscreenchange"]) {
+  document.addEventListener(e, () => { if (!vollElement() && istVoll()) vollbild(false); });
+}
+$("voll").addEventListener("click", () => vollbild(true));
+$("voll-zu").addEventListener("click", () => vollbild(false));
+$("voll-zurueck").addEventListener("click", () => zeige(nr - 1));
+$("voll-weiter").addEventListener("click", () => zeige(nr + 1));
+$("buehne").addEventListener("click", () => {
+  // Im Stromsparmodus startet das iPhone kein Video von selbst; der Tipp darf es.
+  $("buehne").querySelector(".schicht:last-child video")?.play().catch(() => {});
+  vollbild(!istVoll());
+});
+addEventListener("keydown", (e) => {
+  if (!istVoll()) return;
+  if (e.key === "Escape") vollbild(false);
+  if (e.key === "ArrowLeft") zeige(nr - 1);
+  if (e.key === "ArrowRight") zeige(nr + 1);
+});
+let wisch = null;
+huelle.addEventListener("touchstart", (e) => { wisch = e.touches.length === 1 ? e.touches[0] : null; }, { passive: true });
+huelle.addEventListener("touchend", (e) => {
+  if (!wisch || !istVoll()) return;
+  const x = e.changedTouches[0].clientX - wisch.clientX, y = e.changedTouches[0].clientY - wisch.clientY;
+  wisch = null;
+  if (Math.abs(x) > 60 && Math.abs(x) > 2 * Math.abs(y)) zeige(nr + (x < 0 ? 1 : -1));
 });
 
 $("zurueck").addEventListener("click", () => zeige(nr - 1));

@@ -10,7 +10,8 @@
   **nicht älter als etwa anderthalb Stunden** sind (Ansage vom 31.12.2026,
   „nicht so pingelig“, Hauptsache nicht 10 Stunden oder Wochen alt;
   ersetzt „nur Livestreams“ und „wenige Minuten“).
-- Neue Fassung: `FASSUNG` in `app.js` und die drei `?v=` in `index.html`.
+- Neue Fassung: `FASSUNG` in `app.js` und alle `?v=` in `index.html`
+  (sechs) und `manifest.webmanifest` (drei; iPhones merken sich Icons lange).
   Kein Service Worker, die Seite ist ohne Netz ohnehin nutzlos.
 - `harz-live.zip` ist das Paket für den eigenen Webspace des Nutzers. Bei
   jeder neuen Fassung mit `./zip-bauen.sh` neu bauen.
@@ -33,6 +34,15 @@
 - **Bildrate nicht im verdeckten Browserfenster messen:** Dort fällt jede
   Seite auf 1 bis 3 Bilder je Sekunde, sobald irgendeine CSS-Animation
   lief, auch eine nackte Testseite. Ohne Animation waren es 51.
+
+- **Icon:** Brocken mit Sendemast vor der Sonne als Objektiv, roter
+  Live-Punkt. `icon.svg` ist die Vorlage für 180/192/512, `icon-klein.svg`
+  für `favicon.ico`. Umrechnen: `qlmanage -t -s 1024` und `sips -z`. Die
+  Vorlage muss dafür ohne runde Ecken sein, sonst werden sie weiß.
+- **Vollbild** (Wunsch des Nutzers): Tipp aufs große Bild, Knopf, Wischen
+  und Pfeiltasten. CSS-Hülle, weil das iPhone Vollbild nur für `<video>`
+  kennt. Die Videos haben deshalb keine eigene Steuerung mehr. Fremde
+  Player schlucken den Tipp, dort bleibt der Knopf.
 
 ## Woher die Streams kommen
 
