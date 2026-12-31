@@ -1,4 +1,5 @@
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Ziel der Navigation „in einen Ordner hinein".
 struct Ablageordner: Hashable {
@@ -26,6 +27,13 @@ struct AblageInhalt: View {
     @State private var ordnerName = ""
     @State private var umbenennen: String?
     @State private var dokumentUmbenennen: Ablagedokument?
+    // Geteilte Ordner (1.0.10)
+    @State private var neuerGeteilter = false
+    @State private var anlegenName: String?
+    @State private var dateiwahl = false
+    @State private var einladen: String?
+    @State private var trennen: String?
+    @State private var hilfe = false
     @State private var neuerName = ""
     @State private var aufloesen: String?
     @State private var fehler: String?
@@ -73,14 +81,38 @@ struct AblageInhalt: View {
                     Text(titel).font(.title2.bold())
                 }
                 Spacer()
-                Button {
-                    ordnerName = ""
-                    neuerOrdner = true
-                } label: {
-                    Image(systemName: "folder.badge.plus")
-                        .font(.title3)
+                if pfad.isEmpty {
+                    Menu {
+                        Button("Neuer Ordner", systemImage: "folder.badge.plus") {
+                            ordnerName = ""
+                            neuerOrdner = true
+                        }
+                        Section("Mit anderen teilen") {
+                            Button("Neuer geteilter Ordner …", systemImage: "folder.badge.person.crop") {
+                                ordnerName = ""
+                                neuerGeteilter = true
+                            }
+                            Button("Geteilten Ordner verbinden …", systemImage: "link") {
+                                anlegenName = nil
+                                dateiwahl = true
+                            }
+                            Button("So funktioniert das Teilen", systemImage: "questionmark.circle") { hilfe = true }
+                        }
+                    } label: {
+                        Image(systemName: "folder.badge.plus")
+                            .font(.title3)
+                    }
+                    .accessibilityLabel("Neuer Ordner")
+                } else {
+                    Button {
+                        ordnerName = ""
+                        neuerOrdner = true
+                    } label: {
+                        Image(systemName: "folder.badge.plus")
+                            .font(.title3)
+                    }
+                    .accessibilityLabel("Neuer Ordner")
                 }
-                .accessibilityLabel("Neuer Ordner")
                 if !treffer.isEmpty {
                     Picker("Ansicht", selection: $alsListe) {
                         Image(systemName: "square.grid.2x2").tag(false)
@@ -95,7 +127,8 @@ struct AblageInhalt: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 150, maximum: 260), spacing: 14)], spacing: 14) {
                     ForEach(unterordner, id: \.self) { o in
                         NavigationLink(value: Ablageordner(pfad: o)) {
-                            OrdnerKarte(pfad: o, anzahl: ablage.anzahl(in: o), markiert: ziel == o)
+                            OrdnerKarte(pfad: o, anzahl: ablage.anzahl(in: o), markiert: ziel == o,
+                                        freigabe: ablage.freigabe[o])
                         }
                         .buttonStyle(.plain)
                         .contextMenu { ordnerMenue(o) }
@@ -175,6 +208,53 @@ struct AblageInhalt: View {
         } message: {
             Text(pfad.isEmpty ? "In der Ablage" : "In „\(Ordnerpfad.name(pfad))“")
         }
+        .alert("Neuer geteilter Ordner", isPresented: $neuerGeteilter) {
+            TextField("Name, z. B. Familie", text: $ordnerName)
+            Button("Abbrechen", role: .cancel) {}
+            Button("Ort wählen …") {
+                anlegenName = ordnerName
+                dateiwahl = true
+            }
+        } message: {
+            Text("Ein geteilter Ordner liegt in deinem iCloud Drive, nicht im App-Ordner „Kopie & Ablage“. Wähle gleich den Ort – am einfachsten „iCloud Drive“ selbst. Danach lädst du die Personen ein.")
+        }
+        .fileImporter(isPresented: $dateiwahl, allowedContentTypes: [.folder]) { ergebnis in
+            let name = anlegenName
+            anlegenName = nil
+            switch ergebnis {
+            case let .success(url):
+                do {
+                    let p = try withAnimation(.snappy) { try ablage.geteiltenOrdnerVerbinden(url, neuerName: name) }
+                    if name != nil { einladen = p }
+                } catch {
+                    fehler = error.localizedDescription
+                }
+            case let .failure(e):
+                fehler = e.localizedDescription
+            }
+        }
+        .alert("„\(Ordnerpfad.name(einladen ?? Ordnerpfad.wurzel))“ ist angelegt",
+               isPresented: Binding(get: { einladen != nil }, set: { if !$0 { einladen = nil } })) {
+            Button("Später", role: .cancel) {}
+            Button("Personen einladen") {
+                if let e = einladen { Teilen.datei(ablage.url(fuer: e)) }
+            }
+        } message: {
+            Text("Lade jetzt ein, wer den Ordner mitbenutzen soll. Im Teilen-Fenster „Zusammenarbeiten“ wählen und dann z. B. Nachrichten oder Mail.")
+        }
+        .confirmationDialog("Verbindung zu „\(Ordnerpfad.name(trennen ?? Ordnerpfad.wurzel))“ trennen?",
+                            isPresented: Binding(get: { trennen != nil }, set: { if !$0 { trennen = nil } }),
+                            titleVisibility: .visible) {
+            Button("Verbindung trennen", role: .destructive) {
+                if let t = trennen, let v = ablage.verbindung(zu: t) {
+                    withAnimation(.snappy) { ablage.geteiltenOrdnerTrennen(v.id) }
+                }
+                trennen = nil
+            }
+        } message: {
+            Text("Der Ordner und alles darin bleiben in iCloud Drive erhalten, auch für alle anderen. Nur diese App zeigt ihn auf diesem Gerät nicht mehr – du kannst ihn jederzeit wieder verbinden.")
+        }
+        .sheet(isPresented: $hilfe) { TeilenHilfe() }
         .alert("Ordner umbenennen", isPresented: Binding(get: { umbenennen != nil }, set: { if !$0 { umbenennen = nil } })) {
             TextField("Name", text: $ordnerName)
             Button("Abbrechen", role: .cancel) {}
@@ -258,6 +338,19 @@ struct AblageInhalt: View {
 
     @ViewBuilder
     private func ordnerMenue(_ o: String) -> some View {
+        if Ordnerpfad.istGeteilteWurzel(o) {
+            Button("Personen einladen …", systemImage: "person.crop.circle.badge.plus") {
+                Teilen.datei(ablage.url(fuer: o))
+            }
+            Button("So funktioniert das Teilen", systemImage: "questionmark.circle") { hilfe = true }
+            Button("Verbindung trennen", systemImage: "xmark.circle", role: .destructive) { trennen = o }
+        } else {
+            eigenesOrdnerMenue(o)
+        }
+    }
+
+    @ViewBuilder
+    private func eigenesOrdnerMenue(_ o: String) -> some View {
         Button("Umbenennen", systemImage: "pencil") {
             ordnerName = Ordnerpfad.name(o)
             umbenennen = o
@@ -338,6 +431,15 @@ struct OrdnerView: View {
         .navigationTitle(Ordnerpfad.name(pfad))
         .navigationBarTitleDisplayMode(.large)
         .searchable(text: $suche, prompt: "In „\(Ordnerpfad.name(pfad))“ suchen")
+        .toolbar {
+            if Ordnerpfad.istGeteilteWurzel(pfad) {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Personen einladen", systemImage: "person.crop.circle.badge.plus") {
+                        Teilen.datei(ablage.url(fuer: pfad), anker: .obenRechts)
+                    }
+                }
+            }
+        }
         .refreshable { ablage.neuLaden() }
         .onChange(of: ablage.ordnerListe) { _, liste in
             // Umbenannt, verschoben oder aufgelöst (auch auf einem anderen
@@ -354,10 +456,20 @@ struct OrdnerKarte: View {
     let pfad: String
     let anzahl: Int
     var markiert = false
+    /// Nur bei geteilten Ordnern: „von dir geteilt", „geteilt von Anna" …
+    var freigabe: String?
+
+    private var geteilt: Bool { Ordnerpfad.istGeteilteWurzel(pfad) }
+
+    private var unterzeile: String {
+        let menge = anzahl == 0 ? "leer" : anzahl == 1 ? "1 Dokument" : "\(anzahl) Dokumente"
+        guard geteilt else { return menge }
+        return (freigabe ?? "geteilt") + " · " + menge
+    }
 
     var body: some View {
         HStack(spacing: 12) {
-            Image(systemName: markiert ? "folder.fill.badge.plus" : "folder.fill")
+            Image(systemName: markiert ? "folder.fill.badge.plus" : geteilt ? "folder.fill.badge.person.crop" : "folder.fill")
                 .font(.title2)
                 .foregroundStyle(Farbe.bernstein)
                 .contentTransition(.symbolEffect(.replace))
@@ -367,7 +479,7 @@ struct OrdnerKarte: View {
                     .font(.subheadline.weight(.semibold))
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
-                Text(anzahl == 0 ? "leer" : anzahl == 1 ? "1 Dokument" : "\(anzahl) Dokumente")
+                Text(unterzeile)
                     .font(.caption)
                     .foregroundStyle(.secondary)
             }
@@ -486,5 +598,53 @@ struct OrdnerWahl: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+// MARK: - Teilen erklärt
+
+/// Wie geteilte Ordner funktionieren (1.0.10) — knapp, in Schritten.
+struct TeilenHilfe: View {
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        NavigationStack {
+            List {
+                Section {
+                    Text("Geteilt wird über iCloud Drive – wie in der Dateien-App. Wer eingeladen ist, braucht einen Apple-Account; die App selbst ist praktisch, aber nicht nötig: Der Ordner erscheint auch in der Dateien-App und am Mac im Finder.")
+                }
+                Section("Einen Ordner teilen") {
+                    schritt(1, "Ordner-Symbol oben in der Ablage → „Neuer geteilter Ordner …“, Namen eingeben.")
+                    schritt(2, "Ort wählen – am einfachsten „iCloud Drive“ – und „Öffnen“ tippen.")
+                    schritt(3, "„Personen einladen“ → „Zusammenarbeiten“ → z. B. Nachrichten oder Mail.")
+                }
+                Section("Einen Ordner annehmen, den jemand mit dir teilt") {
+                    schritt(1, "Die Einladung öffnen – der Ordner liegt danach in deinem iCloud Drive.")
+                    schritt(2, "Ordner-Symbol oben in der Ablage → „Geteilten Ordner verbinden …“.")
+                    schritt(3, "In iCloud Drive den Ordner wählen und „Öffnen“ tippen.")
+                }
+                Section {
+                    Label("Die Verbindung gilt je Gerät. Auf iPad und Mac den Ordner dort einmal genauso verbinden.", systemImage: "ipad.and.iphone")
+                    Label("Wer ändern darf, legt Personen und Rechte im Teilen-Fenster fest; ändern lässt sich das in der Dateien-App (Ordner lange drücken → „Geteilter Ordner“).", systemImage: "person.2")
+                    Label("Klappt „Personen einladen“ nicht: Dateien-App → iCloud Drive → Ordner lange drücken → „Teilen“.", systemImage: "folder")
+                }
+                .font(.callout)
+            }
+            .navigationTitle("Ordner teilen")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } }
+            }
+        }
+    }
+
+    private func schritt(_ n: Int, _ text: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            Text("\(n)")
+                .font(.callout.weight(.bold))
+                .foregroundStyle(Farbe.bernstein)
+                .frame(width: 18)
+            Text(text)
+        }
     }
 }

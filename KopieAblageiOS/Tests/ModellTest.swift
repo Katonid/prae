@@ -525,5 +525,24 @@ do {
     pruefe(Fragesuche.bewerten(Fragesuche.Plan(gruppen: []), dokumente: doks).isEmpty, "Leerer Plan → nichts")
 }
 
+// MARK: Geteilte Ordner
+
+do {
+    let g = ":Familie/Arzt"
+    pruefe(Ordnerpfad.istGeteilt(g) && !Ordnerpfad.istGeteilteWurzel(g) && Ordnerpfad.istGeteilteWurzel(":Familie"),
+           "Geteilt erkannt")
+    pruefe(!Ordnerpfad.istGeteilt("Steuer/2026") && !Ordnerpfad.istGeteilt(""), "Eigene Ordner sind nicht geteilt")
+    pruefe(Ordnerpfad.name(":Familie") == "Familie" && Ordnerpfad.name(g) == "Arzt", "Name ohne Doppelpunkt")
+    pruefe(Ordnerpfad.anzeige(g) == "Familie › Arzt", "Anzeige ohne Doppelpunkt")
+    pruefe(Ordnerpfad.geteilteWurzel(g) == ":Familie" && Ordnerpfad.geteilteWurzel("Steuer") == "", "Wurzel des geteilten Ordners")
+    pruefe(Ordnerpfad.eltern(g) == ":Familie" && Ordnerpfad.eltern(":Familie") == "", "Eltern im geteilten Ordner")
+    pruefe(Ordnerpfad.moeglicheZiele(fuer: ":Familie", in: ["Steuer", ":Familie"]).isEmpty, "Geteilter Ordner wird nicht verschoben")
+    pruefe(Ordnerpfad.moeglicheZiele(fuer: "Steuer", in: ["Steuer", ":Familie"]).contains(":Familie"),
+           "Eigener Ordner darf in den geteilten")
+    pruefe(!Ordnerpfad.bereinigt(":Familie").hasPrefix(":"), "Echter Name beginnt nie mit Doppelpunkt")
+    pruefe(Ordnerpfad.kinder(von: "", in: ["Steuer", ":Familie", ":Familie/Arzt"]) == [":Familie", "Steuer"],
+           "Geteilte Ordner zuerst")
+}
+
 print("\(geprueft) Prüfungen, \(fehler) Fehler")
 exit(fehler == 0 ? 0 : 1)

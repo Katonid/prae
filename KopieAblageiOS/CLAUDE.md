@@ -20,7 +20,7 @@
   große Seitenübersicht, Teilen neu: 1.0.7 (8); Datum aus dem
   Dokument + Fragesuche (KI), Bildschirm bleibt beim Scannen an,
   Umbenennen per langem Druck: 1.0.8 (9); Mac-Fassung (Catalyst):
-  1.0.9 (10).
+  1.0.9 (10); geteilte Ordner: 1.0.10 (11).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist`.
 - **iCloud seit 1.0.1** (Ansage des Nutzers, 12/2026: „iCloud-Abgleich ist
@@ -516,11 +516,56 @@ Wurzelverzeichnis).
 - **Nicht gemessen:** Signieren mit iCloud auf dem Mac, Aussehen, Bedienung
   mit der Maus, ob der Druckdialog von macOS 1 : 1 druckt.
 
+## Geteilte Ordner (1.0.10)
+
+Wunsch des Nutzers, 12/2026: „Ordner innerhalb der App anlegen, die ich
+mit anderen Personen teile, beziehungsweise diese Ordner mit mir teilen."
+
+- **Geteilt wird über iCloud Drive selbst** (Ordnerfreigabe wie in der
+  Dateien-App) — KEIN CloudKit/`CKShare`: das bräuchte ein Recht, das die
+  App-Id nicht nachweislich trägt. Ein geteilter Ordner liegt im iCloud
+  Drive des Teilenden bzw. Eingeladenen, NICHT im App-Behälter „Kopie &
+  Ablage" (ob Unterordner eines App-Behälters teilbar sind, ist nicht
+  sicher — deshalb dieser Weg).
+- Die App **verbindet** solche Ordner: Dateiauswahl (`fileImporter`,
+  `.folder`), Lesezeichen in `UserDefaults` (`geteilteOrdner`, JE GERÄT —
+  Lesezeichen gelten nur dort; bewusst nicht abgeglichen),
+  `startAccessingSecurityScopedResource` bleibt offen. Mac: Lesezeichen
+  `.withSecurityScope` + Recht `com.apple.security.files.bookmarks.app-scope`
+  (Sandkasten-Recht, keine Fähigkeit der App-Id). „Neuer geteilter
+  Ordner": man wählt den ORT, die App legt den Ordner darin an und merkt
+  sich den gewählten Ort + `unterpfad` — für einen selbst angelegten
+  Unterordner gibt iOS kein eigenes Zugriffsrecht heraus.
+- **Pfade:** `Ordnerpfad` — geteilte Ordner heißen ":Name" (`geteiltZeichen`;
+  `bereinigt` lässt ":" in echten Namen nie stehen), `istGeteilt`,
+  `istGeteilteWurzel`, `geteilteWurzel`; `name`/`anzeige` ohne Doppelpunkt.
+  Damit funktionieren Ablegen, Verschieben (auch zwischen eigener Ablage
+  und geteiltem Ordner), Unterordner, Suche, Fragesuche, Ordnervorschlag
+  ohne Sonderwege. `Ablage.url(fuer:)` übersetzt; nicht verbundene →
+  versteckter Ort, Schreiben wirft `nichtVerbunden` (`erreichbar`). Die
+  Wurzel eines geteilten Ordners lässt sich in der App nicht umbenennen,
+  verschieben, auflösen (`Ordnerfehler.geteilt`) — nur trennen. Die eigene
+  Ablage (oder etwas darin/darum) lässt sich nicht verbinden (`inDerAblage`).
+- **Abgleich:** Die iCloud-Abfrage sucht zusätzlich in
+  `NSMetadataQueryAccessibleUbiquitousExternalDocumentsScope`; weil
+  ungewiss ist, ob sie Änderungen anderer in fremden Ordnern meldet, lädt
+  die Ablage alle 30 s neu, solange Ordner verbunden sind.
+- **Anzeige:** Mappe mit `folder.fill.badge.person.crop`, Unterzeile aus
+  `ubiquitousItemIsShared`/`…CurrentUserRole`/`…OwnerNameComponents`
+  („von dir geteilt", „geteilt von Anna", „noch nicht geteilt").
+  Ordner-Symbol der Startseite = Menü (Neuer Ordner, Neuer geteilter
+  Ordner, Verbinden, Hilfe `TeilenHilfe`). Einladen: `Teilen.datei` mit der
+  ORDNER-URL — iOS bietet dann „Zusammenarbeiten" an. Einstellungen →
+  „Geteilte Ordner" zeigt auch unerreichbare Verbindungen zum Trennen.
+- Originalfotos bleiben im eigenen Behälter; ein Dokument, das jemand
+  anderes in den geteilten Ordner gelegt hat, wird aus dem PDF
+  nachbearbeitet.
+
 ## Tests ohne iPhone
 
 `sh KopieAblageiOS/Tests/pruefen.sh` übersetzt Format, Seitenlage,
 Bildeinstellung, Textwerkzeuge, Textsatz, Viereck, Vermessung, Ordnung, Kantenschliff, Belegdatum und Fragesuche mit `Tests/ModellTest.swift` als
-Hauptprogramm (175 Prüfungen, mit Textsatz, Ecken, Vermessung, Ordnern, Kantenschliff, Datum und Fragesuche). Läuft mit jedem Swift-Compiler, auch unter
+Hauptprogramm (185 Prüfungen, mit Textsatz, Ecken, Vermessung, Ordnern samt geteilten, Kantenschliff, Datum und Fragesuche). Läuft mit jedem Swift-Compiler, auch unter
 Linux (`SWIFTC=/pfad/zu/swiftc`). **Wer eine Regel ändert, lässt die Tests
 laufen.**
 
@@ -600,3 +645,13 @@ dort nachstellen und einen Prüffall ergänzen). Bei der Fragesuche nicht
 gesehen: wie gut Apples Modell die Begriffsgruppen bildet und prüft, wie
 lange es dauert, und ob `@Generable` mit verschachtelten Gruppen sauber
 antwortet; ohne Apple Intelligence greift `planOhneKI`.
+
+## Nicht gemessen (1.0.10)
+
+Ohne Gerät und ohne zweiten Apple-Account gebaut. Nicht gesehen: ob das
+Teilen-Fenster mit einer Ordner-URL wirklich „Zusammenarbeiten" anbietet
+(sonst Dateien-App, steht in `TeilenHilfe`), ob die Lesezeichen einen
+Neustart überstehen (iOS `.minimalBookmark`, Mac `.withSecurityScope`),
+ob die Dateiauswahl einen Ordner direkt in „iCloud Drive" anlegen lässt,
+ob die Angaben zur Freigabe (Besitzer, Name) ankommen, und wie schnell
+Dokumente anderer erscheinen (30-s-Takt oder iCloud-Abfrage).

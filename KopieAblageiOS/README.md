@@ -7,6 +7,8 @@ Belege scannen, in Originalgröße drucken, auf Wunsch als durchsuchbares PDF ab
 3. **Drucken** – im Maßstab 1 : 1, farbig oder schwarz-weiß.
 4. **Ablegen?** – Texterkennung auf dem Gerät, PDF mit unsichtbarer Textebene: markierbar, kopierbar, durchsuchbar. Liegt in **iCloud Drive › Kopie & Ablage** und erscheint auf allen Geräten (ohne iCloud: „Auf meinem iPhone › Kopie & Ablage“).
 
+**Geteilte Ordner** – einen Ordner über iCloud Drive mit anderen teilen („Neuer geteilter Ordner …“, dann „Personen einladen“) oder einen Ordner verbinden, den jemand mit dir teilt („Geteilten Ordner verbinden …“). Er erscheint als Mappe mit Personen-Symbol; Ablegen, Verschieben und Suchen funktionieren darin wie überall.
+
 **Ordner** – Belege in Ordnern und Unterordnern sortieren (anlegen, umbenennen, auflösen, Dokumente hineinziehen oder „Verschieben nach …“). Es sind echte Ordner: In iCloud Drive, der Dateien-App und im Finder sieht man dieselbe Ordnung. Beim Ablegen **schlägt die App einen Ordner vor** – sie lernt aus dem, was schon einsortiert ist (gleicher Absender → gleicher Ordner). Die Suche durchsucht alle Ordner.
 
 **Frag die Ablage** – Suche mit einer Frage („alle Dokumente zu Simons Krankenversicherung“). Apple Intelligence versteht die Frage, kennt Synonyme und prüft die Treffer – alles auf dem Gerät. Ohne Apple Intelligence wird mit den Wörtern der Frage gesucht.
