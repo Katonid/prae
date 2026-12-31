@@ -1,6 +1,7 @@
 // Nur echte Livestreams. Herkunft und Ausschlüsse: CLAUDE.md in diesem Ordner.
 // stream: offene HLS-Adresse, spielt sofort. player: Einbettung des Betreibers,
 // dient ohne stream als Quelle und sonst als Rückfall.
+// tippen: Der Player startet oft erst nach einem Tipp.
 const KAMERAS = [
   { id: "schierke", ort: "Schierke", blick: "Vom Harzresort zum Wurmberg, Kamera schwenkt",
     stream: "https://cdn.livespotting.com/vpu/14tn97i7/zq3x8ea9.m3u8",
@@ -10,14 +11,14 @@ const KAMERAS = [
     stream: "https://cdn.livespotting.com/vpu/qjkdtjva/4ctm3g1a.m3u8",
     player: "https://player.livespotting.com/?alias=PS_9ca4f",
     seite: "https://torfhaus-harzresort.de/webcam/" },
-  { id: "braunlage", ort: "Braunlage", blick: "Vom The Hearts Hotel über den Ort, Kamera schwenkt",
+  { id: "braunlage", ort: "Braunlage", blick: "Vom The Hearts Hotel über den Ort, Kamera schwenkt", tippen: true,
     player: "https://rtsp.me/embed/63ZYyHQr/",
     seite: "https://theheartshotel.com/webcam/" },
-  { id: "wernigerode", ort: "Wernigerode", blick: "Marktplatz und Rathaus",
+  { id: "wernigerode", ort: "Wernigerode", blick: "Marktplatz und Rathaus", tippen: true,
     player: "https://start.video-stream-hosting.de/player.html?serverip=62.113.221.6&serverapp=stadtverwaltungWernigerrode-live&live=1&autostart=1&stream1080p=camera1.stream",
     seite: "https://www.hotel-weisser-hirsch.de/webcam-wernigerode/" },
   { id: "bad-harzburg", ort: "Bad Harzburg", blick: "Baumschwebebahn am Burgberg",
-    stream: "https://cdn.livespotting.com/vpu/gu43zuoj/y9d76k31.m3u8",
+    stream: "https://cdn.livespotting.com/vpu/gu43zuoj/y9d76k31_720.m3u8",
     player: "https://player.livespotting.com/?alias=abpb2stm&ch=y9d76k31",
     seite: "https://www.bad-harzburg.de/aktuell/webcam" },
   { id: "blankenburg", ort: "Blankenburg", blick: "Großes Schloss und Bergkirche",

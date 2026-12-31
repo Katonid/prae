@@ -1,5 +1,5 @@
 "use strict";
-const FASSUNG = "1.0.0";
+const FASSUNG = "1.0.1";
 const $ = (id) => document.getElementById(id);
 const MERKER = "harz-webcams.letzte";
 
@@ -65,7 +65,8 @@ function zeige(i) {
   ladeBuehne();
   $("ort").textContent = k.ort;
   $("blick").textContent = k.blick;
-  $("hinweis").replaceChildren(k.stoerung ? k.stoerung + " " : "", quelle(k));
+  const text = k.stoerung || (k.tippen ? "Startet das Bild nicht von selbst, einmal darauf tippen." : "");
+  $("hinweis").replaceChildren(text ? text + " " : "", quelle(k));
   [...$("auswahl").children].forEach((b, j) => {
     if (j === nr) b.setAttribute("aria-current", "true"); else b.removeAttribute("aria-current");
   });
