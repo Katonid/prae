@@ -7,9 +7,32 @@ import Foundation
 enum Ordnerpfad {
     static let wurzel = ""
 
+    /// Geteilte Ordner (seit 1.0.10) liegen nicht in der Ablage, sondern
+    /// irgendwo in iCloud Drive und sind nur VERBUNDEN. Ihr Pfad beginnt mit
+    /// einem Doppelpunkt (":Familie/Arzt") — den lässt `bereinigt` in einem
+    /// echten Ordnernamen nie stehen, Verwechslung ausgeschlossen.
+    static let geteiltZeichen: Character = ":"
+
+    /// Liegt der Pfad in einem geteilten Ordner (oder ist er einer)?
+    static func istGeteilt(_ p: String) -> Bool { p.first == geteiltZeichen }
+
+    /// Ist der Pfad selbst ein verbundener geteilter Ordner?
+    static func istGeteilteWurzel(_ p: String) -> Bool { istGeteilt(p) && !p.contains("/") }
+
+    /// ":Familie/Arzt" → ":Familie"; "Steuer/2026" → "".
+    static func geteilteWurzel(_ p: String) -> String {
+        guard istGeteilt(p) else { return wurzel }
+        return String(p.split(separator: "/").first ?? "")
+    }
+
+    /// Ein Teil zur Anzeige, ohne Doppelpunkt.
+    private static func ohneZeichen<S: StringProtocol>(_ teil: S) -> String {
+        teil.first == geteiltZeichen ? String(teil.dropFirst()) : String(teil)
+    }
+
     /// Letzter Teil: "Steuer/2026" → "2026"; die Wurzel heißt „Ablage".
     static func name(_ p: String) -> String {
-        p.isEmpty ? "Ablage" : String(p.split(separator: "/").last ?? "")
+        p.isEmpty ? "Ablage" : ohneZeichen(p.split(separator: "/").last ?? "")
     }
 
     /// "Steuer/2026" → "Steuer"; "Steuer" → "".
@@ -24,7 +47,7 @@ enum Ordnerpfad {
 
     /// Zur Anzeige: "Steuer › 2026".
     static func anzeige(_ p: String) -> String {
-        p.isEmpty ? "Ablage" : p.replacingOccurrences(of: "/", with: " › ")
+        p.isEmpty ? "Ablage" : p.split(separator: "/").map { ohneZeichen($0) }.joined(separator: " › ")
     }
 
     /// Liegt `p` in `ordner` (oder ist es)?
@@ -54,8 +77,11 @@ enum Ordnerpfad {
 
     /// Alle Ordner, in die `p` verschoben werden darf: nicht in sich selbst
     /// und nicht in einen eigenen Unterordner.
+    /// Ein verbundener geteilter Ordner selbst wird nicht verschoben (er
+    /// liegt gar nicht in der Ablage).
     static func moeglicheZiele(fuer p: String, in alle: [String]) -> [String] {
-        ([wurzel] + alle).filter { !(liegt($0, in: p) && !p.isEmpty) && $0 != eltern(p) }
+        guard !istGeteilteWurzel(p) else { return [] }
+        return ([wurzel] + alle).filter { !(liegt($0, in: p) && !p.isEmpty) && $0 != eltern(p) }
     }
 }
 

@@ -17,6 +17,19 @@ struct Ablagedokument: Identifiable, Hashable {
     var name: String { url.deletingPathExtension().lastPathComponent }
 }
 
+/// Ein verbundener geteilter Ordner (seit 1.0.10), gemerkt JE GERÄT —
+/// Lesezeichen gelten nur auf dem Gerät, das sie angelegt hat.
+struct GeteilteVerbindung: Codable, Identifiable, Equatable {
+    var id = UUID()
+    /// Lesezeichen des in der Dateiauswahl GEWÄHLTEN Ordners …
+    var lesezeichen: Data
+    /// … und der Weg darunter ("" = der gewählte selbst). Beim Anlegen
+    /// wählt man den Ort, und die App legt den neuen Ordner hinein — für
+    /// den Unterordner gäbe iOS kein eigenes Zugriffsrecht heraus.
+    var unterpfad: String
+    var name: String
+}
+
 /// Die Ablage: PDF-Dateien in **iCloud Drive** — oder, ohne iCloud, auf dem
 /// Gerät.
 ///
@@ -55,6 +68,25 @@ final class Ablage {
     var inWolke: Bool { ort == .wolke }
     private(set) var datenOrdner: URL?
 
+    /// Geteilte Ordner (1.0.10): liegen irgendwo in iCloud Drive, nicht in
+    /// der Ablage, und erscheinen als Mappe ":Name" (siehe `Ordnerpfad`).
+    private(set) var verbindungen: [GeteilteVerbindung] = []
+    /// Pfad (":Familie") → Adresse; nur, was gerade erreichbar ist.
+    private(set) var geteilteOrte: [String: URL] = [:]
+    private(set) var geteiltePfade: [UUID: String] = [:]
+    private(set) var unerreichbar: Set<UUID> = []
+    /// „von dir geteilt", „geteilt von Anna", „noch nicht geteilt".
+    private(set) var freigabe: [String: String] = [:]
+    @ObservationIgnored private var zugriffe: [URL] = []
+    nonisolated static let verbindungsSchluessel = "geteilteOrdner"
+    #if targetEnvironment(macCatalyst)
+    nonisolated static let lesezeichenOptionen: URL.BookmarkCreationOptions = [.withSecurityScope]
+    nonisolated static let aufloesOptionen: URL.BookmarkResolutionOptions = [.withSecurityScope]
+    #else
+    nonisolated static let lesezeichenOptionen: URL.BookmarkCreationOptions = [.minimalBookmark]
+    nonisolated static let aufloesOptionen: URL.BookmarkResolutionOptions = []
+    #endif
+
     @ObservationIgnored private var abfrage: NSMetadataQuery?
     @ObservationIgnored private var beobachter: [NSObjectProtocol] = []
     @ObservationIgnored private var verzoegerung: Task<Void, Never>?
@@ -66,8 +98,19 @@ final class Ablage {
     }
 
     init() {
+        verbindungenOeffnen()
         neuLaden()
         Task { await verbinden() }
+        // Was andere in geteilte Ordner legen, meldet die iCloud-Abfrage
+        // nicht sicher (die Ordner liegen außerhalb des Behälters) — deshalb
+        // zusätzlich alle 30 Sekunden nachsehen, solange welche verbunden sind.
+        Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(30))
+                guard let self else { return }
+                if !self.geteilteOrte.isEmpty { self.neuLaden() }
+            }
+        }
     }
 
     // MARK: Verbinden
@@ -155,7 +198,8 @@ final class Ablage {
     private func beobachten() {
         guard abfrage == nil else { return }
         let a = NSMetadataQuery()
-        a.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope]
+        // Dazu die verbundenen geteilten Ordner (außerhalb des Behälters).
+        a.searchScopes = [NSMetadataQueryUbiquitousDocumentsScope, NSMetadataQueryAccessibleUbiquitousExternalDocumentsScope]
         // PDFs und Ordner — auch ein leerer Ordner vom anderen Gerät soll
         // erscheinen.
         a.predicate = NSPredicate(format: "%K LIKE[c] '*.pdf' OR %K == 'public.folder'",
@@ -185,6 +229,10 @@ final class Ablage {
         var gefunden: [URL: Ablagedokument] = [:]
         var ordnerGefunden = Set<String>()
         Ablage.durchsuchen(ordner, pfad: "", tiefe: 0, dokumente: &gefunden, ordner: &ordnerGefunden)
+        for (pfad, ort) in geteilteOrte {
+            ordnerGefunden.insert(pfad)
+            Ablage.durchsuchen(ort, pfad: pfad, tiefe: 0, dokumente: &gefunden, ordner: &ordnerGefunden)
+        }
 
         // Was iCloud ankündigt, aber noch nicht als Datei da ist.
         if let a = abfrage {
@@ -232,6 +280,11 @@ final class Ablage {
             while !e.isEmpty { ordnerGefunden.insert(e); e = Ordnerpfad.eltern(e) }
         }
         ordnerListe = ordnerGefunden.sorted { $0.localizedStandardCompare($1) == .orderedAscending }
+        // Texte getrennter Ordner fallen weg (sonst stimmt die Zählung in
+        // der Fragesuche nicht).
+        let da = Set(dokumente.map(\.url))
+        if texte.keys.contains(where: { !da.contains($0) }) { texte = texte.filter { da.contains($0.key) } }
+        freigabeLesen()
         let fehlend = dokumente.filter { !$0.geladen }.map(\.url)
         ausstehend = fehlend.count
         if !fehlend.isEmpty {
@@ -257,7 +310,8 @@ final class Ablage {
             let name = e.lastPathComponent
             let w = try? e.resourceValues(forKeys: Set(schluessel))
             if w?.isDirectory == true {
-                guard !name.hasPrefix(".") else { continue }
+                // „:" am Anfang ist den verbundenen geteilten Ordnern vorbehalten.
+                guard !name.hasPrefix("."), !(pfad.isEmpty && name.first == Ordnerpfad.geteiltZeichen) else { continue }
                 let unter = Ordnerpfad.verbinden(pfad, name)
                 ordner.insert(unter)
                 durchsuchen(e, pfad: unter, tiefe: tiefe + 1, dokumente: &dokumente, ordner: &ordner)
@@ -281,17 +335,38 @@ final class Ablage {
     /// Der Ordnerpfad einer Datei, die iCloud meldet (nil = außerhalb der
     /// Ablage). Pfade vergleichen ohne „/private"-Umweg.
     private func relativerOrdner(von url: URL) -> String? {
-        let wurzel = ordner.resolvingSymlinksInPath().standardizedFileURL.pathComponents
         let teile = url.deletingLastPathComponent().resolvingSymlinksInPath().standardizedFileURL.pathComponents
-        guard teile.count >= wurzel.count, Array(teile.prefix(wurzel.count)) == wurzel else { return nil }
-        let rest = teile.dropFirst(wurzel.count)
-        guard !rest.contains(where: { $0.hasPrefix(".") }) else { return nil }
-        return rest.joined(separator: "/")
+        let orte = [(Ordnerpfad.wurzel, ordner)] + geteilteOrte.map { ($0.key, $0.value) }
+        for (praefix, basis) in orte {
+            let wurzel = basis.resolvingSymlinksInPath().standardizedFileURL.pathComponents
+            guard teile.count >= wurzel.count, Array(teile.prefix(wurzel.count)) == wurzel else { continue }
+            let rest = teile.dropFirst(wurzel.count)
+            guard !rest.contains(where: { $0.hasPrefix(".") }) else { return nil }
+            if praefix.isEmpty, rest.first?.first == Ordnerpfad.geteiltZeichen { return nil }
+            return rest.isEmpty ? praefix : Ordnerpfad.verbinden(praefix, rest.joined(separator: "/"))
+        }
+        return nil
     }
 
-    /// Die Adresse eines Ordners.
+    /// Die Adresse eines Ordners. Ein geteilter Ordner, der gerade nicht
+    /// verbunden ist, zeigt auf einen versteckten Ort, der nie gelesen
+    /// wird — geschrieben wird dorthin nicht (`erreichbar`).
     func url(fuer pfad: String) -> URL {
-        pfad.isEmpty ? ordner : ordner.appendingPathComponent(pfad, isDirectory: true)
+        if Ordnerpfad.istGeteilt(pfad) {
+            let w = Ordnerpfad.geteilteWurzel(pfad)
+            guard let basis = geteilteOrte[w] else {
+                return ordner.appendingPathComponent(".nicht-verbunden", isDirectory: true)
+            }
+            let rest = String(pfad.dropFirst(w.count + 1))
+            return rest.isEmpty ? basis : basis.appendingPathComponent(rest, isDirectory: true)
+        }
+        return pfad.isEmpty ? ordner : ordner.appendingPathComponent(pfad, isDirectory: true)
+    }
+
+    private func erreichbar(_ pfad: String) throws {
+        if Ordnerpfad.istGeteilt(pfad), geteilteOrte[Ordnerpfad.geteilteWurzel(pfad)] == nil {
+            throw Ordnerfehler.nichtVerbunden
+        }
     }
 
     /// Dokumente direkt in diesem Ordner.
@@ -337,6 +412,7 @@ final class Ablage {
     /// Legt ein PDF unter einem freien Namen ab.
     @discardableResult
     func sichern(_ daten: Data, name: String, in pfad: String = "") throws -> URL {
+        try erreichbar(pfad)
         let frei = Textwerkzeuge.frei(name, vorhanden: namen(in: pfad))
         let ordnerURL = url(fuer: pfad)
         try? FileManager.default.createDirectory(at: ordnerURL, withIntermediateDirectories: true)
@@ -400,6 +476,7 @@ final class Ablage {
     @discardableResult
     func verschieben(_ d: Ablagedokument, nach pfad: String) throws -> URL {
         guard pfad != d.ordner else { return d.url }
+        try erreichbar(pfad)
         let frei = Textwerkzeuge.frei(d.name, vorhanden: namen(in: pfad))
         let zielordner = url(fuer: pfad)
         try? FileManager.default.createDirectory(at: zielordner, withIntermediateDirectories: true)
@@ -439,6 +516,7 @@ final class Ablage {
     func ordnerAnlegen(_ name: String, in eltern: String) throws -> String {
         let sauber = Ordnerpfad.bereinigt(name)
         guard !sauber.isEmpty else { throw Ordnerfehler.keinName }
+        try erreichbar(eltern)
         let frei = Textwerkzeuge.frei(sauber, vorhanden: namen(in: eltern))
         let pfad = Ordnerpfad.verbinden(eltern, frei)
         let ziel = url(fuer: pfad)
@@ -457,6 +535,7 @@ final class Ablage {
     func ordnerUmbenennen(_ pfad: String, in name: String) throws -> String {
         let sauber = Ordnerpfad.bereinigt(name)
         guard !pfad.isEmpty, !sauber.isEmpty else { throw Ordnerfehler.keinName }
+        guard !Ordnerpfad.istGeteilteWurzel(pfad) else { throw Ordnerfehler.geteilt }
         guard sauber != Ordnerpfad.name(pfad) else { return pfad }
         let eltern = Ordnerpfad.eltern(pfad)
         var belegt = namen(in: eltern)
@@ -472,6 +551,8 @@ final class Ablage {
     @discardableResult
     func ordnerVerschieben(_ pfad: String, nach ziel: String) throws -> String {
         guard !pfad.isEmpty, !Ordnerpfad.liegt(ziel, in: pfad) else { throw Ordnerfehler.inSichSelbst }
+        guard !Ordnerpfad.istGeteilteWurzel(pfad) else { throw Ordnerfehler.geteilt }
+        try erreichbar(ziel)
         guard Ordnerpfad.eltern(pfad) != ziel else { return pfad }
         let frei = Textwerkzeuge.frei(Ordnerpfad.name(pfad), vorhanden: namen(in: ziel))
         let neu = Ordnerpfad.verbinden(ziel, frei)
@@ -485,6 +566,7 @@ final class Ablage {
     /// Noch nicht geladene Dokumente werden erst aus iCloud geholt.
     func ordnerAufloesen(_ pfad: String) async throws {
         guard !pfad.isEmpty else { return }
+        guard !Ordnerpfad.istGeteilteWurzel(pfad) else { throw Ordnerfehler.geteilt }
         let eltern = Ordnerpfad.eltern(pfad)
         for d in inhalt(in: pfad) where !d.geladen {
             guard await bereitstellen(d) else { throw Ordnerfehler.nichtGeladen }
@@ -513,14 +595,148 @@ final class Ablage {
     }
 
     enum Ordnerfehler: LocalizedError {
-        case keinName, inSichSelbst, nichtGeladen
+        case keinName, inSichSelbst, nichtGeladen, geteilt, nichtVerbunden, inDerAblage
         var errorDescription: String? {
             switch self {
+            case .geteilt: "Ein geteilter Ordner liegt nicht in der Ablage, sondern in iCloud Drive. Umbenennen oder verschieben lässt er sich in der Dateien-App; hier kannst du nur die Verbindung trennen."
+            case .nichtVerbunden: "Der geteilte Ordner ist gerade nicht erreichbar. Vielleicht wurde er nicht mehr geteilt oder umbenannt – verbinde ihn neu."
+            case .inDerAblage: "Dieser Ordner gehört schon zur Ablage. Geteilt werden Ordner, die außerhalb von „Kopie & Ablage“ in iCloud Drive liegen."
             case .keinName: "Der Ordner braucht einen Namen."
             case .inSichSelbst: "Ein Ordner kann nicht in sich selbst liegen."
             case .nichtGeladen: "Nicht alle Dokumente ließen sich aus iCloud laden. Versuch es gleich noch einmal."
             }
         }
+    }
+
+    // MARK: Geteilte Ordner (1.0.10)
+
+    /// Löst die gemerkten Lesezeichen auf und öffnet den Zugriff (bleibt
+    /// offen, solange die App läuft).
+    private func verbindungenOeffnen() {
+        for z in zugriffe { z.stopAccessingSecurityScopedResource() }
+        zugriffe = []
+        geteilteOrte = [:]
+        geteiltePfade = [:]
+        unerreichbar = []
+        if let d = UserDefaults.standard.data(forKey: Ablage.verbindungsSchluessel),
+           let v = try? JSONDecoder().decode([GeteilteVerbindung].self, from: d) {
+            verbindungen = v
+        }
+        var belegt = Set<String>()
+        var erneuert = false
+        for (i, v) in verbindungen.enumerated() {
+            var veraltet = false
+            guard let basis = try? URL(resolvingBookmarkData: v.lesezeichen, options: Ablage.aufloesOptionen,
+                                       relativeTo: nil, bookmarkDataIsStale: &veraltet) else {
+                unerreichbar.insert(v.id)
+                continue
+            }
+            if basis.startAccessingSecurityScopedResource() { zugriffe.append(basis) }
+            if veraltet, let neu = try? basis.bookmarkData(options: Ablage.lesezeichenOptionen,
+                                                            includingResourceValuesForKeys: nil, relativeTo: nil) {
+                verbindungen[i].lesezeichen = neu
+                erneuert = true
+            }
+            let ort = v.unterpfad.isEmpty ? basis : basis.appendingPathComponent(v.unterpfad, isDirectory: true)
+            var istOrdner: ObjCBool = false
+            guard FileManager.default.fileExists(atPath: ort.path, isDirectory: &istOrdner), istOrdner.boolValue else {
+                unerreichbar.insert(v.id)
+                continue
+            }
+            let name = Textwerkzeuge.frei(Ordnerpfad.bereinigt(v.name).isEmpty ? "Geteilt" : Ordnerpfad.bereinigt(v.name),
+                                          vorhanden: belegt)
+            belegt.insert(name.lowercased())
+            let pfad = String(Ordnerpfad.geteiltZeichen) + name
+            geteilteOrte[pfad] = ort
+            geteiltePfade[v.id] = pfad
+        }
+        if erneuert { verbindungenMerken() }
+    }
+
+    private func verbindungenMerken() {
+        if let d = try? JSONEncoder().encode(verbindungen) {
+            UserDefaults.standard.set(d, forKey: Ablage.verbindungsSchluessel)
+        }
+    }
+
+    /// Wer teilt? Aus den iCloud-Angaben des Ordners.
+    private func freigabeLesen() {
+        var info: [String: String] = [:]
+        for (p, u) in geteilteOrte {
+            var u = u
+            u.removeAllCachedResourceValues()
+            let w = try? u.resourceValues(forKeys: [.ubiquitousItemIsSharedKey, .ubiquitousSharedItemCurrentUserRoleKey,
+                                                    .ubiquitousSharedItemOwnerNameComponentsKey])
+            if w?.ubiquitousItemIsShared != true {
+                info[p] = "noch nicht geteilt"
+            } else if w?.ubiquitousSharedItemCurrentUserRole == .owner {
+                info[p] = "von dir geteilt"
+            } else if let n = w?.ubiquitousSharedItemOwnerNameComponents {
+                info[p] = "geteilt von " + PersonNameComponentsFormatter.localizedString(from: n, style: .short)
+            } else {
+                info[p] = "mit dir geteilt"
+            }
+        }
+        if info != freigabe { freigabe = info }
+    }
+
+    /// Verbindet einen Ordner aus der Dateiauswahl. Mit `neuerName` legt
+    /// die App darin erst einen neuen Ordner an und verbindet DEN.
+    /// Liefert den Pfad (":Name").
+    @discardableResult
+    func geteiltenOrdnerVerbinden(_ gewaehlt: URL, neuerName: String? = nil) throws -> String {
+        let offen = gewaehlt.startAccessingSecurityScopedResource()
+        defer { if offen { gewaehlt.stopAccessingSecurityScopedResource() } }
+        let fm = FileManager.default
+        var unterpfad = ""
+        var name = gewaehlt.lastPathComponent
+        if let neuerName {
+            let sauber = Ordnerpfad.bereinigt(neuerName)
+            guard !sauber.isEmpty else { throw Ordnerfehler.keinName }
+            let vorhanden = Set(((try? fm.contentsOfDirectory(atPath: gewaehlt.path)) ?? []).map { $0.lowercased() })
+            unterpfad = Textwerkzeuge.frei(sauber, vorhanden: vorhanden)
+            name = unterpfad
+        }
+        // Nicht die eigene Ablage, nichts darin und nichts, das sie enthält.
+        let eigen = ordner.resolvingSymlinksInPath().standardizedFileURL.path
+        let basis = gewaehlt.resolvingSymlinksInPath().standardizedFileURL.path
+        let ziel = unterpfad.isEmpty ? basis : basis + "/" + unterpfad
+        if ziel == eigen || ziel.hasPrefix(eigen + "/") || eigen.hasPrefix(ziel + "/") { throw Ordnerfehler.inDerAblage }
+        // Schon verbunden?
+        for (_, p) in geteiltePfade where geteilteOrte[p]?.resolvingSymlinksInPath().standardizedFileURL.path == ziel {
+            return p
+        }
+        if !unterpfad.isEmpty {
+            let neu = gewaehlt.appendingPathComponent(unterpfad, isDirectory: true)
+            var fehler: NSError?
+            var innen: Error?
+            NSFileCoordinator().coordinate(writingItemAt: neu, options: [], error: &fehler) { o in
+                do { try fm.createDirectory(at: o, withIntermediateDirectories: true) } catch { innen = error }
+            }
+            if let e = fehler ?? innen { throw e }
+        }
+        let zeichen = try gewaehlt.bookmarkData(options: Ablage.lesezeichenOptionen,
+                                                includingResourceValuesForKeys: nil, relativeTo: nil)
+        let v = GeteilteVerbindung(lesezeichen: zeichen, unterpfad: unterpfad, name: name)
+        verbindungen.append(v)
+        verbindungenMerken()
+        verbindungenOeffnen()
+        neuLaden()
+        guard let p = geteiltePfade[v.id] else { throw Ordnerfehler.nichtVerbunden }
+        return p
+    }
+
+    /// Die App zeigt den Ordner nicht mehr — in iCloud Drive bleibt alles.
+    func geteiltenOrdnerTrennen(_ id: UUID) {
+        verbindungen.removeAll { $0.id == id }
+        verbindungenMerken()
+        verbindungenOeffnen()
+        neuLaden()
+    }
+
+    func verbindung(zu pfad: String) -> GeteilteVerbindung? {
+        let w = Ordnerpfad.geteilteWurzel(pfad)
+        return verbindungen.first { geteiltePfade[$0.id] == w }
     }
 
     // MARK: Ordnervorschlag

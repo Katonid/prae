@@ -72,10 +72,31 @@ struct EinstellungenView: View {
                     Text(ablageHinweis)
                 }
 
+                if !ablage.verbindungen.isEmpty {
+                    Section {
+                        ForEach(ablage.verbindungen) { v in
+                            let pfad = ablage.geteiltePfade[v.id]
+                            LabeledContent {
+                                Text(pfad.flatMap { ablage.freigabe[$0] } ?? "nicht erreichbar")
+                                    .foregroundStyle(pfad == nil ? Color.orange : Color.secondary)
+                            } label: {
+                                Label(v.name, systemImage: "folder.badge.person.crop")
+                            }
+                            .swipeActions {
+                                Button("Trennen", role: .destructive) { ablage.geteiltenOrdnerTrennen(v.id) }
+                            }
+                        }
+                    } header: {
+                        Text("Geteilte Ordner")
+                    } footer: {
+                        Text("Verbunden auf diesem Gerät. Trennen entfernt nur die Verbindung – in iCloud Drive bleibt alles. „Nicht erreichbar“ heißt: nicht mehr geteilt, umbenannt oder gelöscht; dann trennen und neu verbinden.")
+                    }
+                }
+
                 Section {
                     LabeledContent("Fassung", value: fassung)
                 } footer: {
-                    Text("Scannen und Texterkennung laufen auf dem Gerät. Ins Netz geht nur der iCloud-Abgleich mit deinem eigenen Apple-Account.")
+                    Text("Scannen und Texterkennung laufen auf dem Gerät. Ins Netz geht nur der iCloud-Abgleich mit deinem eigenen Apple-Account – und bei geteilten Ordnern mit den Personen, die du einlädst.")
                 }
             }
             .navigationTitle("Einstellungen")
