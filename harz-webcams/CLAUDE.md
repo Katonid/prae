@@ -49,8 +49,9 @@
   (Braunlage, Bad Sachsa) fehlen darin, weil sich nicht feststellen lässt,
   ob sie ein Bild zeigen. Der Bildschirm bleibt nur über HTTPS wach (Wake
   Lock), auf der DiskStation zeigt der Dialog einen Hinweis.
-- Eine native App wurde zurückgestellt („erst einmal als Web-App",
-  31.12.2026); nötig wäre sie erst als Bildschirmschoner oder für Autostart.
+- Die native App liegt in `HarzLiveiOS/` (seit 31.12.2026) und liest
+  **diese** `kameras.js` von GitHub Pages. Aufbau und Feldnamen deshalb nicht
+  ändern, neue Felder nur freiwillig.
 - Entfernte Bilder immer über `leere()` abräumen: Nur dort enden die
   Zeitgeber der Fotos, sonst laden sie unsichtbar weiter.
 
