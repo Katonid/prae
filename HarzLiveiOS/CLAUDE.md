@@ -35,11 +35,15 @@
 - `Buehne` ist die große Ansicht UND die Show. Das nächste Bild lädt vor;
   Kameras ohne Bild (15 s) und Fotos älter als drei Stunden (`Last-Modified`,
   das im Browser wegen CORS nicht lesbar ist) werden in der Show übersprungen.
+- **Zoom** (Wunsch des Nutzers, 31.12.2026): zwei Finger bzw. Trackpad,
+  Doppeltipp, vergrößert mit einem Finger verschieben. Solange vergrößert ist,
+  blättert Wischen nicht und die Show wartet (`halte`).
 - Fremde Player (Braunlage) laufen auch in der Übersicht von selbst (Wunsch des
-  Nutzers, 31.12.2026), nehmen dort aber keinen Tipp an (`StilleWebView`). In
-  der Show fehlen sie. Festes 16:9-Feld, sonst verzerrt der Player im
-  Hochformat. `anstoss` startet das Video, falls der Player es nicht tut.
-- Kameras mit `stoerung` (Bad Sachsa) laden in der Übersicht nichts.
+  Nutzers, 31.12.2026) und nehmen nirgends eine Berührung an (`StilleWebView`),
+  sonst schlucken sie Wischen und Zoom. In der Show fehlen sie. Festes
+  16:9-Feld, sonst verzerrt der Player im Hochformat. `anstoss` startet das
+  Video, falls der Player es nicht tut.
+- Kameras mit `stoerung` (zurzeit keine) laden in der Übersicht nichts.
 - Jede `Quelle` mit `stopp()` beenden, sonst lädt sie weiter.
 
 ## Fallen
