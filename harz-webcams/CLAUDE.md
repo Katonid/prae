@@ -6,9 +6,28 @@
 - Statische Seite ohne Bauschritt, ausgeliefert über GitHub Pages:
   https://katonid.github.io/prae/harz-webcams/
 - Kameras stehen nur in `kameras.js`. Vorgabe des Nutzers (12/2026):
-  **nur echte Livestreams, keine Werbung davor.**
+  **keine Werbung davor.** Fotos sind ausdrücklich auch erlaubt, sofern sie
+  **nicht älter als etwa anderthalb Stunden** sind (Ansage vom 31.12.2026,
+  „nicht so pingelig“, Hauptsache nicht 10 Stunden oder Wochen alt;
+  ersetzt „nur Livestreams“ und „wenige Minuten“).
 - Neue Fassung: `FASSUNG` in `app.js` und die drei `?v=` in `index.html`.
   Kein Service Worker, die Seite ist ohne Netz ohnehin nutzlos.
+
+## Gestaltung
+
+- Ansage des Nutzers (12/2026): **kein Grün**, dafür „Wow-Effekt" mit
+  Schatten und weichen Übergängen. Grundton Dämmerungsblau, Akzent Kupfer.
+- Umgebungslicht: `<video>` wird auf eine 32×18-Leinwand gemalt und per CSS
+  weichgezeichnet. Klappt nur bei `stream`, nicht bei fremden Playern; dort
+  gelten `farben` aus `kameras.js`.
+- Beim Wechsel zwischen den Ansichten wandert das laufende `<video>` mit
+  (View Transitions, ohne Unterstützung einfacher Umbau).
+- „Live" steht nur da, wenn ein eigenes `<video>` oder `mjpeg` wirklich
+  läuft. Fotos nennen stattdessen ihren gemessenen Takt (`neu`).
+- „Alle zugleich" lädt nur, was im Bild ist (`waechter`), und leert den Rest.
+- **Bildrate nicht im verdeckten Browserfenster messen:** Dort fällt jede
+  Seite auf 1 bis 3 Bilder je Sekunde, sobald irgendeine CSS-Animation
+  lief, auch eine nackte Testseite. Ohne Animation waren es 51.
 
 ## Woher die Streams kommen
 
@@ -29,15 +48,36 @@
   `readyState` allein täuscht.
 - Den allgemeinen Alias `PS_67c7a` nicht nehmen: Er schaltet Werbung ein.
 
+## Fotos
+
+- `foto` + `takt` (Sekunden bis zum Neuladen) + `neu` (Text zum gemessenen
+  Takt). `takt` ist nur unser Abrufen, nicht die Erneuerung der Kamera.
+- **Das Alter kann die Seite selbst nicht prüfen** (kein CORS bei den
+  Betreibern). Eine stehengebliebene Kamera fällt nur am Zeitstempel im
+  Bild auf. Vor der Aufnahme deshalb `Last-Modified` über zehn Minuten
+  verfolgen; eine einzelne Messung reicht nicht.
+- **Feratel:** Das „Livevideo“ dort ist ein aufgezeichneter Clip
+  (wetter.com: `playbackMode: vod`), das Foto dagegen aktuell und ohne
+  Token: `https://wtvpict.feratel.com/picture/<Größe>/<cam>.jpeg`, 36 = bis
+  4K, 37 = 720 Pixel. Die Uhrzeit steht unten rechts im Bild. Weil ein Bild
+  2 MB hat, nimmt „Alle zugleich“ die kleine Fassung (`klein`).
+- `mjpeg` (Miniaturenpark): Dauerbild des Servers, zum Beenden `src` weg.
+
 ## Geprüft und bewusst nicht aufgenommen (31.12.2026)
 
-- **Alle Feratel-Kameras** (Brocken, Schloss Wernigerode, Schierke
-  Parkhaus, St. Andreasberg, Thale, Quedlinburg, Wurmberg-Alm, Hohegeiß,
-  Goslar, Hahnenklee): liefern aufgezeichnete MP4-Clips, bei wetter.com an
-  `playbackMode: vod` zu erkennen.
+- **Brocken-Panorama (Roundshot)**: blieb als `iframe` im Test schwarz
+  (allein geöffnet geht es, nur unter `/public/`), deshalb Link.
+- **Livevideo vom Brocken**: gibt es nicht, nur Fotos und das Panorama.
+- **Wurmbergseilbahn**: nur Abfahrt und Hexenlift aufgenommen (morgens
+  Bilder von 09:41 und 10:22, also rund alle 40 Minuten). Seilbahn, Brocken, Braunlage,
+  Wasserwelt und Ziegengehege zeigten den Vortag im Dunkeln.
+- **Thale (Seilbahn), Schloss Wernigerode, alte Bocksberg-Kamera bei
+  Goslar**: Bilder von 2023/2024. **St. Andreasberg**: nur ohne HTTPS und
+  nicht erreichbar.
+- **Feratel 3247 und 3257** (Hohegeiß, Wurmberg-Alm): „Derzeit ist kein
+  aktuelles Bild verfügbar“.
 - **Hahnenklee Kurpark (YouTube `D7jxNJvJ6G0`)**: gilt bei YouTube als live,
   zeigte morgens aber eine Nachtszene mit Stempel 30.12.2020.
 - **Hahnenklee Feriendorf (livespotting `irs610ys`)**: leere Playlist.
 - **Goslar Marktkirche, Tanne (SkylineWebcams)**: nur mit Werbung und
   Sitzungstoken, deshalb bloß als Link.
-- Standbilder (Wurmbergseilbahn, Bocksberg, HSB, Altenau, Osterode).
