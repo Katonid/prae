@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Harz live</title>
+<meta name="description" content="Livestreams aus dem Harz und vom Harzrand">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#14201b">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Harz live">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="stylesheet" href="style.css?v=1.0.0">
+</head>
+<body>
+<header>
+  <h1>Harz live</h1>
+  <div class="ansicht" role="group" aria-label="Ansicht">
+    <button type="button" id="knopf-einzeln" aria-pressed="true">Eine groß</button>
+    <button type="button" id="knopf-alle" aria-pressed="false">Alle zugleich</button>
+  </div>
+</header>
+
+<main>
+  <section id="einzeln">
+    <div class="bild" id="buehne"></div>
+    <div class="leiste">
+      <button type="button" id="zurueck" aria-label="Vorherige Kamera">‹</button>
+      <div class="titel" aria-live="polite">
+        <h2 id="ort"></h2>
+        <p id="blick"></p>
+      </div>
+      <button type="button" id="neu" aria-label="Stream neu laden">↻</button>
+      <button type="button" id="weiter" aria-label="Nächste Kamera">›</button>
+    </div>
+    <p class="hinweis" id="hinweis"></p>
+    <nav id="auswahl" aria-label="Kameras"></nav>
+  </section>
+
+  <section id="alle" hidden></section>
+
+  <section class="weitere">
+    <h2>Nur beim Anbieter, mit Werbung</h2>
+    <p>Für diese Kameras gibt es keine freie Einbettung.</p>
+    <ul id="extern"></ul>
+  </section>
+</main>
+
+<footer>
+  <p>Die Bilder kommen direkt von den Servern der Betreiber. Fassung <span id="fassung"></span></p>
+</footer>
+<noscript>Diese Seite braucht JavaScript.</noscript>
+<script src="kameras.js?v=1.0.0"></script>
+<script src="app.js?v=1.0.0"></script>
+</body>
+</html>
