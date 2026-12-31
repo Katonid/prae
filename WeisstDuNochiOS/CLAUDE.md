@@ -74,6 +74,11 @@
 - **Nicht geladene Aufnahmen** (1.0.6; beim Nutzer klemmte dauerhaft eine): Die Seite der Person nennt
   jede mit Bild, Datum und Grund und nimmt sie auf Wunsch aus dem Album (`Empfaenger.sorgen`), nie aus
   der Mediathek. Nachstellen: Startargument `-stoere <Dateiname>` zusätzlich zu `-probe`.
+- **Flackernder Hintergrund in der großen Ansicht** (1.0.7): `Licht` blendet über, sobald es ein neues
+  `UIImage` bekommt, auch bei gleichem Inhalt. Jedes im Hintergrund ankommende Foto (`empfang.stand`)
+  löste das aus. Das kleine Bild wird deshalb je Foto nur EINMAL berechnet und behalten.
+  Außerdem blendet das neue Bild ÜBER das alte; vorher ging jeder Wechsel durchs Schwarze.
+  Nachstellen: `-probe -rolle empfangen -langsam 2` (Sekunden je Foto).
 - **Jahresübersicht** (1.0.5; `Kern/Jahr.swift`): alle 366 Tage mit Anzahl, Fotos je Tag, Lücken
   zusammengefasst. Liest das Album auf dem Gerät, nicht die iCloud.
 - **Eigener Rückblick** (1.0.5; `Eigen.swift`): ein Album des Nutzers für ihn selbst. Kommt über
