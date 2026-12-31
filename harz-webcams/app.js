@@ -1,5 +1,5 @@
 "use strict";
-const FASSUNG = "1.3.0";
+const FASSUNG = "1.4.0";
 const $ = (id) => document.getElementById(id);
 const MERKER = "harz-webcams.letzte";
 
@@ -25,10 +25,7 @@ function istFoto(k) { return !!k.foto; }
 function fotoquelle(k, klein) {
   const el = document.createElement("div");
   el.className = "foto";
-  let warDrin = false;
   const hole = async () => {
-    if (el.isConnected) warDrin = true;
-    else if (warDrin) { clearInterval(uhr); return; }
     if (document.hidden && el.children.length) return;
     const neu = new Image();
     neu.alt = `Aktuelles Foto ${k.ort}: ${k.blick}`;
@@ -44,7 +41,7 @@ function fotoquelle(k, klein) {
     el.dispatchEvent(new Event("bild", { bubbles: true }));
     setTimeout(() => alt.forEach((b) => b.remove()), 1300);
   };
-  const uhr = setInterval(hole, k.takt * 1000);
+  el.uhr = setInterval(hole, k.takt * 1000);   // beendet leere()
   hole();
   return el;
 }
@@ -76,7 +73,14 @@ function bildquelle(k, klein) {
   // Bei Fehlern zweimal neu versuchen, danach (oder wenn nach 12 Sekunden kein
   // Bild da ist) auf den Player des Betreibers ausweichen.
   let versuche = 0;
-  const ausweichen = () => { clearTimeout(uhr); if (v.isConnected) { v.replaceWith(rahmen(k)); stoppe(v); } };
+  const ausweichen = () => {
+    clearTimeout(uhr);
+    if (!v.isConnected) return;
+    // Die Fotoshow fängt den Ausfall ab und nimmt lieber die nächste Kamera.
+    if (!v.dispatchEvent(new Event("ausfall", { bubbles: true, cancelable: true }))) return;
+    v.replaceWith(rahmen(k));
+    stoppe(v);
+  };
   const uhr = setTimeout(() => { if (v.readyState < 2) ausweichen(); }, 12000);
   v.addEventListener("error", () => {
     if (++versuche > 2) { ausweichen(); return; }
@@ -90,6 +94,7 @@ function bildquelle(k, klein) {
 function stoppe(v) { v.pause(); v.removeAttribute("src"); v.load(); }
 function leere(el) {
   const videos = [...el.querySelectorAll("video")];
+  el.querySelectorAll(".foto").forEach((f) => clearInterval(f.uhr));
   el.querySelectorAll(".mjpeg").forEach((b) => b.removeAttribute("src"));
   el.replaceChildren();
   videos.forEach(stoppe);

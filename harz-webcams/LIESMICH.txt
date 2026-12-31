@@ -15,6 +15,9 @@ index.html würde dabei überschrieben.
 
 Aktualisieren: neues ZIP entpacken und alle Dateien überschreiben.
 
+Fotoshow: Knopf oben rechts. Ohne HTTPS kann die Seite den Bildschirm
+nicht wach halten; dann den Ruhezustand am Gerät länger einstellen.
+
 Kameras ändern: Sie stehen alle in kameras.js, eine Kamera je Block.
 
 Die Bilder kommen direkt von den Servern der Kamerabetreiber. Beim

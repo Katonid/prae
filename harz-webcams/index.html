@@ -11,10 +11,10 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Harz live">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="icon" href="favicon.ico?v=1.3.0" sizes="16x16 32x32 48x48">
-<link rel="icon" href="icon-klein.svg?v=1.3.0" type="image/svg+xml">
-<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=1.3.0">
-<link rel="stylesheet" href="style.css?v=1.3.0">
+<link rel="icon" href="favicon.ico?v=1.4.0" sizes="16x16 32x32 48x48">
+<link rel="icon" href="icon-klein.svg?v=1.4.0" type="image/svg+xml">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png?v=1.4.0">
+<link rel="stylesheet" href="style.css?v=1.4.0">
 </head>
 <body>
 <div class="himmel" aria-hidden="true">
@@ -28,6 +28,7 @@
 
 <header>
   <h1>Harz <span>live</span></h1>
+  <button type="button" id="knopf-show">Fotoshow</button>
   <div class="ansicht" role="group" aria-label="Ansicht">
     <button type="button" id="knopf-einzeln" aria-pressed="true">Eine groß</button>
     <button type="button" id="knopf-alle" aria-pressed="false">Alle zugleich</button>
@@ -70,8 +71,54 @@
 <footer>
   <p>Die Bilder kommen direkt von den Servern der Betreiber. Fassung <span id="fassung"></span></p>
 </footer>
+
+<dialog id="show-wahl" aria-labelledby="show-titel">
+  <form method="dialog">
+    <h2 id="show-titel">Fotoshow</h2>
+    <fieldset>
+      <legend>Jedes Bild steht</legend>
+      <div class="wahl">
+        <label><input type="radio" name="dauer" value="10"><span>10 s</span></label>
+        <label><input type="radio" name="dauer" value="20" checked><span>20 s</span></label>
+        <label><input type="radio" name="dauer" value="60"><span>1 min</span></label>
+        <label><input type="radio" name="dauer" value="300"><span>5 min</span></label>
+      </div>
+    </fieldset>
+    <fieldset>
+      <legend>Gezeigt werden</legend>
+      <div class="wahl">
+        <label><input type="radio" name="art" value="alles" checked><span>Alles</span></label>
+        <label><input type="radio" name="art" value="fotos"><span>Fotos</span></label>
+        <label><input type="radio" name="art" value="videos"><span>Livevideos</span></label>
+      </div>
+    </fieldset>
+    <label class="haken"><input type="checkbox" name="uhr"> Uhrzeit einblenden</label>
+    <p id="show-anzahl" aria-live="polite"></p>
+    <p id="show-wachhinweis" hidden>Unter dieser Adresse kann die Seite den Bildschirm nicht wach halten. Stelle dafür den Ruhezustand in den Einstellungen des Geräts länger.</p>
+    <div class="show-start">
+      <button type="button" id="show-abbrechen">Abbrechen</button>
+      <button type="submit" id="show-los">Show starten</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="show" tabindex="-1" role="region" aria-label="Fotoshow" hidden>
+  <div id="show-bilder"></div>
+  <p id="show-meldung" role="status"></p>
+  <div class="show-fuss">
+    <div id="show-text"><p id="show-ort"></p><p id="show-blick"></p></div>
+    <p id="show-uhr"></p>
+  </div>
+  <div class="show-tasten">
+    <button type="button" id="show-zurueck" aria-label="Vorheriges Bild">‹</button>
+    <button type="button" id="show-pause" aria-label="Anhalten">❚❚</button>
+    <button type="button" id="show-weiter" aria-label="Nächstes Bild">›</button>
+    <button type="button" id="show-zu" aria-label="Fotoshow beenden">✕</button>
+  </div>
+</div>
 <noscript>Diese Seite braucht JavaScript.</noscript>
-<script src="kameras.js?v=1.3.0"></script>
-<script src="app.js?v=1.3.0"></script>
+<script src="kameras.js?v=1.4.0"></script>
+<script src="app.js?v=1.4.0"></script>
+<script src="show.js?v=1.4.0"></script>
 </body>
 </html>
