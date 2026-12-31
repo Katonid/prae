@@ -11,25 +11,51 @@ struct BuehneView: View {
     @State private var regungen = 0
     @State private var zeiger = CGPoint.zero
 
-    private var knoepfeDa: Bool { bedienung || vorlesen || buehne.vorn?.web != nil }
+    // Zoom: Maßstab um die Mitte und Verschiebung.
+    private struct Lage: Equatable { var mass = 1.0, weg = CGSize.zero }
+    private static let hoechstens = 6.0
+    @State private var lage = Lage()
+    @State private var vorKniff: Lage?
+    @State private var flaeche = CGSize.zero
+    @State private var zugStart: CGPoint?
+    @State private var zugAlt = CGSize.zero
+    @State private var zugBlaettert = false
+    /// Die Show wartet, solange vergrößert ist.
+    @State private var hielt = false
+
+    private var knoepfeDa: Bool { bedienung || vorlesen }
 
     var body: some View {
         ZStack {
             Color.black
-            ForEach(buehne.ebenen) { q in
-                QuelleView(quelle: q, annaehern: buehne.show ? Double(dauer) : nil)
-                    .opacity(q.sichtbar ? 1 : 0)
-                    .allowsHitTesting(q.web != nil && q.sichtbar)
+            ZStack {
+                ForEach(buehne.ebenen) { q in
+                    QuelleView(quelle: q, annaehern: buehne.show ? Double(dauer) : nil)
+                        .opacity(q.sichtbar ? 1 : 0)
+                }
             }
+            .allowsHitTesting(false)
+            .scaleEffect(lage.mass)
+            .offset(lage.weg)
         }
-        .ignoresSafeArea()
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { flaeche = $0; lage = begrenzt(lage) }
         .contentShape(Rectangle())
+        .onTapGesture(count: 2) { ort in
+            withAnimation(.easeInOut(duration: 0.3)) {
+                lage = lage.mass > 1 ? Lage() : gezoomt(Lage(), auf: 2.5, um: ort)
+            }
+            halte()
+        }
         .onTapGesture { if bedienung { bedienung = false } else { rege() } }
-        .simultaneousGesture(DragGesture(minimumDistance: 40).onEnded { w in
-            let x = w.translation.width, y = w.translation.height
-            if abs(x) > 60, abs(x) > 2 * abs(y) { buehne.schritt(x < 0 ? 1 : -1) }
-            else if y > 120, y > 2 * abs(x) { buehne.beende() }
-        })
+        .simultaneousGesture(ziehen)
+        .simultaneousGesture(kneifen)
+        // Innen gemessen, außen gedehnt: Gesten zählen so ab der Bildschirmecke.
+        .ignoresSafeArea()
+        .onChange(of: buehne.vorn?.id) {
+            vorKniff = nil
+            withAnimation(.easeInOut(duration: 0.6)) { lage = Lage() }
+            halte()
+        }
         .onContinuousHover(coordinateSpace: .global) { lage in
             // Ohne echte Bewegung meldet auch ein Bildwechsel den Zeiger.
             if case .active(let p) = lage, p != zeiger { zeiger = p; rege() }
@@ -56,6 +82,69 @@ struct BuehneView: View {
         #endif
     }
 
+    // MARK: Zoom
+
+    private var kneifen: some Gesture {
+        MagnifyGesture()
+            .onChanged { w in
+                let von = vorKniff ?? lage
+                vorKniff = von
+                zugBlaettert = false
+                lage = gezoomt(von, auf: von.mass * w.magnification, um: w.startLocation)
+            }
+            .onEnded { _ in
+                vorKniff = nil
+                if lage.mass < 1.08 { withAnimation(.easeOut(duration: 0.2)) { lage = Lage() } }
+                halte()
+            }
+    }
+
+    /// Verschiebt das vergrößerte Bild, sonst blättert oder schließt es.
+    private var ziehen: some Gesture {
+        DragGesture(minimumDistance: 10)
+            .onChanged { w in
+                if zugStart != w.startLocation {
+                    zugStart = w.startLocation
+                    zugBlaettert = lage.mass == 1 && vorKniff == nil
+                    zugAlt = w.translation
+                }
+                if vorKniff == nil, lage.mass > 1 {
+                    lage.weg.width += w.translation.width - zugAlt.width
+                    lage.weg.height += w.translation.height - zugAlt.height
+                    lage = begrenzt(lage)
+                }
+                zugAlt = w.translation
+            }
+            .onEnded { w in
+                zugStart = nil
+                guard zugBlaettert else { return }
+                let x = w.translation.width, y = w.translation.height
+                if abs(x) > 60, abs(x) > 2 * abs(y) { buehne.schritt(x < 0 ? 1 : -1) }
+                else if y > 120, y > 2 * abs(x) { buehne.beende() }
+            }
+    }
+
+    /// Der Punkt unter den Fingern bleibt stehen.
+    private func gezoomt(_ von: Lage, auf mass: Double, um ort: CGPoint) -> Lage {
+        let m = min(max(mass, 1), Self.hoechstens), f = m / von.mass
+        let x = ort.x - flaeche.width / 2, y = ort.y - flaeche.height / 2
+        return begrenzt(Lage(mass: m, weg: CGSize(width: x - (x - von.weg.width) * f, height: y - (y - von.weg.height) * f)))
+    }
+
+    private func begrenzt(_ l: Lage) -> Lage {
+        let x = (l.mass - 1) * flaeche.width / 2, y = (l.mass - 1) * flaeche.height / 2
+        return Lage(mass: l.mass, weg: CGSize(width: min(max(l.weg.width, -x), x), height: min(max(l.weg.height, -y), y)))
+    }
+
+    private func halte() {
+        if lage.mass > 1 {
+            if buehne.show, !buehne.pause { hielt = true; buehne.pausiere(true) }
+        } else if hielt {
+            hielt = false
+            buehne.pausiere(false)
+        }
+    }
+
     private func rege() {
         bedienung = true
         regungen += 1
@@ -74,8 +163,7 @@ struct BuehneView: View {
 
     @ViewBuilder private var fuss: some View {
         // In der Show bleibt die Beschriftung stehen, sonst geht sie mit den Knöpfen.
-        // Über dem fremden Player läge sie auf dessen Bedienung.
-        if let q = buehne.vorn, buehne.show || knoepfeDa, q.web == nil {
+        if let q = buehne.vorn, buehne.show || knoepfeDa {
             HStack(alignment: .bottom, spacing: 20) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(q.kamera.ort).font(.title.weight(.semibold))
@@ -113,6 +201,7 @@ struct BuehneView: View {
                 knopf("chevron.left", "Vorherige Kamera") { buehne.schritt(-1) }
                 if buehne.show {
                     knopf(buehne.pause ? "play.fill" : "pause.fill", buehne.pause ? "Weiterlaufen lassen" : "Anhalten") {
+                        hielt = false
                         buehne.pausiere(!buehne.pause)
                     }
                 } else {
@@ -150,7 +239,7 @@ struct BuehneView: View {
             Button("Beenden") { buehne.beende() }.keyboardShortcut(.escape, modifiers: [])
             Button("Zurück") { buehne.schritt(-1) }.keyboardShortcut(.leftArrow, modifiers: [])
             Button("Weiter") { buehne.schritt(1) }.keyboardShortcut(.rightArrow, modifiers: [])
-            Button("Anhalten") { buehne.pausiere(!buehne.pause); rege() }.keyboardShortcut(.space, modifiers: [])
+            Button("Anhalten") { hielt = false; buehne.pausiere(!buehne.pause); rege() }.keyboardShortcut(.space, modifiers: [])
         }
         .opacity(0)
         .accessibilityHidden(true)
