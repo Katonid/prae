@@ -22,7 +22,7 @@
   zwischen Geräten läuft stattdessen über den **gemeinsamen Ordner** (1.0.2).
 - **Versionierung:** Patch + Build je +1 bei jeder neuen Fassung
   (`MARKETING_VERSION` und `CURRENT_PROJECT_VERSION`, Debug und Release).
-  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.13 (14).
+  Erste Fassung: 1.0.0 (1). Aktuell: 1.0.15 (16).
 - Team `F4989GSTWS`, `INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO`
   als Build-Einstellung, zusätzlich in `Config/Info.plist` (dort auch
   `UIBackgroundModes = audio`). **Keine Entitlements** (kein iCloud-Container):
@@ -270,6 +270,49 @@
   zwischengespeichert (`availability`, geleert beim Kopieren/Aufräumen).
   `sameContent` ignoriert `savedAt`. Neue Fortschrittsanzeigen immer an
   `clock` hängen, nie an die Engine.
+
+- **Akku, zweiter Durchgang** (1.0.14, Nutzer bat um gründliche Prüfung
+  statt weiterer halbfertiger Fassungen). Gefunden und behoben:
+  (1) `isIdleTimerDisabled = true` beim Start – Bildschirm blieb an,
+  solange die App offen war, auch ohne Wiedergabe. Jetzt
+  `AudioEngine.updateIdleTimer()` (in `changed()` und `setUIVisible`):
+  nur bei Wiedergabe, sichtbarer App und Schalter `keepScreenAwake`
+  (UserDefaults, Einstellungen „Bildschirm an, solange etwas läuft“).
+  (2) Dauer-Animationen `.symbolEffect(.variableColor.iterative)` an den
+  Wellen-Symbolen (Titelfolge, Playlistenliste, Feld) entfernt – sie
+  liefen den ganzen Abend und halten ProMotion-Bildschirme auf 120 Hz.
+  (3) Lautheitsmessung speicherte je zehn Werte als Nutzeränderung →
+  `pushSoon` → ganze JSON in den Ordner → iCloud-Upload → alle Geräte
+  übernahmen und lasen den Ordner neu ein. Jetzt
+  `scheduleSave(markUserChange: false)`; die Werte wandern beim
+  nächsten 30-s-Abgleich. (4) Übernommener Stand ruft
+  `refreshLocalCopies` (Ordner rekursiv einlesen) nur noch, wenn sich
+  `FolderSync.fileKey` ändert (Pfade, Titelbilder, verknüpfte Ordner).
+  (5) Neuer kopieren erst ab 2 s Datumsabstand.
+  Bewusst so gelassen: AirPlay-Streaming selbst, 30-s-Abfrage im
+  Vordergrund, einmalige Messung neuer Dateien (volle Dekodierung).
+
+- **Störgeräusche beim Abspielen** (1.0.15, Nutzer: „regelmäßig nach
+  einiger Zeit Geräuschmüll“, ohne sagen zu können, wobei). Ohne Gerät
+  nicht nachstellbar. Geprüft: Zwei Playlisten-Titel KÖNNEN sich nicht
+  überlagern – es gibt nur `musicPlayer`, jeder Wechsel geht durch
+  `load()`, das den alten stoppt. Abgesichert gegen die plausiblen
+  Ursachen: (1) `audioPlayerDecodeErrorDidOccur` fehlte – beschädigte
+  Stelle → jetzt Protokoll + nächster Titel. (2)
+  `mediaServicesWereResetNotification` fehlte – danach sind alle Player
+  kaputt → `rebuildAfterMediaReset()`. (3) Während der Wiedergabe keine
+  Lautheitsmessung (volle Dekodierung) und nur EINE Datei gleichzeitig
+  kopieren (AirPlay teilt das WLAN mit iCloud-Downloads; „Alle laden“
+  bleibt bei vier). (4) Dateien, die in einem Player stecken
+  (`engine.filesInUse`), ersetzt `refreshLocalCopies` nicht.
+  **Wiedergabe-Protokoll** (`Model/PlaybackLog.swift`, threadsicher,
+  400 Einträge, `Documents/wiedergabe-protokoll.json`, gebündelt
+  gespeichert): Titel geladen/zu Ende, Pause/Stopp, Geräusche,
+  Ausgabewechsel mit Grund, Unterbrechungen, Mediendienst-Neustart,
+  Dekodierfehler, Kopieren, Messen, übernommene Stände. Anzeige:
+  Einstellungen → „Wiedergabe-Protokoll“ (`PlaybackLogView`, Teilen,
+  Leeren). Meldet der Nutzer wieder Störgeräusche, zuerst nach dem
+  Protokoll um die Uhrzeit fragen.
 
 - **`MPMediaItemArtwork` nur in `nonisolated` Funktion bauen**
   (`AudioEngine.makeArtwork`). Das System ruft den Bild-Block auf einem

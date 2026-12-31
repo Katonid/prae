@@ -48,6 +48,12 @@ final class LibraryStore: ObservableObject {
     var onAdoptedRemote: (() -> Void)?
     /// Nach jedem Speichern einer inhaltlichen Änderung (Abgleich anstoßen).
     var onUserSave: (() -> Void)?
+    /// Läuft gerade Musik oder ein Geräusch? (1.0.15: Messen und Kopieren
+    /// halten sich dann zurück, damit die Wiedergabe – gerade über AirPlay –
+    /// nicht um Rechenzeit und WLAN kämpfen muss.)
+    var isPlaybackActive: (() -> Bool)?
+    /// Dateien, die gerade in einem Player stecken (nicht ersetzen).
+    var filesInUse: (() -> Set<String>)?
     /// Liefert zu einer gewählten Datei den Pfad im gemeinsamen Ordner
     /// (nil, wenn kein Ordner verbunden ist oder die Datei außerhalb liegt).
     var sourcePathResolver: ((URL) -> String?)?
@@ -539,6 +545,13 @@ final class LibraryStore: ObservableObject {
     private func measureLevels() async {
         var sinceSave = 0
         while !Task.isCancelled, let job = nextLevelJob() {
+            // Während der Wiedergabe nicht messen (1.0.15): Das Messen
+            // dekodiert die ganze Datei und belastet das Gerät.
+            if isPlaybackActive?() == true {
+                measuringLevels = false
+                try? await Task.sleep(for: .seconds(15))
+                continue
+            }
             measuringLevels = true
             levelTried.insert(job.url.path)
             let url = job.url
@@ -547,6 +560,7 @@ final class LibraryStore: ObservableObject {
             }.value
             switch job {
             case .track(let playlistID, let trackID, _):
+                PlaybackLog.shared.add("Lautheit gemessen: \(url.lastPathComponent) = \(Int(value.rounded())) LUFS")
                 if let p = playlists.firstIndex(where: { $0.id == playlistID }),
                    let t = playlists[p].tracks.firstIndex(where: { $0.id == trackID }) {
                     playlists[p].tracks[t].loudness = value
@@ -560,12 +574,17 @@ final class LibraryStore: ObservableObject {
             }
             onLevelsChanged?()
             sinceSave += 1
+            // Messwerte sind keine Änderung des Nutzers (1.0.14): kein
+            // sofortiger Abgleich je zehn Messungen – bis 1.0.13 schrieb jedes
+            // Speichern hier die ganze JSON in den Ordner, iCloud lud sie auf
+            // alle Geräte, und die lasen daraufhin den Ordner neu ein. Die
+            // Werte wandern mit dem nächsten regulären Abgleich (30 s).
             if sinceSave >= 10 {
-                scheduleSave()
+                scheduleSave(markUserChange: false)
                 sinceSave = 0
             }
         }
-        if sinceSave > 0 { scheduleSave() }
+        if sinceSave > 0 { scheduleSave(markUserChange: false) }
     }
 
     func deleteSoundFile(of pad: SoundPad) {
