@@ -167,6 +167,9 @@ struct Ordnerwolke: Wolke {
     func hole(_ namen: [String], ohneFilm: Bool) async throws -> [String: Fund] {
         var aus: [String: Fund] = [:]
         for n in namen {
+            // `-langsam 1.5`: So viele Sekunden braucht jedes Foto, wie bei zähem Netz.
+            let warte = UserDefaults.standard.double(forKey: "langsam")
+            if warte > 0, n.hasPrefix("foto-") { try await Task.sleep(for: .seconds(warte)) }
             guard let d = try? Data(contentsOf: datei(n, "json")) else { continue }
             aus[n] = Fund(daten: d, bild: wenn(datei(n, "jpg")), film: ohneFilm ? nil : wenn(datei(n, "mp4")))
         }

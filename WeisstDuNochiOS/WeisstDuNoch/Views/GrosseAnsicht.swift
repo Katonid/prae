@@ -126,6 +126,8 @@ private struct Blatt: View {
     @Environment(Empfang.self) private var empfang
     @Environment(\.accessibilityReduceMotion) private var ruhig
     @State private var bild: UIImage?
+    /// Nur einmal je Foto berechnet: Jedes neue Bild ließe den Hintergrund neu überblenden, er flackerte.
+    @State private var winzig: UIImage?
     @State private var spieler: AVPlayer?
     /// Der kurze Film eines Live-Fotos liegt über dem Bild und blendet sich danach wieder aus.
     @State private var liveLaeuft = false
@@ -168,7 +170,9 @@ private struct Blatt: View {
         .task(id: bild == nil ? empfang.stand : -1) {
             guard bild == nil, let b = await Bildquelle.lies(empfang.ablage.bild(aufnahme.id), kante: 2600) else { return }
             bild = b
-            if aktiv { beiBild(Licht.winzig(b)) }
+            let w = Licht.winzig(b)
+            winzig = w
+            if aktiv { beiBild(w) }
         }
         .onChange(of: aktiv, initial: true) { _, an in an ? starte() : halte() }
         .onChange(of: empfang.stand) { if aktiv, spieler == nil { starte() } }
@@ -193,7 +197,7 @@ private struct Blatt: View {
     }
 
     private func starte() {
-        if let bild { beiBild(Licht.winzig(bild)) }
+        if let winzig { beiBild(winzig) }
         guard aufnahme.istVideo || aufnahme.istLive, filmDa else { return }
         // Ton auch bei stumm geschaltetem iPhone, wie in der Fotos-App.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)

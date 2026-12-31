@@ -33,22 +33,37 @@ struct Hauptknopf: ButtonStyle {
 /// Fassung, nie das große Bild selbst, sonst ruckeln ältere iPhones.
 struct Licht: View {
     let bild: UIImage?
+    /// Das neue Bild blendet sich ÜBER das alte. Blendete das alte zugleich aus, würde es dazwischen dunkel.
+    @State private var schichten: [UIImage] = []
+
+    private struct Schicht: View {
+        let bild: UIImage
+        @State private var da = false
+        var body: some View {
+            Color.clear
+                .overlay { Image(uiImage: bild).resizable().scaledToFill() }
+                .blur(radius: 60, opaque: true)
+                .saturation(1.4)
+                .opacity(da ? 1 : 0)
+                .onAppear { withAnimation(.easeInOut(duration: 1.2)) { da = true } }
+        }
+    }
 
     var body: some View {
         ZStack {
             Color.grund
-            if let bild {
-                Color.clear
-                    .overlay { Image(uiImage: bild).resizable().scaledToFill() }
-                    .blur(radius: 60, opaque: true)
-                    .saturation(1.4)
-                    .opacity(0.55)
-                    .id(ObjectIdentifier(bild))
-                    .transition(.opacity)
-            }
+            ZStack { ForEach(schichten, id: \.self) { Schicht(bild: $0) } }
+                .compositingGroup()
+                .opacity(0.55)
             LinearGradient(colors: [.grund.opacity(0.35), .grund.opacity(0.75)], startPoint: .top, endPoint: .bottom)
         }
-        .animation(.easeInOut(duration: 1.2), value: bild)
+        .task(id: bild) {
+            guard let bild else { schichten = []; return }
+            // Zurückgeblättert, bevor aufgeräumt war: Das Bild kommt wieder nach oben.
+            schichten = (schichten.filter { $0 !== bild } + [bild]).suffix(4)
+            try? await Task.sleep(for: .seconds(1.4))
+            if !Task.isCancelled { schichten = [bild] }     // Verdecktes weg
+        }
         .ignoresSafeArea()
         .accessibilityHidden(true)
     }
