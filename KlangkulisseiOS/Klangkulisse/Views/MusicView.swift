@@ -81,7 +81,6 @@ struct MusicView: View {
                             if playing {
                                 Image(systemName: "waveform")
                                     .font(.caption2)
-                                    .symbolEffect(.variableColor.iterative, isActive: engine.isMusicPlaying)
                             }
                         }
                         .padding(.horizontal, 12)
