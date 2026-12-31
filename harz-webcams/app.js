@@ -1,5 +1,5 @@
 "use strict";
-const FASSUNG = "1.4.0";
+const FASSUNG = "1.4.1";
 const $ = (id) => document.getElementById(id);
 const MERKER = "harz-webcams.letzte";
 

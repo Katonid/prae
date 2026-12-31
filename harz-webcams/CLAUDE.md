@@ -46,7 +46,7 @@
 - **Fotoshow** (`show.js`, Wunsch des Nutzers für den Mac): eigene Ebene
   `#show`, zufällige Reihenfolge, nächstes Bild lädt unsichtbar vor. Eine
   Kamera ohne Bild nach 15 Sekunden wird übersprungen. Fremde Player
-  (Braunlage, Bad Sachsa) fehlen darin, weil sich nicht feststellen lässt,
+  (Braunlage) fehlen darin, weil sich nicht feststellen lässt,
   ob sie ein Bild zeigen. Der Bildschirm bleibt nur über HTTPS wach (Wake
   Lock), auf der DiskStation zeigt der Dialog einen Hinweis.
 - Die native App liegt in `HarzLiveiOS/` (seit 31.12.2026) und liest
@@ -71,8 +71,8 @@
 - **Wernigerode** (video-stream-hosting) und **Blankenburg** (Ant Media,
   `/LiveApp/streams/<name>.m3u8`) laufen ebenfalls direkt. Der Player von
   Wernigerode blieb schwarz, weil er mit Ton starten wollte; als Rückfall
-  braucht er `mute=1`. Nur noch Braunlage (rtsp.me, Token) und Bad Sachsa
-  hängen am fremden Player.
+  braucht er `mute=1`. Nur noch Braunlage (rtsp.me, Token) hängt
+  am fremden Player.
 - **Bad Harzburg nur über `…_720.m3u8`:** Die 360p-Spur in der gemischten
   Playlist (auch in `_hub`) lädt, spielt aber nie los. Eine neue Kamera
   deshalb mindestens 20 Sekunden laufen lassen und `currentTime` prüfen;
@@ -98,6 +98,8 @@
 
 - **Luchsgehege Rabenklippe** (zwei Livestreams): auf Wunsch des Nutzers
   wieder entfernt. Das Foto „Rabenklippe" mit Brockenblick bleibt.
+- **Bad Sachsa (ipcamlive `badsachsa`)**: seit der ersten Fassung „nicht
+  verfügbar“, auf Wunsch des Nutzers am 31.12.2026 entfernt.
 - **Brocken-Panorama (Roundshot)**: blieb als `iframe` im Test schwarz
   (allein geöffnet geht es, nur unter `/public/`), deshalb Link.
 - **Livevideo vom Brocken**: gibt es nicht, nur Fotos und das Panorama.
