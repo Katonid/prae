@@ -67,6 +67,18 @@
   (App-Gruppe), die Fotos holt es selbst in `Widget-<Bereich>`, ohne Filme. Welches Bild gerade
   dran ist, hängt an der Stunde und ist deshalb dasselbe wie beim Empfänger, solange dort alle Bilder
   des Tages angekommen sind.
+- **Welches Foto ist das?** (Wunsch des Nutzers, 1.0.5; `JahrView.swift`): Info-Knopf in der großen
+  Ansicht, nur beim Verteiler (`Fotosuche` in der Umgebung). Das Widget des Verteilers öffnet per
+  `widgetURL` genau das gezeigte Foto. Liegt in der App noch ein Blatt offen, erschiene darüber nichts;
+  `VerteilerView.zeige` schließt es deshalb zuerst, nur eine offene Einladung nicht.
+- **Jahresübersicht** (1.0.5; `Kern/Jahr.swift`): alle 366 Tage mit Anzahl, Fotos je Tag, Lücken
+  zusammengefasst. Liest das Album auf dem Gerät, nicht die iCloud.
+- **Eigener Rückblick** (1.0.5; `Eigen.swift`): ein Album des Nutzers für ihn selbst. Kommt über
+  `Mediathekquelle` direkt aus den Fotos, nichts wird hochgeladen; die Wahl gilt je Gerät. Das Widget
+  kommt nicht an die Mediathek, deshalb legt die App Bilder für 14 Tage bereit. In der Personenliste
+  des Widgets steht er zuletzt, damit ein Widget ohne Wahl nicht umspringt.
+- **Mac: „iCloud-Fehler 1, Client went away"** (30.12.2026): Ein neuer Bau ersetzt die App in
+  `~/Applications`, während sie läuft. Beenden und neu öffnen hilft; `Fehlertext` sagt das seit 1.0.5.
 - Einladung: Lehren aus Tafelbild (`Freigabe.swift`). War die App beendet, kommt die
   Einladung nur in `configurationForConnecting` an.
 - Gestaltung wie Web-App 1.2.0: Nachtviolett, Glasblau, Rosa; kein Orange, kein Petrol.
@@ -91,7 +103,7 @@ Ein Ordner ersetzt die iCloud (`Ordnerwolke`), aus allen Fotos wird ein Album.
 Live-Fotos lassen sich mit `simctl addmedia <Gerät> bild.jpg film.mov` einspielen, wenn beide
 dieselbe Inhaltskennung tragen (1.0.1 mit einem erzeugten Paar geprüft).
 
-**Nicht gemessen (1.0.4):** ein echtes Bildschirmfoto und eine Bildschirmaufnahme am iPhone,
+**Nicht gemessen (1.0.5):** der eigene Rückblick im Widget (Vorrat geprüft, Anzeige nicht) und auf dem Mac, ein echtes Bildschirmfoto und eine Bildschirmaufnahme am iPhone,
 Einladung und Annahme, die Wiederholung bei Fehler 23 gegen die echte iCloud (nur nachgestellt),
 Live-Fotos aus einer echten Kamera, das Widget mit echter iCloud. Das Hochladen in die
 echte iCloud läuft beim Nutzer (30.12.2026).

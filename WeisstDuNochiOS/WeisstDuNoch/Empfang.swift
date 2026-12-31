@@ -8,7 +8,7 @@ final class Empfang {
     enum Zustand: Equatable { case laedt, bereit, keineEinladung, fehler(String) }
 
     let ablage: Ablage
-    private let vorschau: (any Wolke)?
+    private let vorschau: (any Quelle)?
     private(set) var zustand = Zustand.laedt
     private(set) var person: Person?
     private(set) var blaetter: [Kalendertag: Tagesblatt] = [:]
@@ -18,7 +18,7 @@ final class Empfang {
     private(set) var stand = 0
     @ObservationIgnored private var arbeit: Task<Void, Never>?
 
-    init(vorschau: (id: String, wolke: any Wolke)? = nil) {
+    init(vorschau: (id: String, wolke: any Quelle)? = nil) {
         self.vorschau = vorschau?.wolke
         ablage = Ablage(vorschau.map { "Vorschau-" + $0.id } ?? "Empfang")
         lies()

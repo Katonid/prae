@@ -9,10 +9,14 @@ struct Fund: Sendable {
     var film: URL?
 }
 
-protocol Wolke: Sendable {
+/// Woher die Tagesblätter und Fotos kommen: aus der iCloud oder, beim eigenen Rückblick, aus der Mediathek.
+protocol Quelle: Sendable {
     /// Uhrzeit des Servers. Eine vorgestellte Geräteuhr öffnet damit keinen Tag.
     func uhr() async throws -> Date
     func hole(_ namen: [String], ohneFilm: Bool) async throws -> [String: Fund]
+}
+
+protocol Wolke: Quelle {
     /// Alle Einträge des Bereichs, ohne Bilder und Filme.
     func alle() async throws -> [String: Data]
     func gibtEs(_ name: String) async throws -> Bool
@@ -22,7 +26,7 @@ protocol Wolke: Sendable {
     func loesche(_ namen: [String]) async throws
 }
 
-extension Wolke {
+extension Quelle {
     func hole(_ namen: [String]) async throws -> [String: Fund] { try await hole(namen, ohneFilm: false) }
 }
 
@@ -136,6 +140,9 @@ enum Fehlertext {
         case .notAuthenticated: return "Auf diesem Gerät ist keine iCloud angemeldet."
         case .networkUnavailable, .networkFailure: return "Gerade keine Internetverbindung."
         case .quotaExceeded: return "Der iCloud-Speicher ist voll."
+        // Am Mac: Ein neuer Bau hat die Programmdatei der laufenden App ersetzt, macOS prüft sie dann nicht mehr.
+        case .internalError where ck.localizedDescription.contains("went away"):
+            return "Die App wurde inzwischen aktualisiert. Bitte beende sie ganz und öffne sie neu."
         case .zoneBusy, .serviceUnavailable, .requestRateLimited, .batchRequestFailed, .serverResponseLost:
             return "Die iCloud ist gerade beschäftigt. Bitte in ein paar Minuten noch einmal versuchen."
         default: return "iCloud-Fehler \(ck.errorCode): \(ck.localizedDescription)"

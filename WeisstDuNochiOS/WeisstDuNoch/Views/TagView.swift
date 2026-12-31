@@ -11,9 +11,12 @@ struct Schau: Identifiable {
 struct TagView: View {
     /// Gesetzt, wenn der Verteiler die Vorschau ansieht.
     var schliessen: (() -> Void)?
+    /// Beim Antippen des Widgets: gleich dieses Foto groß zeigen.
+    var startfoto: String?
     @Environment(Empfang.self) private var empfang
     @State private var licht: UIImage?
     @State private var schau: Schau?
+    @State private var gesprungen = false
 
     var body: some View {
         GeometryReader { geo in
@@ -30,6 +33,15 @@ struct TagView: View {
             .refreshable { empfang.aktualisiere() }
             .environment(\.filmeRuhen, schau != nil)
             .id(empfang.tag)      // neuer Tag: von oben, Auftakt von vorn
+        }
+        .task(id: gesprungen ? -1 : empfang.stand) {
+            guard let startfoto, !gesprungen else { return }
+            let alle = (empfang.blaetter[empfang.tag]?.gruppen ?? []).flatMap(\.aufnahmen)
+            guard let i = alle.firstIndex(where: { $0.id == startfoto }) else { return }
+            try? await Task.sleep(for: .milliseconds(700))     // erst muss diese Seite selbst stehen
+            guard !Task.isCancelled else { return }
+            gesprungen = true
+            if schau == nil { schau = Schau(aufnahmen: alle, start: i, laeuft: false) }
         }
         .background(Licht(bild: licht))
         .safeAreaInset(edge: .bottom) { leiste }

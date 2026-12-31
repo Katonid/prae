@@ -1,5 +1,6 @@
 // Die Seite des Verteilers: Alben lesen und Aufnahmen fertig zum Verschicken machen.
 import AVFoundation
+import CoreLocation
 import CryptoKit
 import Photos
 import UIKit
@@ -91,6 +92,53 @@ enum Mediathek {
         }
     }
 
+    static func legeAlbumAn(_ titel: String) async throws -> Album {
+        let id = Merker()
+        try await PHPhotoLibrary.shared().performChanges {
+            id.wert = PHAssetCollectionChangeRequest.creationRequestForAssetCollection(withTitle: titel).placeholderForCreatedAssetCollection.localIdentifier
+        }
+        return Album(id: id.wert, titel: titel, anzahl: 0)
+    }
+    private final class Merker: @unchecked Sendable { var wert = "" }
+
+    // MARK: Wiederfinden
+
+    struct Fotoinfo: Sendable {
+        var datum: String, dateiname: String, art: String, text: String?, alben: [String], ort: CLLocationCoordinate2D?
+    }
+
+    static func info(_ id: String) -> Fotoinfo? {
+        let wahl = PHFetchOptions()
+        #if compiler(>=6.4)
+        if #available(iOS 27, *) { wahl.prefetchAssetExtendedMetadata = true }
+        #endif
+        guard let a = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: wahl).firstObject else { return nil }
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "de_DE")
+        f.dateFormat = "EEEE, d. MMMM yyyy, HH:mm 'Uhr'"
+        var text: String?
+        #if compiler(>=6.4)
+        if #available(iOS 27, *) {
+            text = a.extendedMetadata.caption
+            if #available(iOS 27.3, *), let zone = a.extendedMetadata.timeZone { f.timeZone = zone }
+        }
+        #endif
+        var alben: [String] = []
+        PHAssetCollection.fetchAssetCollectionsContaining(a, with: .album, options: nil).enumerateObjects { c, _, _ in
+            if let t = c.localizedTitle { alben.append(t) }
+        }
+        let teile = PHAssetResource.assetResources(for: a)
+        return Fotoinfo(datum: a.creationDate.map(f.string) ?? "Unbekannt",
+                        dateiname: (teile.first { $0.type == .photo || $0.type == .video } ?? teile.first)?.originalFilename ?? "Unbekannt",
+                        art: a.mediaType == .video ? "Video" : a.mediaSubtypes.contains(.photoLive) ? "Live-Foto" : "Foto",
+                        text: text?.isEmpty == false ? text : nil, alben: alben.sorted(), ort: a.location?.coordinate)
+    }
+
+    static func kleinbild(_ id: String, kante: CGFloat) async -> UIImage? {
+        guard let a = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { return nil }
+        return await standbild(a, kante: kante)
+    }
+
     // MARK: Verpacken
 
     struct Paket { let bild: URL, film: URL? }
@@ -101,16 +149,17 @@ enum Mediathek {
     }
 
     /// Verkleinert und ohne Ortsangaben.
-    static func packe(_ id: String, live: Bool, in ordner: URL) async throws -> Paket {
+    static func packe(_ id: String, film mitFilm: Bool = true, kante: CGFloat = 2600, in ordner: URL) async throws -> Paket {
         guard let asset = PHAsset.fetchAssets(withLocalIdentifiers: [id], options: nil).firstObject else { throw Packfehler.nichtLadbar }
         let bild = ordner.appending(path: "bild.jpg")
-        guard let daten = await standbild(asset)?.jpegData(compressionQuality: 0.86) else { throw Packfehler.nichtLadbar }
+        guard let daten = await standbild(asset, kante: kante)?.jpegData(compressionQuality: 0.86) else { throw Packfehler.nichtLadbar }
         try daten.write(to: bild)
         var film: URL?
+        if !mitFilm { return Paket(bild: bild, film: nil) }
         if asset.mediaType == .video {
             guard let quelle = await video(asset) else { throw Packfehler.nichtLadbar }
             film = try await wandle(quelle, in: ordner)
-        } else if live, let teil = PHAssetResource.assetResources(for: asset)
+        } else if asset.mediaSubtypes.contains(.photoLive), let teil = PHAssetResource.assetResources(for: asset)
             .filter({ $0.type == .fullSizePairedVideo || $0.type == .pairedVideo })
             .max(by: { ($0.type == .fullSizePairedVideo ? 1 : 0) < ($1.type == .fullSizePairedVideo ? 1 : 0) }) {
             let roh = ordner.appending(path: "live.mov")
@@ -122,13 +171,13 @@ enum Mediathek {
         return Paket(bild: bild, film: film)
     }
 
-    private static func standbild(_ asset: PHAsset) async -> UIImage? {
+    private static func standbild(_ asset: PHAsset, kante: CGFloat) async -> UIImage? {
         let wahl = PHImageRequestOptions()
         wahl.isNetworkAccessAllowed = true
         wahl.deliveryMode = .highQualityFormat      // genau eine Antwort
         wahl.resizeMode = .exact
         return await withCheckedContinuation { weiter in
-            PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: 2600, height: 2600),
+            PHImageManager.default().requestImage(for: asset, targetSize: CGSize(width: kante, height: kante),
                                                   contentMode: .aspectFit, options: wahl) { b, _ in weiter.resume(returning: b) }
         }
     }

@@ -11,6 +11,8 @@ struct VerteilerView: View {
     @State private var verteiler = Verteiler.shared
     @State private var zugriff = PHPhotoLibrary.authorizationStatus(for: .readWrite)
     @State private var neu = false
+    @State private var neuEigen = false
+    @State private var ausWidget: Widgetziel?
     @Environment(\.openURL) private var oeffne
     @Environment(\.scenePhase) private var phase
 
@@ -42,6 +44,16 @@ struct VerteilerView: View {
                 } header: { Text("Empfänger") } footer: {
                     Text("Alle Fotos des Albums liegen in deiner iCloud, dazu der Plan für ein Jahr im Voraus. So geht es auch weiter, wenn dieses Gerät aus ist. Zu sehen sind immer nur heute und die letzten \(Fenster.zurueck) Tage.")
                 }
+                Section {
+                    if let e = verteiler.eigen {
+                        NavigationLink(value: e.id) { Zeile(e: e) }
+                    } else {
+                        Button { neuEigen = true } label: { Label("Eigenen Rückblick anlegen", systemImage: "person.crop.square") }
+                            .disabled(zugriff != .authorized)
+                    }
+                } header: { Text("Für mich") } footer: {
+                    if verteiler.eigen == nil { Text("Aus einem Album deiner Wahl, nur für dich. Dafür wird nichts hochgeladen.") }
+                }
                 #if targetEnvironment(macCatalyst)
                 Section { Anmeldestart() } footer: {
                     Text("So verteilt dieser Mac auch nach einem Neustart weiter. Das Fenster darfst du schließen, nur beenden solltest du die App nicht.")
@@ -60,12 +72,32 @@ struct VerteilerView: View {
                 .accessibilityLabel("Jetzt abgleichen")
             }
             .sheet(isPresented: $neu) { NavigationStack { PersonBearbeiten(vorhanden: nil) } }
+            .sheet(isPresented: $neuEigen) { NavigationStack { PersonBearbeiten(vorhanden: nil, eigen: true) } }
         }
+        .onOpenURL { zeige(Widgetziel($0)) }
+        .fullScreenCover(item: Binding(get: { ausWidget.flatMap { z in verteiler.finde(z.person) == nil ? nil : z } }, set: { ausWidget = $0 })) { z in
+            if let e = verteiler.finde(z.person) { Vorschau(e: e, foto: z.foto) }
+        }
+        .task { verteiler.ladeEigen() }
         .onChange(of: phase) { zugriff = PHPhotoLibrary.authorizationStatus(for: .readWrite) }
         .onChange(of: verteiler.laeuft) { zugriff = PHPhotoLibrary.authorizationStatus(for: .readWrite) }
-        .alert("Weißt du noch?", isPresented: Binding(get: { verteiler.meldung != nil && !neu }, set: { if !$0 { verteiler.meldung = nil } })) {
+        .alert("Weißt du noch?", isPresented: Binding(get: { verteiler.meldung != nil && !neu && !neuEigen }, set: { if !$0 { verteiler.meldung = nil } })) {
             Button("OK") {}
         } message: { Text(verteiler.meldung ?? "") }
+    }
+
+    /// Über einem offenen Blatt erschiene nichts; deshalb geht erst zu, was offen ist.
+    /// Nur eine Einladung bleibt stehen, sie wird gerade verschickt.
+    private func zeige(_ ziel: Widgetziel?) {
+        guard let ziel, !verteiler.pausiert else { return }
+        let wurzel = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
+        guard let wurzel, wurzel.presentedViewController != nil else { ausWidget = ziel; return }
+        wurzel.dismiss(animated: false) {
+            Task {
+                try? await Task.sleep(for: .milliseconds(400))      // SwiftUI muss das Schließen erst mitbekommen
+                ausWidget = ziel
+            }
+        }
     }
 
     private struct Zeile: View {
@@ -73,7 +105,7 @@ struct VerteilerView: View {
         var body: some View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(e.person.name).font(.system(.title3, design: .rounded, weight: .bold))
-                Label(e.zustand, systemImage: e.fehler ? "exclamationmark.triangle.fill" : "checkmark.icloud.fill")
+                Label(e.zustand, systemImage: e.fehler ? "exclamationmark.triangle.fill" : e.istEigen ? "photo.on.rectangle" : "checkmark.icloud.fill")
                     .font(.subheadline).foregroundStyle(e.fehler ? Color.rosa : Color.leise)
             }
             .padding(.vertical, 4)
@@ -112,7 +144,7 @@ private struct PersonView: View {
     @Environment(\.dismiss) private var zurueck
 
     var body: some View {
-        if let e = verteiler.empfaenger.first(where: { $0.id == id }) {
+        if let e = verteiler.finde(id) {
             Form { Group {
                 Section {
                     LabeledContent("Album", value: e.person.albumTitel)
@@ -121,13 +153,14 @@ private struct PersonView: View {
                 }
                 Section {
                     Button { picker = true } label: { Label("Fotos hinzufügen", systemImage: "photo.badge.plus") }
-                    Button { vorschau = true } label: { Label("Ansehen, was \(e.person.name) heute sieht", systemImage: "eye") }
+                    Button { vorschau = true } label: { Label(e.istEigen ? "Rückblick ansehen" : "Ansehen, was \(e.person.name) heute sieht", systemImage: "eye") }
+                    NavigationLink { JahrView(e: e) } label: { Label("Jahresübersicht", systemImage: "calendar") }
                 } footer: {
-                    Text("Hinzugefügte Fotos kommen in das Album „\(e.person.albumTitel)“. Du kannst sie auch direkt in der App „Fotos“ dort hineinlegen. \(e.person.name) sieht jedes erst an seinem Jahrestag.")
+                    Text("Hinzugefügte Fotos kommen in das Album „\(e.person.albumTitel)“. Du kannst sie auch direkt in der App „Fotos“ dort hineinlegen. \(e.istEigen ? "Du siehst" : "\(e.person.name) sieht") jedes erst an seinem Jahrestag.")
                 }
-                Section {
+                if !e.istEigen { Section {
                     Button {
-                        guard let w = e.wolke as? CKWolke else { return }
+                        guard let w = e.quelle as? CKWolke else { return }
                         laedtEin = true
                         Task { await Freigabe.shared.oeffne(w, name: e.person.name); laedtEin = false }
                     } label: {
@@ -139,7 +172,7 @@ private struct PersonView: View {
                     .disabled(laedtEin)
                 } footer: {
                     Text("Lade nur \(e.person.name) ein, am besten mit der E-Mail-Adresse oder Telefonnummer des Apple-Accounts. Vorher muss die App dort installiert sein.")
-                }
+                } }
                 Section { Button("\(e.person.name) entfernen", role: .destructive) { fragt = true } }
             }.listRowBackground(Color.flaeche.opacity(0.7)) }
             .scrollContentBackground(.hidden)
@@ -153,12 +186,14 @@ private struct PersonView: View {
                 wahl = []
                 Task { await verteiler.fuegeHinzu(ids, zu: e) }
             }
-            .sheet(isPresented: $bearbeiten) { NavigationStack { PersonBearbeiten(vorhanden: e) } }
+            .sheet(isPresented: $bearbeiten) { NavigationStack { PersonBearbeiten(vorhanden: e, eigen: e.istEigen) } }
             .fullScreenCover(isPresented: $vorschau) { Vorschau(e: e) }
             .confirmationDialog("\(e.person.name) entfernen?", isPresented: $fragt, titleVisibility: .visible) {
-                Button("Entfernen", role: .destructive) { Task { await verteiler.entferne(e); zurueck() } }
+                Button("Entfernen", role: .destructive) {
+                    if e.istEigen { verteiler.entferneEigen(); zurueck() } else { Task { await verteiler.entferne(e); zurueck() } }
+                }
             } message: {
-                Text("Die Freigabe endet, und die Fotos verschwinden aus der App von \(e.person.name). Dein Album bleibt, wie es ist.")
+                Text(e.istEigen ? "Nur der Rückblick verschwindet aus der App. Dein Album bleibt, wie es ist." : "Die Freigabe endet, und die Fotos verschwinden aus der App von \(e.person.name). Dein Album bleibt, wie es ist.")
             }
         } else {
             Text("Diese Person gibt es nicht mehr.")
@@ -169,16 +204,35 @@ private struct PersonView: View {
 private struct Vorschau: View {
     @State private var empfang: Empfang
     @Environment(\.dismiss) private var zu
-    init(e: Verteiler.Empfaenger) { _empfang = State(initialValue: Empfang(vorschau: (e.id, e.wolke))) }
+    private let e: Verteiler.Empfaenger
+    private let foto: String?
+    init(e: Verteiler.Empfaenger, foto: String? = nil) {
+        (self.e, self.foto) = (e, foto)
+        _empfang = State(initialValue: Empfang(vorschau: (e.id, e.quelle)))
+    }
     var body: some View {
-        TagView(schliessen: { zu() }).environment(empfang).task { empfang.aktualisiere() }
-            // Die Vorschau hinterlässt keine zweite Kopie der Fotos.
-            .onDisappear { empfang.ablage.leere() }
+        TagView(schliessen: { zu() }, startfoto: foto).environment(empfang).task { empfang.aktualisiere() }
+            .environment(\.fotosuche, Fotosuche(person: e.id))
+            // Die Vorschau hinterlässt keine zweite Kopie der Fotos; beim eigenen Rückblick bleiben die elf Tage liegen.
+            .onDisappear { if !e.istEigen { empfang.ablage.leere() } }
+    }
+}
+
+/// Aus dem Widget angetippt: `weisstdunoch://person/<Bereich>/<Foto>`.
+private struct Widgetziel: Identifiable {
+    let person: String, foto: String?
+    var id: String { person + (foto ?? "") }
+    init?(_ u: URL) {
+        let t = u.pathComponents.filter { $0 != "/" }
+        guard u.host() == "person", let p = t.first else { return nil }
+        (person, foto) = (p, t.count > 1 ? t[1] : nil)
     }
 }
 
 private struct PersonBearbeiten: View {
     let vorhanden: Verteiler.Empfaenger?
+    var eigen = false
+    @State private var neuesAlbum = ""
     @State private var name = ""
     @State private var alben: [Album]?
     @State private var wahl: Album?
@@ -188,7 +242,24 @@ private struct PersonBearbeiten: View {
 
     var body: some View {
         Form { Group {
-            Section("Name") { TextField("Wie heißt die Person?", text: $name) }
+            if !eigen { Section("Name") { TextField("Wie heißt die Person?", text: $name) } }
+            Section {
+                HStack {
+                    TextField("Name des neuen Albums", text: $neuesAlbum)
+                    Button("Anlegen") {
+                        let titel = neuesAlbum.trimmingCharacters(in: .whitespaces)
+                        Task {
+                            do {
+                                let a = try await Mediathek.legeAlbumAn(titel)
+                                alben = [a] + (alben ?? [])
+                                wahl = a
+                                neuesAlbum = ""
+                            } catch { verteiler.meldung = error.localizedDescription }
+                        }
+                    }
+                    .disabled(neuesAlbum.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            } header: { Text("Neues Album") } footer: { Text("Es entsteht leer in der App „Fotos“. Füllen kannst du es danach dort oder hier.") }
             Section {
                 if let alben {
                     ForEach(alben) { a in
@@ -209,19 +280,19 @@ private struct PersonBearbeiten: View {
                     if alben.isEmpty { Text("Lege zuerst in der App „Fotos“ ein Album an.").foregroundStyle(Color.leise) }
                 } else { ProgressView() }
             } header: { Text("Album") } footer: {
-                Text("Nimm ein Album, das du nicht teilst. Geteilte Alben könnte der Empfänger in „Fotos“ ganz ansehen.")
+                if !eigen { Text("Nimm ein Album, das du nicht teilst. Geteilte Alben könnte der Empfänger in „Fotos“ ganz ansehen.") }
             }
         }.listRowBackground(Color.flaeche.opacity(0.7)) }
         .scrollContentBackground(.hidden)
         .background(Licht(bild: nil))
-        .navigationTitle(vorhanden == nil ? "Neue Person" : "Bearbeiten")
+        .navigationTitle(eigen ? Eigen.name : vorhanden == nil ? "Neue Person" : "Bearbeiten")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .cancellationAction) { Button("Abbrechen") { zu() } }
             ToolbarItem(placement: .confirmationAction) {
                 if sichert { ProgressView() } else {
                     Button("Sichern", action: sichere)
-                        .disabled(name.trimmingCharacters(in: .whitespaces).isEmpty || (vorhanden == nil && wahl == nil))
+                        .disabled((!eigen && name.trimmingCharacters(in: .whitespaces).isEmpty) || ((eigen || vorhanden == nil) && wahl == nil))
                 }
             }
         }
@@ -237,6 +308,7 @@ private struct PersonBearbeiten: View {
     }
 
     private func sichere() {
+        if eigen, let wahl { verteiler.waehleEigen(wahl); return zu() }
         sichert = true
         let n = name.trimmingCharacters(in: .whitespaces)
         Task {

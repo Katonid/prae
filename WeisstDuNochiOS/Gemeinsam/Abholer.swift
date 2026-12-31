@@ -77,7 +77,7 @@ struct Ablage: Sendable {
 }
 
 struct Abholer: Sendable {
-    let wolke: any Wolke
+    let wolke: any Quelle
     let ablage: Ablage
 
     /// `nurHeute` für das Widget: ein Tag und keine Filme, denn es hat nur Sekunden. `neues` wird nach jedem fertigen Schritt gerufen.

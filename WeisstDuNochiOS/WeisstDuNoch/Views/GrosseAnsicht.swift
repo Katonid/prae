@@ -9,6 +9,10 @@ struct GrosseAnsicht: View {
     @State private var stelle: Int?
     @State private var laeuft: Bool
     @State private var licht: UIImage?
+    @Environment(\.fotosuche) private var fotosuche
+    @State private var info: Fotokennung?
+    @State private var sucht = false
+    @State private var nichtGefunden = false
 
     init(schau: Schau, zu: @escaping () -> Void) {
         self.schau = schau
@@ -47,6 +51,10 @@ struct GrosseAnsicht: View {
         .onChange(of: laeuft, initial: true) { UIApplication.shared.isIdleTimerDisabled = laeuft }
         .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         .preferredColorScheme(.dark)
+        .sheet(item: $info) { FotoinfoView(id: $0.id) }
+        .alert("Nicht gefunden", isPresented: $nichtGefunden) { Button("OK") {} } message: {
+            Text("Dieses Foto ist nicht im Album auf diesem Gerät.")
+        }
     }
 
     private func weiter() {
@@ -67,6 +75,19 @@ struct GrosseAnsicht: View {
                     .padding(.horizontal, 14).frame(height: 44).background(.black.opacity(0.35), in: Capsule())
             }
             Spacer()
+            if let fotosuche {
+                rund("info", "Welches Foto ist das?") {
+                    laeuft = false
+                    sucht = true
+                    let id = schau.aufnahmen[jetzt].id
+                    Task {
+                        if let ortlich = await fotosuche.finde(id) { info = Fotokennung(id: ortlich) } else { nichtGefunden = true }
+                        sucht = false
+                    }
+                }
+                .disabled(sucht)
+                .opacity(sucht ? 0.5 : 1)
+            }
             if schau.aufnahmen.count > 1 {
                 rund(laeuft ? "pause.fill" : "play.fill", laeuft ? "Rückblick anhalten" : "Rückblick abspielen") { laeuft.toggle() }
             }
