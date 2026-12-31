@@ -141,6 +141,8 @@ private struct PersonView: View {
     @State private var vorschau = false
     @State private var fragt = false
     @State private var laedtEin = false
+    @State private var info: Fotokennung?
+    @State private var heraus: Verteiler.Sorge?
     @Environment(\.dismiss) private var zurueck
 
     var body: some View {
@@ -150,6 +152,20 @@ private struct PersonView: View {
                     LabeledContent("Album", value: e.person.albumTitel)
                     Text(e.zustand).foregroundStyle(e.fehler ? Color.rosa : Color.leise)
                     if e.albumFehlt { Button("Album auf diesem Gerät auswählen") { bearbeiten = true } }
+                }
+                if !e.sorgen.isEmpty {
+                    Section {
+                        ForEach(e.sorgen) { s in
+                            if let id = s.ortlich {
+                                Button { info = Fotokennung(id: id) } label: { Sorgenzeile(s: s) }.buttonStyle(.plain)
+                                    .accessibilityHint("Zeigt, welches Foto das ist")
+                                Button("Aus dem Album nehmen", role: .destructive) { heraus = s }
+                            } else { Sorgenzeile(s: s) }
+                        }
+                        Button("Jetzt noch einmal versuchen") { Task { await verteiler.laufe() } }.disabled(verteiler.laeuft)
+                    } header: { Text("Nicht geladen") } footer: {
+                        Text("Tippe auf das Foto, um Dateiname und Alben zu sehen. Aus dem Album genommen, bleibt es in deiner Mediathek.")
+                    }
                 }
                 Section {
                     Button { picker = true } label: { Label("Fotos hinzufügen", systemImage: "photo.badge.plus") }
@@ -188,6 +204,13 @@ private struct PersonView: View {
             }
             .sheet(isPresented: $bearbeiten) { NavigationStack { PersonBearbeiten(vorhanden: e, eigen: e.istEigen) } }
             .fullScreenCover(isPresented: $vorschau) { Vorschau(e: e) }
+            .sheet(item: $info) { FotoinfoView(id: $0.id) }
+            .alert("Aus dem Album nehmen?", isPresented: Binding(get: { heraus != nil }, set: { if !$0 { heraus = nil } }), presenting: heraus) { s in
+                Button("Herausnehmen", role: .destructive) { Task { await verteiler.nimmHeraus(s, aus: e) } }
+                Button("Abbrechen", role: .cancel) {}
+            } message: { s in
+                Text("Die Aufnahme vom \(s.aufnahme.tag.text("d. MMMM yyyy")) kommt aus dem Album „\(e.person.albumTitel)“. In deiner Mediathek bleibt sie.")
+            }
             .confirmationDialog("\(e.person.name) entfernen?", isPresented: $fragt, titleVisibility: .visible) {
                 Button("Entfernen", role: .destructive) {
                     if e.istEigen { verteiler.entferneEigen(); zurueck() } else { Task { await verteiler.entferne(e); zurueck() } }
@@ -198,6 +221,24 @@ private struct PersonView: View {
         } else {
             Text("Diese Person gibt es nicht mehr.")
         }
+    }
+}
+
+private struct Sorgenzeile: View {
+    let s: Verteiler.Sorge
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            if let id = s.ortlich { Mediathekbild(id: id, kante: 400).frame(width: 84, height: 84).clipShape(RoundedRectangle(cornerRadius: 12)) }
+            VStack(alignment: .leading, spacing: 4) {
+                Text("\(s.aufnahme.istVideo ? "Video" : s.aufnahme.istLive ? "Live-Foto" : "Foto") vom \(s.aufnahme.tag.text("d. MMMM yyyy")), \(s.aufnahme.uhrzeit) Uhr")
+                    .font(.system(.body, design: .rounded, weight: .semibold))
+                Text(s.grund).font(.subheadline).foregroundStyle(Color.leise)
+            }
+            Spacer(minLength: 0)
+            if s.ortlich != nil { Image(systemName: "info.circle").foregroundStyle(Color.glasblau) }
+        }
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
     }
 }
 

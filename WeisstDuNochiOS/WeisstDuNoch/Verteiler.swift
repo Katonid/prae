@@ -18,6 +18,16 @@ final class Verteiler {
         var zustand = "Wird geprüft …"
         var fehler = false
         var albumFehlt = false
+        /// Beim letzten vollständigen Durchgang nicht aus der Mediathek zu bekommen.
+        var sorgen: [Sorge] = []
+    }
+
+    struct Sorge: Identifiable {
+        let aufnahme: Aufnahme
+        /// Kennung in der Mediathek dieses Geräts.
+        let ortlich: String?
+        let grund: String
+        var id: String { aufnahme.id }
     }
 
     private(set) var empfaenger: [Empfaenger] = []
@@ -175,7 +185,7 @@ final class Verteiler {
             // das noch fehlt, und schon mitten im ersten Hochladen ist alles Fertige zu sehen.
             var da = Set(vorhanden.keys), versucht = Set<String>(), wartend: [String: Data] = [:]
             let anzahl = Set(plan.flatMap(\.aufnahmen).map(\.id)).filter { !da.contains(Namen.foto($0)) }.count
-            var misslungen = 0
+            var sorgen: [Sorge] = []
             let schreiber = JSONEncoder()
             schreiber.outputFormatting = .sortedKeys
             // Laden Mac und iPhone zugleich, nähmen beide immer dasselbe Foto. Merkt das iPhone,
@@ -192,7 +202,7 @@ final class Verteiler {
                     case .schonDa:
                         da.insert(Namen.foto(a.id))
                         if !mac, i > Fenster.zurueck + Fenster.zuerst { vonHinten = true }
-                    case .misslungen: misslungen += 1
+                    case .misslungen(let grund): sorgen.append(Sorge(aufnahme: a, ortlich: ortlich[a.id], grund: grund))
                     }
                     if versucht.count % 10 == 0, !wartend.isEmpty { try await wolke.speichere(wartend); wartend = [:] }
                 }
@@ -209,11 +219,12 @@ final class Verteiler {
             let weg = da.subtracting(gebraucht)
             if !weg.isEmpty { try await wolke.loesche(Array(weg)) }
 
+            if let k = empfaenger.firstIndex(where: { $0.id == e.id }) { empfaenger[k].sorgen = sorgen }
             let bis = plan.last!.tag.text("d. MMMM yyyy")
             if plan.allSatisfy(\.aufnahmen.isEmpty) {
                 setze(e.id, "Im Album ist noch nichts.")
-            } else if misslungen > 0 {
-                setze(e.id, "Versorgt bis \(bis). \(misslungen) Aufnahmen ließen sich nicht laden, nächster Versuch in einer Stunde.", fehler: true)
+            } else if !sorgen.isEmpty {
+                setze(e.id, "Versorgt bis \(bis). \(sorgen.count == 1 ? "Eine Aufnahme ließ" : "\(sorgen.count) Aufnahmen ließen") sich nicht laden, nächster Versuch in einer Stunde.", fehler: true)
             } else {
                 setze(e.id, "Alles in der iCloud. Läuft von selbst bis \(bis).")
             }
@@ -226,16 +237,17 @@ final class Verteiler {
     }
 
     /// `misslungen`: Die Aufnahme ließ sich nicht aus der Mediathek laden. Fehler der iCloud brechen den Lauf ab.
-    private enum Ladung { case geladen, schonDa, misslungen }
+    private enum Ladung { case geladen, schonDa, misslungen(String) }
 
     private func lade(_ a: Aufnahme, _ ortlich: String?, _ wolke: any Wolke) async throws -> Ladung {
         // Vielleicht war das andere Gerät inzwischen schneller.
         if try await wolke.gibtEs(Namen.foto(a.id)) { return .schonDa }
-        guard let ortlich else { return .misslungen }
+        guard let ortlich else { return .misslungen(Mediathek.Packfehler.nichtHier.localizedDescription) }
         let ordner = URL.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: ordner, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: ordner) }
-        guard let paket = try? await Mediathek.packe(ortlich, in: ordner) else { return .misslungen }
+        let paket: Mediathek.Paket
+        do { paket = try await Mediathek.packe(ortlich, in: ordner) } catch { return .misslungen(error.localizedDescription) }
         try await wolke.speichere(Namen.foto(a.id), daten: Data(), bild: paket.bild, film: paket.film)
         return .geladen
     }
@@ -333,6 +345,18 @@ final class Verteiler {
             _ = try await w.datenbank.deleteRecordZone(withID: w.zone)
             empfaenger.removeAll { $0.id == e.id }
             merkeFuerWidget()
+        } catch { meldung = Fehlertext.von(error) }
+    }
+
+    func nimmHeraus(_ s: Sorge, aus e: Empfaenger) async {
+        guard let ortlich = s.ortlich, let id = albumHier(e), let album = Mediathek.album(id), album.canPerform(.removeContent) else {
+            meldung = "Aus diesem Album lässt sich auf diesem Gerät nichts herausnehmen."
+            return
+        }
+        do {
+            try await Mediathek.nimmHeraus(ortlich, aus: album)
+            if let k = empfaenger.firstIndex(where: { $0.id == e.id }) { empfaenger[k].sorgen.removeAll { $0.id == s.id } }
+            await laufe()
         } catch { meldung = Fehlertext.von(error) }
     }
 
