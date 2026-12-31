@@ -4,20 +4,29 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Harz live</title>
-<meta name="description" content="Livestreams aus dem Harz und vom Harzrand">
+<meta name="description" content="Livebilder aus dem Harz und vom Harzrand">
 <meta name="robots" content="noindex">
-<meta name="theme-color" content="#14201b">
+<meta name="theme-color" content="#0f1428">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Harz live">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icon-180.png">
-<link rel="stylesheet" href="style.css?v=1.0.1">
+<link rel="stylesheet" href="style.css?v=1.2.0">
 </head>
 <body>
+<div class="himmel" aria-hidden="true">
+  <canvas id="licht" width="32" height="18"></canvas>
+  <svg class="berge" viewBox="0 0 1440 420" preserveAspectRatio="none">
+    <path class="fern" d="M0 210 C120 190 190 150 300 138 C400 126 470 84 590 70 C690 58 760 66 850 100 C960 142 1050 150 1160 172 C1270 194 1350 186 1440 200 V420 H0Z"/>
+    <path class="mitte" d="M0 270 C110 236 220 226 330 246 C450 268 540 214 660 206 C800 196 880 256 1010 250 C1140 244 1210 196 1310 206 C1370 212 1410 226 1440 238 V420 H0Z"/>
+    <path class="nah" d="M0 346 C160 300 300 318 440 338 C600 360 720 300 880 306 C1040 312 1160 356 1290 338 C1360 328 1410 316 1440 310 V420 H0Z"/>
+  </svg>
+</div>
+
 <header>
-  <h1>Harz live</h1>
+  <h1>Harz <span>live</span></h1>
   <div class="ansicht" role="group" aria-label="Ansicht">
     <button type="button" id="knopf-einzeln" aria-pressed="true">Eine groß</button>
     <button type="button" id="knopf-alle" aria-pressed="false">Alle zugleich</button>
@@ -33,6 +42,7 @@
         <h2 id="ort"></h2>
         <p id="blick"></p>
       </div>
+      <span class="stand" id="stand"></span>
       <button type="button" id="neu" aria-label="Stream neu laden">↻</button>
       <button type="button" id="weiter" aria-label="Nächste Kamera">›</button>
     </div>
@@ -43,8 +53,8 @@
   <section id="alle" hidden></section>
 
   <section class="weitere">
-    <h2>Nur beim Anbieter, mit Werbung</h2>
-    <p>Für diese Kameras gibt es keine freie Einbettung.</p>
+    <h2>Nur beim Anbieter</h2>
+    <p>Diese Kameras lassen sich nicht einbetten oder zeigen vorher Werbung.</p>
     <ul id="extern"></ul>
   </section>
 </main>
@@ -53,7 +63,7 @@
   <p>Die Bilder kommen direkt von den Servern der Betreiber. Fassung <span id="fassung"></span></p>
 </footer>
 <noscript>Diese Seite braucht JavaScript.</noscript>
-<script src="kameras.js?v=1.0.1"></script>
-<script src="app.js?v=1.0.1"></script>
+<script src="kameras.js?v=1.2.0"></script>
+<script src="app.js?v=1.2.0"></script>
 </body>
 </html>
