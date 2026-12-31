@@ -1,0 +1,88 @@
+import SwiftUI
+
+struct EinstellungenView: View {
+    let kameras: [Kamera]
+    @Environment(\.dismiss) private var schliessen
+    @AppStorage(Vorgabe.dauer) private var dauer = 20
+    @AppStorage(Vorgabe.inhalt) private var inhalt = "alles"
+    @AppStorage(Vorgabe.uhr) private var uhr = false
+    @AppStorage(Vorgabe.ausgelassen) private var ausgelassen = ""
+    @AppStorage(Vorgabe.autostart) private var autostart = false
+    @AppStorage(Vorgabe.wach) private var wach = true
+    #if os(macOS)
+    @State private var anmeldung = Anmeldeobjekt.an
+    @State private var fehler: String?
+    private let geraet = "den Mac"
+    private let wachText = "Solange Harz live geöffnet ist, geht der Mac weder in den Ruhezustand noch in den Bildschirmschoner."
+    #else
+    private let geraet = "das Gerät"
+    private let wachText = "Solange Harz live im Vordergrund ist, bleibt der Bildschirm an. Das braucht mehr Akku."
+    #endif
+
+    private var waehlbar: [Kamera] { kameras.filter { Vorgabe.passt($0, inhalt: inhalt) } }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section("Fotoshow") {
+                    Picker("Jedes Bild steht", selection: $dauer) {
+                        Text("10 Sekunden").tag(10)
+                        Text("20 Sekunden").tag(20)
+                        Text("1 Minute").tag(60)
+                        Text("5 Minuten").tag(300)
+                    }
+                    Picker("Gezeigt werden", selection: $inhalt) {
+                        Text("Fotos und Livevideos").tag("alles")
+                        Text("Nur Fotos").tag("fotos")
+                        Text("Nur Livevideos").tag("videos")
+                    }
+                    Toggle("Uhrzeit einblenden", isOn: $uhr)
+                    DisclosureGroup("Kameras auswählen") {
+                        ForEach(waehlbar) { k in Toggle(k.ort, isOn: dabei(k)) }
+                    }
+                }
+                Section {
+                    Toggle("Fotoshow beim Öffnen der App starten", isOn: $autostart)
+                    #if os(macOS)
+                    Toggle("App beim Anmelden am Mac öffnen", isOn: $anmeldung)
+                        .onChange(of: anmeldung) { _, an in
+                            guard an != Anmeldeobjekt.an else { return }
+                            do { try Anmeldeobjekt.setze(an); fehler = nil } catch {
+                                fehler = "Das ließ sich nicht einstellen: \(error.localizedDescription)"
+                                anmeldung = Anmeldeobjekt.an
+                            }
+                        }
+                    if let fehler { Text(fehler).foregroundStyle(.red) }
+                    #endif
+                } header: { Text("Von selbst starten") }
+                Section {
+                    Toggle("Bildschirm wach halten", isOn: $wach)
+                } header: { Text("Wachhalten") } footer: {
+                    Text(wachText + " Während der Fotoshow bleibt \(geraet == "den Mac" ? "der Mac" : geraet) immer wach.")
+                }
+            }
+            .formStyle(.grouped)
+            .navigationTitle("Einstellungen")
+            #if os(iOS)
+            .navigationBarTitleDisplayMode(.inline)
+            #endif
+            .toolbar {
+                ToolbarItem(placement: .confirmationAction) { Button("Fertig") { schliessen() } }
+            }
+        }
+        #if os(macOS)
+        .frame(width: 500, height: 600)
+        #endif
+        .preferredColorScheme(.dark)
+    }
+
+    private func dabei(_ k: Kamera) -> Binding<Bool> {
+        Binding {
+            !ausgelassen.split(separator: ",").contains(Substring(k.id))
+        } set: { an in
+            var weg = Set(ausgelassen.split(separator: ",").map(String.init))
+            if an { weg.remove(k.id) } else { weg.insert(k.id) }
+            ausgelassen = weg.sorted().joined(separator: ",")
+        }
+    }
+}

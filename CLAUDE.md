@@ -131,7 +131,7 @@ aufrufen). Es legt eine fertig gebaute Mac-App auf dem Mac mini ab und
   `--pruefen`. Nicht von Hand in die XML schreiben.
 - Umgestellt wird eine App, **sobald an ihr gearbeitet wird** — nicht alle
   auf einmal. Fertig (12/2026): Kopie & Ablage, Reisebuch, Kapitelweise,
-  DocFinder, Wegzeit.
+  DocFinder, Wegzeit, Harz live.
 - Vorlage für Catalyst: `UrlaubstagebuchiOS/CLAUDE.md` („DIE APP LÄUFT
   AUCH AUF DEM MAC") — eigene Rechte-Datei über
   `CODE_SIGN_ENTITLEMENTS[sdk=macosx*]`, `userInterfaceIdiom` ist `.mac`.
@@ -231,6 +231,7 @@ gilt.
 | DocFinder (Dokumentensuche; iPhone, iPad und natives macOS) | `DocFinderiOS/` | Patch + Build je +1 |
 | Wegzeit (GPX-Track auf der Karte zeitlich abfahren) | `WegzeitiOS/` | Patch + Build je +1 |
 | Weißt du noch? (native App: Fotos vom selben Tag früherer Jahre, über iCloud verteilt) | `WeisstDuNochiOS/` | Patch + Build je +1 |
+| Harz live (App: Harz-Webcams und Fotoshow; iPhone, iPad und natives macOS) | `HarzLiveiOS/` | Patch + Build je +1 |
 | Notfallalarm (Android) | `NotfallalarmAndroid/` | eigener Linux-Bau `notfallalarm-build.yml` |
 | Wörterwerkstatt (Web) | `woerterwerkstatt/` | `js/version.js` + `FASSUNG` in `sw.js` |
 | Terminkonverter (Web) | `terminkonverter/` | `FASSUNG` in `sw.js`, `einzeldatei.html` neu bauen |
