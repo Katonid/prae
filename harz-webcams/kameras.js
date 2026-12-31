@@ -116,10 +116,6 @@ const KAMERAS = [
   { id: "rabenklippe", farben: ["#c08040", "#8098d0"], ort: "Rabenklippe", blick: "Über das Eckertal zum Brocken",
     foto: "https://www.luchsprojekt-harz.de/rabenklippe_cam", takt: 15, neu: "alle paar Sekunden neu",
     seite: "https://www.nationalpark-harz.de/luchsprojekt/de/luchse-erleben/luchsgehege-cam/" },
-  { id: "bad-sachsa", farben: ["#565c80", "#8a8fb0"], ort: "Bad Sachsa", blick: "Ortskamera",
-    stoerung: "Am 31.12.2026 meldete diese Kamera „nicht verfügbar“. Sie bleibt in der Liste, falls sie zurückkommt.",
-    player: "https://ipcamlive.com/player/player.php?alias=badsachsa&autoplay=1&mute=1",
-    seite: "https://ipcamlive.com/badsachsa" },
 ];
 
 const EXTERN = [
