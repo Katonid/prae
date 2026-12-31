@@ -1,5 +1,5 @@
 "use strict";
-const FASSUNG = "1.2.0";
+const FASSUNG = "1.2.1";
 const $ = (id) => document.getElementById(id);
 const MERKER = "harz-webcams.letzte";
 
@@ -72,7 +72,7 @@ function bildquelle(k, klein) {
   v.muted = true;               // ohne Ton erlauben Browser den Selbststart
   v.autoplay = true;
   v.playsInline = true;
-  v.controls = true;
+  v.controls = !klein;          // in der Übersicht öffnet ein Tipp die große Ansicht
   v.setAttribute("aria-label", `Livestream ${k.ort}: ${k.blick}`);
   // Bei Fehlern zweimal neu versuchen, danach (oder wenn nach 12 Sekunden kein
   // Bild da ist) auf den Player des Betreibers ausweichen.
@@ -143,7 +143,7 @@ function ladeBuehne(vorhanden) {
   schicht.addEventListener("playing", da, true);
   schicht.addEventListener("bild", da);
   const spaetestens = setTimeout(da, 15000);
-  if (vorhanden) { el.play().catch(() => {}); da(); }
+  if (vorhanden) { el.controls = true; el.play().catch(() => {}); da(); }
 }
 
 function zeige(i, vorhanden) {
@@ -212,13 +212,14 @@ function kachel(k, i, vorhanden) {
   const bild = document.createElement("div");
   bild.className = "bild";
   bild.kamera = k;
-  if (vorhanden) { bild.append(vorhanden); vorhanden.play().catch(() => {}); }
+  if (vorhanden) { vorhanden.controls = false; bild.append(vorhanden); vorhanden.play().catch(() => {}); }
   waechter.observe(bild);
   const gross = document.createElement("button");
   gross.type = "button";
   gross.textContent = istFoto(k) ? `${k.ort} · Foto` : k.ort;
   gross.setAttribute("aria-label", `${k.ort} groß zeigen`);
-  gross.addEventListener("click", () => ansicht(false, i, bild));
+  // Tippen aufs Bild wirkt wie der Knopf (für die Tastatur reicht der Knopf).
+  for (const e of [bild, gross]) e.addEventListener("click", () => ansicht(false, i, bild));
   karte.append(bild, gross);
   return karte;
 }

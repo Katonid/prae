@@ -12,6 +12,8 @@
   ersetzt „nur Livestreams“ und „wenige Minuten“).
 - Neue Fassung: `FASSUNG` in `app.js` und die drei `?v=` in `index.html`.
   Kein Service Worker, die Seite ist ohne Netz ohnehin nutzlos.
+- `harz-live.zip` ist das Paket für den eigenen Webspace des Nutzers. Bei
+  jeder neuen Fassung mit `./zip-bauen.sh` neu bauen.
 
 ## Gestaltung
 
@@ -24,6 +26,9 @@
   (View Transitions, ohne Unterstützung einfacher Umbau).
 - „Live" steht nur da, wenn ein eigenes `<video>` oder `mjpeg` wirklich
   läuft. Fotos nennen stattdessen ihren gemessenen Takt (`neu`).
+- In „Alle zugleich" öffnet ein Tipp auf Bild ODER Text die Kamera groß
+  (Wunsch des Nutzers). Darum dort keine Videosteuerung und
+  `pointer-events: none` auf den Playern.
 - „Alle zugleich" lädt nur, was im Bild ist (`waechter`), und leert den Rest.
 - **Bildrate nicht im verdeckten Browserfenster messen:** Dort fällt jede
   Seite auf 1 bis 3 Bilder je Sekunde, sobald irgendeine CSS-Animation
