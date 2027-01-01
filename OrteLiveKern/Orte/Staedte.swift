@@ -56,7 +56,7 @@ extension Ort {
 private func mass(_ g: CGSize) -> CGFloat { min(g.height * 0.5, g.width * 0.9) }
 
 /// Zeichnet um einen Fußpunkt; Maße in Anteilen von `m`, `h` nach oben.
-private struct Stift {
+struct Stift {
     let x: CGFloat, y: CGFloat, m: CGFloat
     var pfad = Path()
     init(_ x: CGFloat, _ y: CGFloat, _ m: CGFloat) { self.x = x; self.y = y; self.m = m }

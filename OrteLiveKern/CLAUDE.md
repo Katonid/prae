@@ -10,7 +10,7 @@
   Listenadresse, Farben, Silhouette, freiwillig `bewegt` und `zeitzone`). Welche
   eine App zeigt, sagt `Ort.alle` in ihrer `Orte.swift`. Bei mehreren erscheinen
   Umschalter und Mac-Menü „Ort“ (⌘1, ⌘2 …) von selbst.
-- **Länder:** Orte mit gleichem `land` („Kanada“ und „Städte“; Wunsch des Nutzers,
+- **Länder:** Orte mit gleichem `land` („Kanada“, „Städte“ und „Alpen & Bodensee“; Wunsch des Nutzers,
   01.01.2027: sonst zu unübersichtlich) teilen sich einen Knopf; darunter steht dann
   eine zweite Reihe. Das Land öffnet den dort zuletzt gewählten Ort (`ort.<Land>`).
 - `Ortswahl` merkt sich den Ort unter dem Schlüssel `ort`. `Ort.hier` ist der

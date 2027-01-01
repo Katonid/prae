@@ -12,7 +12,8 @@ extension Ort {
         grund: Color(hex: "#0b1630"),
         himmel: [Color(hex: "#1d2f6b"), Color(hex: "#5a5596"), Color(hex: "#b87888")],
         silhouette: Watzmann.male,
-        bewegt: Watzmann.wellen)
+        bewegt: Watzmann.wellen,
+        land: "Alpen & Bodensee")
 
     static let wagrain = Ort(
         id: "wagrain",
@@ -23,7 +24,8 @@ extension Ort {
         grund: Color(hex: "#0d1734"),
         himmel: [Color(hex: "#1a2a62"), Color(hex: "#4560a8"), Color(hex: "#8f8fc4")],
         silhouette: Skiberg.male,
-        bewegt: Skiberg.faehrt)
+        bewegt: Skiberg.faehrt,
+        land: "Alpen & Bodensee")
 }
 
 /// Schroffe Gipfel. Punkte in Anteilen von `m`, damit sie auf keinem Fenster gestaucht werden.
