@@ -20,6 +20,9 @@
   und her in EINER zeitlichen Liste, mehrere Konten zusammen, umfassende Suche.
   Antworten und neu Schreiben gehören dazu.
 - Konten schnell aus Apple Mail übernehmen (nur am Mac möglich).
+- Konten nicht neu eintippen (1.0.3): Auf dem iPad sind alle in Apple Mail, auf
+  dem Mac nicht. iPadOS gibt sie nicht heraus; deshalb füllt die Passwörter-App
+  Adresse und Passwort zusammen aus (`textContentType` .username/.password).
 - Auf dem Mac angelegte Konten erscheinen auf den anderen Geräten.
 
 - **Mails einzeln als PDF** (1.0.1): alle oder ausgesuchte eines Verlaufs, mit
