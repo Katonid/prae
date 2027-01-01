@@ -84,7 +84,7 @@ struct VerlaufView: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("\(e.mail.titel), \(e.mail.von.anzeige), \(e.mail.datum.formatted(date: .long, time: .shortened))")
+            .accessibilityLabel("\(e.mail.imPapierkorb ? "Im Papierkorb: " : "")\(e.mail.titel), \(e.mail.von.anzeige), \(e.mail.datum.formatted(date: .long, time: .shortened))")
             .accessibilityAddTraits(an ? [.isButton, .isSelected] : .isButton)
         } else { karte }
     }
@@ -122,7 +122,7 @@ struct VerlaufView: View {
     private func springen(_ leser: ScrollViewProxy) {
         guard modell.geladen, let k = zentrale.sprung, let e = modell.alle.first(where: { $0.mail.kennung == k }) else { return }
         zentrale.sprung = nil
-        modell.suche = ""; modell.richtung = .alle; modell.konto = nil; modell.nurAnhang = false
+        modell.suche = ""; modell.richtung = .alle; modell.konto = nil; modell.nurAnhang = false; modell.nurPapierkorb = false
         hervor = k; offen.insert(e.id)
         Task {
             // Zweimal: Beim ersten Mal kennt die Liste die Höhen auf dem
@@ -138,7 +138,8 @@ struct VerlaufView: View {
     @ViewBuilder private var hinweiszeile: some View {
         let zeigeZahl = modell.treffer != modell.alle.count
         let zurueck = personen.count == 1 && zentrale.ausSuche == personen[0].id
-        if zurueck || modell.ausstehend > 0 || modell.fehler != nil || zeigeZahl {
+        let korb = modell.imPapierkorb
+        if korb > 0 || zurueck || modell.ausstehend > 0 || modell.fehler != nil || zeigeZahl {
             HStack(spacing: 8) {
                 if zurueck { Button("Zur Suche", systemImage: "chevron.left") { zentrale.sucheOeffnen() } }
                 if let f = modell.fehler {
@@ -149,9 +150,13 @@ struct VerlaufView: View {
                     ProgressView().controlSize(.mini)
                     Text("Noch \(modell.ausstehend.formatted()) Texte werden geladen")
                 }
+                if korb > 0, !modell.nurPapierkorb {
+                    Button("\(korb.formatted()) im Papierkorb", systemImage: "trash") { modell.nurPapierkorb = true }.foregroundStyle(Color.papierkorb)
+                        .help("Nur die gelöschten Mails zeigen")
+                }
                 Spacer(minLength: 0)
                 if zeigeZahl { Text("\(modell.treffer.formatted()) von \(modell.alle.count.formatted()) Mails") }
-                if modell.gefiltert { Button("Filter aus") { modell.richtung = .alle; modell.konto = nil; modell.nurAnhang = false } }
+                if modell.gefiltert { Button("Filter aus") { modell.richtung = .alle; modell.konto = nil; modell.nurAnhang = false; modell.nurPapierkorb = false } }
             }
             .font(.caption).buttonStyle(.borderless).padding(.horizontal).padding(.vertical, 6).background(.bar)
         }
@@ -175,6 +180,7 @@ struct VerlaufView: View {
                 }
                 Section {
                     Toggle("Nur mit Anhang", isOn: $modell.nurAnhang)
+                    Toggle("Nur im Papierkorb", isOn: $modell.nurPapierkorb)
                     Toggle("Auch in Zitaten suchen", isOn: $modell.inZitaten)
                 }
             } label: { Label("Ansicht", systemImage: modell.gefiltert ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle") }

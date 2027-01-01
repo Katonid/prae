@@ -16,6 +16,9 @@ struct Abgleich: Sendable {
     /// Welche Ordner zählen. Gibt es „Alle Nachrichten“ (Google), steht dort
     /// schon alles; „Gesendet“ kommt dazu, um Alias-Absender zu erkennen.
     static func auswahl(_ alle: [IMAPOrdner], mitPapierkorb: Bool) -> [IMAPOrdner] {
+        // Ein gelöschter Ordner liegt als Unterordner im Papierkorb.
+        let koerbe = alle.filter { $0.art == .papierkorb }.map { $0.roh + $0.trenner }
+        let alle = alle.map { o in var o = o; if o.art == .sonst, koerbe.contains(where: o.roh.hasPrefix) { o.art = .papierkorb }; return o }
         let hatAlle = alle.contains { $0.art == .alle }
         let rang: [IMAPOrdner.Art: Int] = [.eingang: 0, .gesendet: 1, .alle: 2, .sonst: 3, .papierkorb: 4]
         return alle.filter { o in
@@ -152,6 +155,10 @@ actor Textlader {
             guard let b = f[nummer]?["BODY[\(t.pfad)]"]?.bytes else { throw Mailfehler.abgelehnt("Die Mail liegt nicht mehr dort.") }
             return Data(Kodierung.auspacken(b, t.kodierung))
         }
+    }
+
+    func zurueckholen(_ nummer: Int, aus korb: String, gueltigkeit: Int, nach ziel: String) async throws {
+        try await allein { try await $0.zurueckholen(nummer, aus: korb, gueltigkeit: gueltigkeit, nach: ziel) }
     }
 
     func ablegen(_ mail: Data, in ordner: String) async throws { try await allein { try await $0.ablegen(mail, in: ordner) } }

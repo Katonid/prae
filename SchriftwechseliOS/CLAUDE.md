@@ -34,12 +34,17 @@
 - `Kern/`: ohne Oberfläche, von `Kernpruefung/` mitübersetzt. IMAP und SMTP
   selbst geschrieben (Network.framework), SQLite mit FTS5.
 - `Dienste/`: `Zentrale` (Zustand), `Schluesselbund`, `AppleMail` (nur macOS).
-- **Lesen verändert auf dem Server nichts** (EXAMINE, BODY.PEEK). Einziges
-  Schreiben: die Kopie in „Gesendet" nach dem Versand (Gmail tut es selbst).
+- **Lesen verändert auf dem Server nichts** (EXAMINE, BODY.PEEK). Geschrieben
+  wird nur die Kopie in „Gesendet" nach dem Versand (Gmail tut es selbst) und
+  beim Wiederherstellen aus dem Papierkorb.
 - **Apple Mail vor der Abfrage fertig starten lassen** (1.0.2): Startet erst die
   Abfrage Mail, kommt -1708 zurück („versteht den Befehl nicht").
 - Dieselbe Mail in mehreren Ordnern wird über die Message-ID zu einer. Ihr
   Text geht an alle Kopien, sonst stimmt die Ausschlusssuche nicht.
+- **Papierkorb** (1.0.5, Vorgabe an): markiert wird nur, was in KEINEM anderen
+  Ordner mehr liegt. Zurück geht es in den Posteingang bzw. zu „Gesendet", der
+  alte Ordner ist nicht bekannt. Vorher die Löschmarke entfernen; ohne UIDPLUS
+  nie EXPUNGE (träfe fremde Mails).
 - Bei Google „Alle Nachrichten" statt aller Ordner. Spam und Entwürfe nie.
 - **Serverdaten** stehen in `Anbieter.alle` (`Kern/Konto.swift`). Bekannte
   Domains erkennt die App an der Adresse, eigene (STRATO, IONOS …) am

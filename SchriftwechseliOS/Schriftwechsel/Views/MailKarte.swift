@@ -24,7 +24,8 @@ struct MailKarte: View {
 
     var body: some View {
         Group { if kompakt { zeile } else { karte } }
-            .background(m.vonMir ? Color.accentColor.opacity(0.13) : Color.secondary.opacity(0.10), in: .rect(cornerRadius: 12))
+            .background(m.imPapierkorb ? Color.papierkorb.opacity(0.16) : m.vonMir ? Color.accentColor.opacity(0.13) : Color.secondary.opacity(0.10), in: .rect(cornerRadius: 12))
+            .overlay { if m.imPapierkorb { RoundedRectangle(cornerRadius: 12).strokeBorder(Color.papierkorb.opacity(0.7), style: StrokeStyle(lineWidth: 1, dash: [5, 3])) } }
             .overlay { if hervor { RoundedRectangle(cornerRadius: 12).stroke(Color.accentColor, lineWidth: 2.5) } }
             .padding(m.vonMir ? .leading : .trailing, kompakt ? 0 : 44)
             .contextMenu { befehle }
@@ -43,6 +44,7 @@ struct MailKarte: View {
         Button { offen = true } label: {
             HStack(spacing: 10) {
                 pfeil
+                if m.imPapierkorb { Image(systemName: "trash").font(.caption).foregroundStyle(Color.papierkorb).accessibilityLabel("Im Papierkorb") }
                 Text(m.datum.formatted(date: .omitted, time: .shortened)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
                 Text(markiert(m.titel, marken)).fontWeight(.medium).lineLimit(1).layoutPriority(1)
                 Text(eintrag.neu.prefix(160).split(whereSeparator: \.isNewline).joined(separator: " ")).font(.callout).foregroundStyle(.secondary).lineLimit(1)
@@ -65,6 +67,14 @@ struct MailKarte: View {
                     .accessibilityLabel("Aktionen")
             }
             .font(.caption).foregroundStyle(.secondary)
+            if m.imPapierkorb {
+                HStack(spacing: 10) {
+                    Label("Im Papierkorb", systemImage: "trash").fontWeight(.semibold).foregroundStyle(Color.papierkorb)
+                    Spacer(minLength: 0)
+                    if zentrale.kommtZurueck.contains(m.kennung) { ProgressView().controlSize(.mini); Text("wird zurückgelegt …").foregroundStyle(.secondary) }
+                    else { Button("Wiederherstellen", systemImage: "arrow.uturn.backward") { zentrale.wiederherstellen(m) }.buttonStyle(.bordered).controlSize(.small).tint(Color.papierkorb).help(wohin) }
+                }.font(.caption)
+            }
             if !m.kopie.isEmpty { Text("Kopie: " + m.kopie.map(\.anzeige).joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).lineLimit(offen ? nil : 1) }
             Text(markiert(m.titel, marken)).font(.headline).textSelection(.enabled)
             if m.text == nil { Text("Text wird geladen …").foregroundStyle(.secondary) }
@@ -86,6 +96,8 @@ struct MailKarte: View {
         }
         .padding(12)
     }
+
+    private var wohin: String { m.vonMir ? "Zurück zu den gesendeten Mails" : "Zurück in den Posteingang" }
 
     private var kurz: String {
         let zeilen = eintrag.neu.prefix(Self.kurzform).split(separator: "\n", omittingEmptySubsequences: false).prefix(14).joined(separator: "\n")
@@ -118,6 +130,10 @@ struct MailKarte: View {
     }
 
     @ViewBuilder private var befehle: some View {
+        if m.imPapierkorb {
+            Button("Wiederherstellen", systemImage: "arrow.uturn.backward") { zentrale.wiederherstellen(m) }.disabled(zentrale.kommtZurueck.contains(m.kennung))
+            Divider()
+        }
         if !zentrale.absender.isEmpty {
             Button(m.vonMir ? "Noch einmal anschreiben" : "Antworten", systemImage: "arrowshape.turn.up.left") { zentrale.antworten(m, allen: false) }.disabled(m.text == nil)
             if m.an.count + m.kopie.count > 1 { Button("Allen antworten", systemImage: "arrowshape.turn.up.left.2") { zentrale.antworten(m, allen: true) }.disabled(m.text == nil) }
@@ -141,6 +157,8 @@ struct MailKarte: View {
         #endif
     }
 }
+
+extension Color { static let papierkorb = Color.orange.mix(with: .primary, by: 0.3) }
 
 extension Mailzeile {
     /// Apple Mail öffnet eine Mail über ihre Kennung.
