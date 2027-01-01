@@ -253,6 +253,7 @@ gilt.
 | Weißt du noch? (native App: Fotos vom selben Tag früherer Jahre, über iCloud verteilt) | `WeisstDuNochiOS/` | Patch + Build je +1 |
 | Harz live (App: Harz-Webcams und Fotoshow; iPhone, iPad und natives macOS) | `HarzLiveiOS/` | Patch + Build je +1 |
 | Berlin live (App: Webcams aus Berlin und Umland, Fotoshow; iPhone, iPad und natives macOS) | `BerlinLiveiOS/`, Quelltext in `OrteLiveKern/`, Liste in `berlin-webcams/` | Patch + Build je +1 |
+| Ostsee live (App: Webcams aus Ostholstein, von Fehmarn und aus Plön, Fotoshow; iPhone, iPad und natives macOS) | `OstseeLiveiOS/`, Quelltext in `OrteLiveKern/`, Liste in `ostsee-webcams/` | Patch + Build je +1 |
 | Gemeinsamer Kern der „… live“-Apps | `OrteLiveKern/` | keine eigene; alle Apps des Kerns heben |
 | Schriftwechsel (alle Mails mit einer Person als durchgehender Verlauf; iPhone, iPad und natives macOS) | `SchriftwechseliOS/` | Patch + Build je +1 |
 | Notfallalarm (Android) | `NotfallalarmAndroid/` | eigener Linux-Bau `notfallalarm-build.yml` |

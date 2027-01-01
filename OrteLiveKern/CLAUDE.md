@@ -5,7 +5,7 @@
 - Quelltext für mehrere Orts-Apps (Ansage des Nutzers, 01.01.2027: die App „für
   andere Orte“ benutzen). Jede App ist ein eigenes Xcode-Projekt und bindet diesen
   Ordner als synchronisierte Gruppe `../OrteLiveKern` ein. Benutzt von:
-  `BerlinLiveiOS`. **Harz live hat noch eigenen, unabhängigen Quelltext.**
+  `BerlinLiveiOS`, `OstseeLiveiOS`. **Harz live hat noch eigenen, unabhängigen Quelltext.**
 - Der Kern kennt keinen Ort. Was eine App ausmacht, steht in ihrem Ordner:
   `extension Ort { static let hier = Ort(…) }` (Name, Listenadresse, Farben,
   Silhouette), `Assets.xcassets`, `PrivacyInfo.xcprivacy`, `kameras.js.txt`.
@@ -18,7 +18,8 @@
 ## Kameraliste
 
 `kameras.js` mit `KAMERAS` und `EXTERN`, Aufbau wie bei Harz live, dazu freiwillig
-`youtube` (Kennung) und `gruppe` (eigener Abschnitt am Ende). Neue Felder immer
+`youtube` (Kennung), `gruppe` (eigener Abschnitt am Ende) und `rundblick`
+(sehr breites Foto, zieht in der großen Ansicht langsam vorbei, hält beim Zoomen an). Neue Felder immer
 freiwillig. Die App lädt die Liste alle sechs Stunden von GitHub Pages.
 
 ## Verhalten und Fallen

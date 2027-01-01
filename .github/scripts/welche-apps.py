@@ -68,6 +68,7 @@ APPS = [
     ("KartenwalletiOS", "Kartenwallet"),
     ("KlangkulisseiOS", "Klangkulisse"),
     ("KopieAblageiOS", "KopieAblage"),
+    ("OstseeLiveiOS", "OstseeLive"),
     ("PhotoLocatoriOS", "PhotoLocator"),
     ("PhotoSpotRadariOS", "PhotoSpotRadar"),
     ("PosterdruckiOS", "Posterdruck"),
@@ -86,7 +87,7 @@ APPS = [
 
 # Gemeinsamer Quelltext → Apps, die ihn mitbauen.
 KERNE = {
-    "OrteLiveKern": ("BerlinLive",),
+    "OrteLiveKern": ("BerlinLive", "OstseeLive"),
 }
 
 # Ändert sich davon etwas, wird alles gebaut.

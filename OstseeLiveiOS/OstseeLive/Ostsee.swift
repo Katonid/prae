@@ -8,19 +8,29 @@ extension Ort {
         aufAkzent: Color(hex: "#2a1a04"),
         grund: Color(hex: "#071a30"),
         himmel: [Color(hex: "#12305f"), Color(hex: "#2f5a8a"), Color(hex: "#8a6a78")],
-        silhouette: { c, g in Kueste.male(&c, g, zeit: 0) })
+        silhouette: Kueste.male,
+        bewegt: Kueste.wellen)
 }
 
 /// Fehmarnsundbrücke und Leuchtturm über der See. Maß ist die Höhe, damit auf
 /// dem schmalen iPhone nichts gestaucht wird.
-enum Kueste {
-    static func male(_ c: inout GraphicsContext, _ g: CGSize, zeit: TimeInterval) {
-        let m = min(g.height * 0.5, g.width * 0.9), wasser = g.height - m * 0.34
+private enum Kueste {
+    private static func mass(_ g: CGSize) -> (m: CGFloat, wasser: CGFloat) {
+        let m = min(g.height * 0.5, g.width * 0.9)
+        return (m, g.height - m * 0.34)
+    }
+
+    static func male(_ c: inout GraphicsContext, _ g: CGSize) {
+        let (m, wasser) = mass(g)
         bruecke(&c, g, wasser, m)
         leuchtturm(&c, x: g.width * 0.84, wasser, m)
-        welle(&c, g, oben: wasser - m * 0.01, hub: m * 0.010, laenge: m * 0.55, zeit * 0.10, Color(hex: "#1b4674"))
-        welle(&c, g, oben: wasser + m * 0.09, hub: m * 0.016, laenge: m * 0.80, 1.7 - zeit * 0.14, Color(hex: "#12345c"))
-        welle(&c, g, oben: wasser + m * 0.20, hub: m * 0.022, laenge: m * 1.15, 0.6 + zeit * 0.18, Color(hex: "#071a30"))
+    }
+
+    static func wellen(_ c: inout GraphicsContext, _ g: CGSize, _ zeit: TimeInterval) {
+        let (m, wasser) = mass(g)
+        welle(&c, g, oben: wasser - m * 0.01, hub: m * 0.010, laenge: m * 0.55, zeit * 0.05, Color(hex: "#1b4674"))
+        welle(&c, g, oben: wasser + m * 0.09, hub: m * 0.016, laenge: m * 0.80, 1.7 - zeit * 0.07, Color(hex: "#12345c"))
+        welle(&c, g, oben: wasser + m * 0.20, hub: m * 0.022, laenge: m * 1.15, 0.6 + zeit * 0.09, Color(hex: "#071a30"))
     }
 
     private static func bruecke(_ c: inout GraphicsContext, _ g: CGSize, _ wasser: CGFloat, _ m: CGFloat) {
@@ -91,7 +101,7 @@ enum Kueste {
             p.move(to: CGPoint(x: 0, y: g.height))
             for x in stride(from: 0, through: g.width + 6, by: 6) {
                 let w = x / laenge * 2 * .pi
-                p.addLine(to: CGPoint(x: x, y: oben + hub * (sin(w + versatz * 2 * .pi) + 0.4 * sin(w * 2.3 - versatz * 4))))
+                p.addLine(to: CGPoint(x: x, y: oben + hub * (sin(w + versatz * 2 * .pi) + 0.4 * sin(w * 2.3 - versatz * 4.1))))
             }
             p.addLine(to: CGPoint(x: g.width + 6, y: g.height))
             p.closeSubpath()

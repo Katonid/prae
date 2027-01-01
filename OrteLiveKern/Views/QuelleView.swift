@@ -20,6 +20,12 @@ struct QuelleView: View {
     let quelle: Quelle
     /// Langsame Annäherung in der Show, Dauer in Sekunden.
     var annaehern: Double?
+    /// Ein Rundblick bleibt stehen, solange vergrößert ist.
+    var angehalten = false
+    @State private var schwenk = Schwenk()
+    @Environment(\.accessibilityReduceMotion) private var ruhig
+
+    private var zieht: Bool { quelle.kamera.rundblick == true && !quelle.klein && !ruhig }
 
     var body: some View {
         GeometryReader { g in
@@ -46,16 +52,19 @@ struct QuelleView: View {
                         .opacity(quelle.zustand == .da ? 1 : 0)
                         .animation(.easeOut(duration: 0.5), value: quelle.zustand)
                 } else if let bild = quelle.bild {
-                    foto(bild)
+                    Group {
+                        if zieht { Rundblick(bild: bild.voll, schwenk: schwenk) } else { foto(bild) }
+                    }
                         .id(quelle.bildnummer)
                         .transition(.opacity)
                 }
             }
             .animation(quelle.kamera.art == .foto ? .easeInOut(duration: 1.2) : nil, value: quelle.bildnummer)
-            .modifier(Annaeherung(dauer: quelle.kamera.istFoto ? annaehern : nil, los: quelle.sichtbar))
+            .modifier(Annaeherung(dauer: quelle.kamera.istFoto && !zieht ? annaehern : nil, los: quelle.sichtbar))
             .frame(width: g.size.width, height: g.size.height)
             .clipped()
         }
+        .onChange(of: zieht && quelle.sichtbar && !angehalten, initial: true) { _, an in schwenk.laufe(an) }
     }
 
     private func foto(_ bild: Bild) -> some View {
@@ -72,6 +81,42 @@ struct QuelleView: View {
                 Image(decorative: bild.voll, scale: 1).resizable().interpolation(.high)
                     .aspectRatio(contentMode: quelle.klein ? .fill : .fit)
             }
+            .clipped()
+        }
+    }
+}
+
+/// Zeit eines Schwenks. Liegt außerhalb des Bildes, damit ein neues Foto an
+/// derselben Stelle weiterzieht.
+private struct Schwenk {
+    private var bisher = 0.0
+    private(set) var seit: Date?
+
+    mutating func laufe(_ an: Bool) {
+        guard an != (seit != nil) else { return }
+        if let seit { bisher += Date().timeIntervalSince(seit) }
+        seit = an ? Date() : nil
+    }
+    func zeit(_ jetzt: Date) -> Double { bisher + (seit.map { max(0, jetzt.timeIntervalSince($0)) } ?? 0) }
+}
+
+/// Füllt die Höhe und zieht von der Mitte aus hin und her.
+private struct Rundblick: View {
+    let bild: CGImage
+    let schwenk: Schwenk
+
+    var body: some View {
+        GeometryReader { g in
+            let breite = max(g.size.width, g.size.height * CGFloat(bild.width) / CGFloat(max(bild.height, 1)))
+            let weg = breite - g.size.width
+            // Im Mittel sieben Hundertstel der Fensterbreite je Sekunde.
+            let runde = max(20, 2 * weg / max(g.size.width * 0.07, 1))
+            TimelineView(.animation(paused: schwenk.seit == nil)) { t in
+                Image(decorative: bild, scale: 1).resizable().interpolation(.high).scaledToFill()
+                    .frame(width: breite, height: g.size.height)
+                    .offset(x: -weg * (0.5 + 0.5 * sin(schwenk.zeit(t.date) / runde * 2 * .pi)))
+            }
+            .frame(width: g.size.width, height: g.size.height, alignment: .leading)
             .clipped()
         }
     }

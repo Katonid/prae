@@ -30,7 +30,7 @@ struct BuehneView: View {
             Color.black
             ZStack {
                 ForEach(buehne.ebenen) { q in
-                    QuelleView(quelle: q, annaehern: buehne.show ? Double(dauer) : nil)
+                    QuelleView(quelle: q, annaehern: buehne.show ? Double(dauer) : nil, angehalten: lage.mass > 1)
                         .opacity(q.sichtbar ? 1 : 0)
                 }
             }

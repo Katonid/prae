@@ -15,7 +15,7 @@ const BUCHT = "https://www.luebecker-bucht-ostsee.de/wetter-webcam";
 const TIMMENDORF = "https://timmendorfer-strand.de/webcams-wetter";
 
 const KAMERAS = [
-  { id: "heiligenhafen-seebruecke", farben: ["#3f6ea8", "#e8b27a"], ort: "Heiligenhafen", blick: "Erlebnis-Seebrücke und Dünen",
+  { id: "heiligenhafen-seebruecke", farben: ["#3f6ea8", "#e8b27a"], ort: "Heiligenhafen", blick: "Seebrücke und Dünen, Kamera schwenkt",
     stream: LS("t3dylco6/ihl42lia"), seite: "https://heiligenhafen-touristik.de/webcams/erlebnis-seebruecke/" },
   { id: "heiligenhafen-hafen", farben: ["#4a5f96", "#d8a890"], ort: "Heiligenhafen, Hafen", blick: "Kutter im Kommunalhafen",
     stream: LS("t3dylco6/nm41s7ks"), seite: "https://heiligenhafen-touristik.de/webcams/hafen/" },
@@ -32,7 +32,7 @@ const KAMERAS = [
     stream: NORDWIND("dahme-02"), seite: "https://www.dahme.com/service/wetter-webcams" },
   { id: "dahme-strand", farben: ["#2f6a8c", "#d8c090"], ort: "Dahme, Strand", blick: "Sand, Wasser und Horizont",
     stream: NORDWIND("dahme"), seite: "https://www.dahme.com/service/wetter-webcams" },
-  { id: "kellenhusen", farben: ["#3f7a98", "#d8b8a8"], ort: "Kellenhusen", blick: "Strand und Buhnen von oben",
+  { id: "kellenhusen", farben: ["#3f7a98", "#d8b8a8"], ort: "Kellenhusen", blick: "Strand und Ort von oben, Kamera schwenkt",
     stream: NORDWIND("kellenhusen"), seite: "https://www.kellenhusen.de/webcam" },
   { id: "groemitz-seebruecke", farben: ["#3a4f80", "#f5c070"], ort: "Grömitz, Strand", blick: "Von der Strandhalle zur Seebrücke",
     stream: OSTSEELIVE(7), seite: "https://www.groemitz.de/webcams" },
