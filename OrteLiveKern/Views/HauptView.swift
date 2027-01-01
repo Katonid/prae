@@ -28,8 +28,10 @@ struct HauptView: View {
         HStack(spacing: 12) {
             (Text(Ort.hier.name + " ").bold() + Text("live").foregroundStyle(Color.akzent))
                 .font(.largeTitle)
+                .lineLimit(1)
+                .minimumScaleFactor(0.5)
                 .accessibilityAddTraits(.isHeader)
-            Spacer()
+            Spacer(minLength: 0)
             Button { einstellungen = true } label: {
                 Image(systemName: "gearshape.fill").frame(width: 46, height: 46)
                     .background(.ultraThinMaterial, in: Circle())
