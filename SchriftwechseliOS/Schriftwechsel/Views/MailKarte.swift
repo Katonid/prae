@@ -9,6 +9,8 @@ struct MailKarte: View {
     var kompakt = false
     var hervor = false
     @Binding var offen: Bool
+    /// Öffnet die Auswahl fürs Sichern als PDF.
+    var auswaehlen: (_ ganzesGespraech: Bool) -> Void = { _ in }
     @State private var zitat = false
     @State private var original = false
     @State private var vorschau: URL?
@@ -123,7 +125,12 @@ struct MailKarte: View {
         }
         if m.aufbau.hatHTML { Button("Original ansehen", systemImage: "doc.richtext") { original = true } }
         if m.kennung.hasPrefix("<"), let u = m.appleMail { Button("In Apple Mail öffnen", systemImage: "envelope") { oeffnen(u) } }
-        Button("Text kopieren", systemImage: "doc.on.doc") { kopieren("\(m.titel)\n\(m.von.voll), \(m.datum.formatted(date: .long, time: .shortened))\n\n\(m.text ?? "")") }
+        Divider()
+        Button("Drucken …", systemImage: "printer") { zentrale.drucken([m]) }
+        Button("Als PDF sichern …", systemImage: "arrow.down.doc") { auswaehlen(false) }
+        Button("Alle Mails zu diesem Betreff auswählen …", systemImage: "doc.on.doc") { auswaehlen(true) }
+        Divider()
+        Button("Text kopieren", systemImage: "document.on.clipboard") { kopieren("\(m.titel)\n\(m.von.voll), \(m.datum.formatted(date: .long, time: .shortened))\n\n\(m.text ?? "")") }
     }
 
     private func kopieren(_ s: String) {
