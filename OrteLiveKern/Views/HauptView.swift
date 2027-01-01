@@ -36,14 +36,18 @@ struct HauptView: View {
                 .ignoresSafeArea()
         }
         .animation(.easeInOut(duration: 0.5), value: Ort.hier.id)
+        #if os(tvOS)
+        .onPlayPauseCommand { buehne.starteShow(aus: liste.kameras) }
+        #endif
         .foregroundStyle(.white)
     }
 
     private func kopf(schmal: Bool) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: Mass.knopfabstand) {
             VStack(alignment: .leading, spacing: 0) {
-                (Text(Ort.hier.name + " ").bold() + Text("live").foregroundStyle(Color.akzent))
-                    .font(.largeTitle)
+                // Ein langer Name hat auf dem iPhone nur ohne „live“ in einer Zeile Platz.
+                (Text(Ort.hier.name).bold() + Text(schmal && Ort.hier.name.count > 18 ? "" : " live").foregroundStyle(Color.akzent))
+                    .font(Mass.ortsname)
                     .lineLimit(1)
                     .minimumScaleFactor(schmal ? 0.5 : 1)
                     .fixedSize(horizontal: !schmal, vertical: false)
@@ -52,35 +56,38 @@ struct HauptView: View {
             }
             Spacer(minLength: 0)
             Button { einstellungen = true } label: {
-                Image(systemName: "gearshape.fill").frame(width: 46, height: 46)
+                Image(systemName: "gearshape.fill").frame(width: 46 * Mass.faktor, height: 46 * Mass.faktor)
                     .background(.ultraThinMaterial, in: Circle())
                     .contentShape(Circle())
             }
-            .buttonStyle(.plain)
+            .appKnopf()
             .accessibilityLabel("Einstellungen")
             .help("Einstellungen")
             Button { buehne.starteShow(aus: liste.kameras) } label: {
                 Group {
-                    if schmal { Image(systemName: "play.fill").frame(width: 46) } else {
+                    if schmal { Image(systemName: "play.fill").frame(width: 46 * Mass.faktor) } else {
                         Label("Fotoshow", systemImage: "play.fill").lineLimit(1).fixedSize().padding(.horizontal, 18)
                     }
                 }
-                    .font(.headline)
+                    .font(Mass.knopf)
                     .foregroundStyle(Ort.hier.aufAkzent)
-                    .frame(height: 46)
+                    .frame(height: 46 * Mass.faktor)
                     .background(Color.akzent, in: Capsule())
                     .shadow(color: .akzent.opacity(0.4), radius: 12, y: 4)
                     .contentShape(Capsule())
             }
-            .buttonStyle(.plain)
+            .appKnopf()
             .accessibilityLabel("Fotoshow")
         }
+        #if os(tvOS)
+        .focusSection()
+        #endif
     }
 
     private func gruppe(_ name: String, _ kameras: [Kamera]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
-            Text(name).font(.title2.weight(.semibold)).accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 300, maximum: 560), spacing: 18)], spacing: 18) {
+            Text(name).font(Mass.gruppe).accessibilityAddTraits(.isHeader)
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: Mass.kachelAb, maximum: Mass.kachelBis), spacing: Mass.abstand)], spacing: Mass.abstand) {
                 ForEach(kameras) { k in
                     Kachel(kamera: k, ruht: ruht) { buehne.zeige(k, aus: liste.kameras) }
                         .id(k)
@@ -91,6 +98,7 @@ struct HauptView: View {
 
     private var anbieter: some View {
         VStack(alignment: .leading, spacing: 10) {
+            #if !os(tvOS)
             if !liste.extern.isEmpty { Text("Nur beim Anbieter").font(.headline) }
             ForEach(liste.extern, id: \.self) { a in
                 VStack(alignment: .leading, spacing: 1) {
@@ -98,6 +106,7 @@ struct HauptView: View {
                     Text(a.blick).font(.callout).foregroundStyle(.white.opacity(0.75))
                 }
             }
+            #endif
             Text("Die Bilder kommen direkt von den Servern der Betreiber. Fassung \(Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "")")
                 .font(.footnote).foregroundStyle(.white.opacity(0.7)).padding(.top, 8)
         }
@@ -118,35 +127,82 @@ private struct Ortszeit: View {
     }
 }
 
-/// Umschalter zwischen den Orten; auf schmalen Bildschirmen seitlich verschiebbar.
+/// Umschalter zwischen den Orten. Ein Land hat oben einen Knopf und darunter eine eigene Reihe.
 private struct Ortsleiste: View {
+    var body: some View {
+        let gewaehlt = Ort.gruppen.first { $0.orte.contains { $0.id == Ort.hier.id } }
+        VStack(alignment: .leading, spacing: 12) {
+            Knopfreihe(knoepfe: Ort.gruppen.map { g in
+                .init(id: g.id, name: g.name, an: g.id == gewaehlt?.id) { Ortswahl.gemeinsam.waehle(g) }
+            })
+            if let orte = gewaehlt?.orte, orte.count > 1 {
+                Knopfreihe(knoepfe: orte.map { o in
+                    .init(id: o.id, name: o.name, an: o.id == Ort.hier.id) { Ortswahl.gemeinsam.waehle(o) }
+                }, unten: true)
+            }
+        }
+    }
+}
+
+/// Auf schmalen Bildschirmen seitlich verschiebbar.
+private struct Knopfreihe: View {
+    struct Knopf: Identifiable {
+        let id: String, name: String, an: Bool
+        let waehle: () -> Void
+    }
+    let knoepfe: [Knopf]
+    var unten = false
+    #if os(tvOS)
+    @FocusState private var auswahl: String?
+    /// Nach einem Ortswechsel entsteht die Ansicht neu; die Auswahl bleibt auf dem gedrückten Knopf.
+    private static var gedrueckt: String?
+    #endif
+
+    private var hoehe: CGFloat { (unten ? 38 : 44) * Mass.faktor }
+
     var body: some View {
         ScrollViewReader { leser in
             ScrollView(.horizontal) {
-                HStack(spacing: 10) {
-                    ForEach(Ort.alle) { ort in
-                        let an = ort.id == Ort.hier.id
-                        Button { Ortswahl.gemeinsam.waehle(ort) } label: {
-                            Text(ort.name)
-                                .font(.headline)
-                                .foregroundStyle(an ? ort.aufAkzent : .white)
-                                .padding(.horizontal, 16)
-                                .frame(height: 44)
-                                .background { if an { Capsule().fill(ort.akzent) } else { Capsule().fill(.ultraThinMaterial) } }
-                                .overlay { Capsule().strokeBorder(.white.opacity(an ? 0 : 0.16)) }
+                HStack(spacing: Mass.knopfabstand) {
+                    ForEach(knoepfe) { k in
+                        Button {
+                            #if os(tvOS)
+                            Self.gedrueckt = k.id
+                            #endif
+                            k.waehle()
+                        } label: {
+                            Text(k.name)
+                                .font(unten ? Mass.knopfUnten : Mass.knopf)
+                                .foregroundStyle(k.an && !unten ? Ort.hier.aufAkzent : k.an ? Ort.hier.akzent : .white)
+                                .padding(.horizontal, 16 * Mass.faktor)
+                                .frame(height: hoehe)
+                                .background { if k.an, !unten { Capsule().fill(Ort.hier.akzent) } else { Capsule().fill(.ultraThinMaterial) } }
+                                .overlay { Capsule().strokeBorder(k.an ? Ort.hier.akzent : .white.opacity(0.16), lineWidth: k.an ? 2 : 1) }
                                 .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
                                 .contentShape(Capsule())
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(an ? .isSelected : [])
-                        .id(ort.id)
+                        .appKnopf()
+                        .accessibilityAddTraits(k.an ? .isSelected : [])
+                        #if os(tvOS)
+                        .focused($auswahl, equals: k.id)
+                        #endif
+                        .id(k.id)
                     }
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
             }
             .scrollIndicators(.hidden)
-            .onAppear { leser.scrollTo(Ort.hier.id, anchor: .center) }
+            .onAppear { leser.scrollTo(knoepfe.first(where: \.an)?.id, anchor: .center) }
+            #if os(tvOS)
+            .scrollClipDisabled()
+            .focusSection()
+            .defaultFocus($auswahl, knoepfe.first(where: \.an)?.id)
+            .onAppear {
+                let ziel = Self.gedrueckt ?? Ort.gruppen.first { $0.orte.contains { $0.id == Ort.hier.id } }?.id
+                if knoepfe.contains(where: { $0.id == ziel }) { auswahl = ziel }
+            }
+            #endif
         }
         // Bis an den Fensterrand, damit Schatten und letzter Knopf nicht hart enden.
         .padding(.horizontal, -20)
@@ -192,8 +248,10 @@ private struct Kachel: View {
                 .offset(y: drueber ? -4 : 0)
                 .contentShape(RoundedRectangle(cornerRadius: 18))
         }
-        .buttonStyle(.plain)
+        .appKnopf(wuchs: 1.06, ecke: 22)
+        #if !os(tvOS)
         .onHover { drueber = $0 }
+        #endif
         .animation(.spring(duration: 0.35), value: drueber)
         .onScrollVisibilityChange(threshold: 0.01) { zuSehen = $0 }
         .onChange(of: laeuft, initial: true) { _, an in if an { quelle.start() } else { quelle.stopp() } }
@@ -207,11 +265,11 @@ private struct Kachel: View {
     private var schild: some View {
         HStack(alignment: .bottom) {
             VStack(alignment: .leading, spacing: 1) {
-                Text(kamera.ort).font(.headline).lineLimit(1)
-                Text(kamera.blick).font(.caption).lineLimit(1).opacity(0.9)
+                Text(kamera.ort).font(Mass.kachelname).lineLimit(1)
+                Text(kamera.blick).font(Mass.kachelblick).lineLimit(1).opacity(0.9)
             }
             Spacer(minLength: 8)
-            Stand(quelle: quelle).font(.caption).opacity(0.9).lineLimit(1).fixedSize()
+            Stand(quelle: quelle).font(Mass.kachelblick).opacity(0.9).lineLimit(1).fixedSize()
         }
         .shadow(color: .black.opacity(0.7), radius: 4)
         .padding(.horizontal, 14)

@@ -12,6 +12,7 @@ import json, pathlib, subprocess, sys
 WURZEL = pathlib.Path(__file__).resolve().parent.parent
 QUELLEN = {
     "harz": "harz-webcams/kameras.js", "berlin": "berlin-webcams/kameras.js", "ostsee": "ostsee-webcams/kameras.js",
+    "berchtesgaden": "alpen-webcams/berchtesgaden.js", "wagrain": "alpen-webcams/wagrain.js",
     "toronto": "ontario-webcams/toronto.js", "niagara": "ontario-webcams/niagara.js",
     "kingston": "ontario-webcams/kingston.js", "ottawa": "ontario-webcams/ottawa.js",
 }

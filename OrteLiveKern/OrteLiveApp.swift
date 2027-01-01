@@ -16,6 +16,14 @@ struct OrteLiveApp: App {
         Wurzel(buehne: buehne, einstellungen: $einstellungen, listen: $listen)
     }
 
+    #if os(macOS)
+    private func menuepunkt(_ ort: Ort) -> some View {
+        let i = Ort.alle.firstIndex { $0.id == ort.id } ?? 9
+        return Toggle(ort.name, isOn: Binding { Ort.hier.id == ort.id } set: { _ in Ortswahl.gemeinsam.waehle(ort) })
+            .keyboardShortcut(i < 9 ? KeyboardShortcut(KeyEquivalent(Character("\(i + 1)"))) : nil)
+    }
+    #endif
+
     var body: some Scene {
         #if os(macOS)
         Window(Ort.appName, id: "haupt") {
@@ -34,9 +42,8 @@ struct OrteLiveApp: App {
             }
             if Ort.alle.count > 1 {
                 CommandMenu("Ort") {
-                    ForEach(Array(Ort.alle.enumerated()), id: \.element.id) { i, ort in
-                        Toggle(ort.name, isOn: Binding { Ort.hier.id == ort.id } set: { _ in Ortswahl.gemeinsam.waehle(ort) })
-                            .keyboardShortcut(i < 9 ? KeyboardShortcut(KeyEquivalent(Character("\(i + 1)"))) : nil)
+                    ForEach(Ort.gruppen) { g in
+                        if g.orte.count > 1 { Menu(g.name) { ForEach(g.orte) { menuepunkt($0) } } } else { menuepunkt(g.orte[0]) }
                     }
                     .disabled(buehne.offen)
                 }
@@ -62,15 +69,25 @@ private struct Wurzel: View {
         ZStack {
             HauptView(buehne: buehne, einstellungen: $einstellungen, liste: liste)
                 .accessibilityHidden(buehne.offen)
+            #if !os(tvOS)
             if buehne.offen {
                 BuehneView(buehne: buehne, kameras: liste.kameras)
                     .transition(.opacity)
             }
+            #endif
         }
         .animation(.easeInOut(duration: 0.4), value: buehne.offen)
+        #if os(tvOS)
+        // Als eigene Ebene: Danach steht die Auswahl wieder auf derselben Kachel.
+        .fullScreenCover(isPresented: Binding { buehne.offen } set: { if !$0 { buehne.beende() } }) {
+            BuehneTV(buehne: buehne, kameras: liste.kameras)
+        }
+        .fullScreenCover(isPresented: $einstellungen) { EinstellungenView(kameras: liste.kameras) }
+        #else
+        .sheet(isPresented: $einstellungen) { EinstellungenView(kameras: liste.kameras) }
+        #endif
         .preferredColorScheme(.dark)
         .tint(.akzent)
-        .sheet(isPresented: $einstellungen) { EinstellungenView(kameras: liste.kameras) }
         .onChange(of: [wach, phase == .active], initial: true) { Wachhalter.immer = wach }
         .task {
             if autostart {

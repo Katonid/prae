@@ -10,6 +10,9 @@
   Listenadresse, Farben, Silhouette, freiwillig `bewegt` und `zeitzone`). Welche
   eine App zeigt, sagt `Ort.alle` in ihrer `Orte.swift`. Bei mehreren erscheinen
   Umschalter und Mac-Menü „Ort“ (⌘1, ⌘2 …) von selbst.
+- **Länder:** Orte mit gleichem `land` (bisher „Kanada“, Wunsch des Nutzers,
+  01.01.2027: sonst zu unübersichtlich) teilen sich einen Knopf; darunter steht dann
+  eine zweite Reihe. Das Land öffnet den dort zuletzt gewählten Ort (`ort.<Land>`).
 - `Ortswahl` merkt sich den Ort unter dem Schlüssel `ort`. `Ort.hier` ist der
   gewählte Ort und beobachtbar. **Kennungen von Orten und Kameras nie ändern**:
   Daran hängen die gemerkte Wahl und die Auswahl für die Show. Kamerakennungen
@@ -19,6 +22,24 @@
   **Keine neue App** dafür anlegen (Ansage des Nutzers: alles in einer App).
 - **Eine Änderung hier betrifft alle Apps des Kerns:** alle bauen und bei jeder
   die Fassung heben.
+
+## Apple TV (`#if os(tvOS)`, seit Webcams live 1.0.1)
+
+- Wunsch des Nutzers, 01.01.2027. Nur `WebcamsLive` hat die Plattform; die
+  Einzel-Apps bleiben ohne. Maße, Auswahlrahmen und die große Ansicht (`BuehneTV`)
+  stehen in `Views/Fernsehen.swift`, sonst gemeinsamer Quelltext.
+- **tvOS hat kein WebKit:** YouTube und fremde Player entfallen (`Kamera.zeigbar`),
+  28 von 199 Kameras (01.01.2027), vor allem Niagara (2 von 9 bleiben) und Toronto
+  (6 von 12). Nicht über inoffizielle YouTube-Adressen umgehen.
+- Fernbedienung: links/rechts blättern, Klick vergrößert (2-, 4-fach, dann
+  zurück), Pfeile verschieben den Ausschnitt, Wiedergabetaste Show/Anhalten, Zurück.
+- Die große Ansicht ist ein `fullScreenCover`: So steht die Auswahl danach wieder
+  auf derselben Kachel. **Kein `GeometryReader` um die Ebenen:** Darin blieb das
+  erste Bild schwarz, bis sich etwas anderes änderte.
+- **Einstellungen ohne Unterseiten:** Aus einer Unterseite schließt „Zurück“ den
+  ganzen `fullScreenCover`. Ein Klick schaltet den Wert weiter.
+- Beendet man die laufende App im Simulator hart (`--terminate-running-process`),
+  liegt danach der Startbildschirm davor; noch einmal starten. Kein Absturz.
 
 ## Kameraliste
 

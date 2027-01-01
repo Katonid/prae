@@ -32,6 +32,14 @@ struct Kamera: Identifiable, Hashable, Decodable {
         return .web
     }
     var istFoto: Bool { art == .foto }
+    /// tvOS kennt keine Webansicht: YouTube und fremde Player gibt es dort nicht.
+    var zeigbar: Bool {
+        #if os(tvOS)
+        art != .youtube && art != .web
+        #else
+        true
+        #endif
+    }
     /// Bei fremden Playern lässt sich nicht feststellen, ob ein Bild da ist.
     var showtauglich: Bool { stoerung == nil && art != .web }
 }
@@ -71,7 +79,7 @@ struct Kameraliste: Decodable {
               let liste = try? JSONDecoder().decode(Kameraliste.self, from: Data(text.toString().utf8)),
               !liste.kameras.isEmpty else { return nil }
         // Geblättert wird in der Reihenfolge der Übersicht.
-        return Kameraliste(kameras: sortiert(liste.kameras).flatMap(\.kameras), extern: liste.extern)
+        return Kameraliste(kameras: sortiert(liste.kameras.filter(\.zeigbar)).flatMap(\.kameras), extern: liste.extern)
     }
 
     static func beigelegt(_ ort: Ort) -> Kameraliste {

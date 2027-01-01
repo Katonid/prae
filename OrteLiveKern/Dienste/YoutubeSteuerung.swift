@@ -1,3 +1,4 @@
+#if !os(tvOS)
 import SwiftUI
 import WebKit
 
@@ -128,4 +129,5 @@ struct YoutubeAnsicht: UIViewRepresentable {
     func makeUIView(context: Context) -> WKWebView { steuerung.ansicht }
     func updateUIView(_ v: WKWebView, context: Context) {}
 }
+#endif
 #endif

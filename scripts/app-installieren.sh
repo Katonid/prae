@@ -6,7 +6,7 @@
 #
 # Nur auf dem Mac mini. Die Geräteliste liegt örtlich, nicht in Git (das Repo
 # ist öffentlich): ~/.config/xcode-geraete.txt. Geräte mit „ansage" bekommen
-# die App nur mit --auch. Für die Macs baut es die macOS-/Catalyst-Fassung;
+# die App nur mit --auch, ein Apple TV steht dort mit „tv". Für die Macs baut es die macOS-/Catalyst-Fassung;
 # das Ablegen auf Mac mini und MacBook erledigt die Post-Action des Schemes.
 # Gebaut wird im Hauptordner: Dort zählen die Commits wie in main.
 set -uo pipefail
@@ -63,7 +63,21 @@ elif bauen "generic/platform=iOS"; then
     done < "$liste"
 fi
 
-# 2. Macs. „Designed for iPad" ist keine Mac-Fassung.
+# 2. Apple TV
+if grep -q "platform:tvOS," <<< "$ziele"; then
+    if ! grep -q "^tv " "$liste" 2>/dev/null; then echo "Apple TV: keines eingetragen."
+    elif bauen "generic/platform=tvOS"; then
+        app="$(ls -d "$bau"/Build/Products/Release-appletvos/*.app | head -1)"
+        while read -r wann kennung geraet; do
+            [ "$wann" = tv ] || continue
+            if xcrun devicectl device install app --timeout 90 --device "$kennung" "$app" > "$bau/geraet" 2>&1 < /dev/null
+            then echo "$geraet: installiert"
+            else echo "$geraet: NICHT installiert: $(grep -i "error" "$bau/geraet" | head -2 | tr '\n' ' ')"; fehler=1; fi
+        done < "$liste"
+    fi
+fi
+
+# 3. Macs. „Designed for iPad" ist keine Mac-Fassung.
 mac=""
 if grep "platform:macOS" <<< "$ziele" | grep -q "variant:Mac Catalyst"; then mac="generic/platform=macOS,variant=Mac Catalyst"
 elif grep "platform:macOS" <<< "$ziele" | grep -qv "variant:"; then mac="generic/platform=macOS"; fi
