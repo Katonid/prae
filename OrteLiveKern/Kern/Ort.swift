@@ -6,7 +6,7 @@ import SwiftUI
 struct Ort: Identifiable {
     /// Auch der Name der beigelegten Liste: `<id>.js.txt`.
     let id: String
-    /// Erscheint als „<name> live“.
+    /// Erscheint als „<name> live“, über 18 Zeichen auf dem iPhone ohne „live“.
     let name: String
     /// Kameraliste auf GitHub Pages.
     let liste: URL

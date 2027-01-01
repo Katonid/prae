@@ -42,7 +42,8 @@ struct HauptView: View {
     private func kopf(schmal: Bool) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 0) {
-                (Text(Ort.hier.name + " ").bold() + Text("live").foregroundStyle(Color.akzent))
+                // Ein langer Name hat auf dem iPhone nur ohne „live“ in einer Zeile Platz.
+                (Text(Ort.hier.name).bold() + Text(schmal && Ort.hier.name.count > 18 ? "" : " live").foregroundStyle(Color.akzent))
                     .font(.largeTitle)
                     .lineLimit(1)
                     .minimumScaleFactor(schmal ? 0.5 : 1)
