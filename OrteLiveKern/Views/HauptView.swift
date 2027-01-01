@@ -11,7 +11,13 @@ struct HauptView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
-                kopf
+                VStack(alignment: .leading, spacing: 16) {
+                    ViewThatFits(in: .horizontal) {
+                        kopf(schmal: false)
+                        kopf(schmal: true)
+                    }
+                    if Ort.alle.count > 1 { Ortsleiste() }
+                }
                 ForEach(liste.abschnitte, id: \.name) { gruppe($0.name, $0.kameras) }
                 anbieter
             }
@@ -20,17 +26,30 @@ struct HauptView: View {
             .frame(maxWidth: 1700)
             .frame(maxWidth: .infinity)
         }
-        .background { Himmel(ruht: ruht || phase != .active).ignoresSafeArea() }
+        // Ein anderer Ort beginnt wieder oben.
+        .id(Ort.hier.id)
+        .transition(.opacity)
+        .background {
+            Himmel(ort: Ort.hier, ruht: ruht || phase != .active)
+                .id(Ort.hier.id)
+                .transition(.opacity)
+                .ignoresSafeArea()
+        }
+        .animation(.easeInOut(duration: 0.5), value: Ort.hier.id)
         .foregroundStyle(.white)
     }
 
-    private var kopf: some View {
+    private func kopf(schmal: Bool) -> some View {
         HStack(spacing: 12) {
-            (Text(Ort.hier.name + " ").bold() + Text("live").foregroundStyle(Color.akzent))
-                .font(.largeTitle)
-                .lineLimit(1)
-                .minimumScaleFactor(0.5)
-                .accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 0) {
+                (Text(Ort.hier.name + " ").bold() + Text("live").foregroundStyle(Color.akzent))
+                    .font(.largeTitle)
+                    .lineLimit(1)
+                    .minimumScaleFactor(schmal ? 0.5 : 1)
+                    .fixedSize(horizontal: !schmal, vertical: false)
+                    .accessibilityAddTraits(.isHeader)
+                if let zone = Ort.hier.zeitzone { Ortszeit(zone: zone) }
+            }
             Spacer(minLength: 0)
             Button { einstellungen = true } label: {
                 Image(systemName: "gearshape.fill").frame(width: 46, height: 46)
@@ -41,18 +60,20 @@ struct HauptView: View {
             .accessibilityLabel("Einstellungen")
             .help("Einstellungen")
             Button { buehne.starteShow(aus: liste.kameras) } label: {
-                Label("Fotoshow", systemImage: "play.fill")
+                Group {
+                    if schmal { Image(systemName: "play.fill").frame(width: 46) } else {
+                        Label("Fotoshow", systemImage: "play.fill").lineLimit(1).fixedSize().padding(.horizontal, 18)
+                    }
+                }
                     .font(.headline)
-                    .lineLimit(1)
-                    .fixedSize()
                     .foregroundStyle(Ort.hier.aufAkzent)
-                    .padding(.horizontal, 18)
                     .frame(height: 46)
                     .background(Color.akzent, in: Capsule())
                     .shadow(color: .akzent.opacity(0.4), radius: 12, y: 4)
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
+            .accessibilityLabel("Fotoshow")
         }
     }
 
@@ -83,6 +104,53 @@ struct HauptView: View {
         .padding(20)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 20))
+    }
+}
+
+private struct Ortszeit: View {
+    let zone: TimeZone
+
+    var body: some View {
+        TimelineView(.everyMinute) { t in
+            Text("Ortszeit \(t.date.formatted(Date.FormatStyle(locale: Locale(identifier: "de_DE"), timeZone: zone).hour().minute())) Uhr")
+                .font(.subheadline).monospacedDigit().foregroundStyle(.white.opacity(0.8))
+        }
+    }
+}
+
+/// Umschalter zwischen den Orten; auf schmalen Bildschirmen seitlich verschiebbar.
+private struct Ortsleiste: View {
+    var body: some View {
+        ScrollViewReader { leser in
+            ScrollView(.horizontal) {
+                HStack(spacing: 10) {
+                    ForEach(Ort.alle) { ort in
+                        let an = ort.id == Ort.hier.id
+                        Button { Ortswahl.gemeinsam.waehle(ort) } label: {
+                            Text(ort.name)
+                                .font(.headline)
+                                .foregroundStyle(an ? ort.aufAkzent : .white)
+                                .padding(.horizontal, 16)
+                                .frame(height: 44)
+                                .background { if an { Capsule().fill(ort.akzent) } else { Capsule().fill(.ultraThinMaterial) } }
+                                .overlay { Capsule().strokeBorder(.white.opacity(an ? 0 : 0.16)) }
+                                .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(an ? .isSelected : [])
+                        .id(ort.id)
+                    }
+                }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 10)
+            }
+            .scrollIndicators(.hidden)
+            .onAppear { leser.scrollTo(Ort.hier.id, anchor: .center) }
+        }
+        // Bis an den Fensterrand, damit Schatten und letzter Knopf nicht hart enden.
+        .padding(.horizontal, -20)
+        .padding(.vertical, -10)
     }
 }
 
@@ -154,14 +222,15 @@ private struct Kachel: View {
 }
 
 private struct Himmel: View {
+    let ort: Ort
     let ruht: Bool
     @Environment(\.accessibilityReduceMotion) private var ruhig
 
     var body: some View {
-        LinearGradient(colors: Ort.hier.himmel + [.nacht], startPoint: .top, endPoint: .bottom)
-            .overlay { Canvas { c, g in Ort.hier.silhouette(&c, g) } }
+        LinearGradient(colors: ort.himmel + [ort.grund], startPoint: .top, endPoint: .bottom)
+            .overlay { Canvas { c, g in ort.silhouette(&c, g) } }
             .overlay {
-                if let bewegt = Ort.hier.bewegt {
+                if let bewegt = ort.bewegt {
                     TimelineView(.animation(minimumInterval: 1 / 20, paused: ruht || ruhig)) { t in
                         let zeit = t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 36_000)
                         Canvas { c, g in bewegt(&c, g, zeit) }

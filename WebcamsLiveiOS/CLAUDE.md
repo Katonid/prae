@@ -1,0 +1,24 @@
+# Projekt Webcams live (App für iPhone, iPad und Mac)
+
+> Übergreifende Regeln: `CLAUDE.md` im Wurzelverzeichnis. Quelltext und Fallen:
+> `OrteLiveKern/CLAUDE.md`. Kameras: `harz-`, `berlin-`, `ostsee-` und
+> `ontario-webcams/CLAUDE.md`.
+
+- Bündelt alle Orte in einer App (Ansage des Nutzers, 01.01.2027): Harz, Berlin,
+  Ostsee, Toronto, Niagarafälle (beide Seiten), Kingston & Picton, Ottawa &
+  Gatineau. Der zuletzt gewählte Ort bleibt beim Neustart.
+- Hier liegt nur: `Orte.swift` (Reihenfolge), Icon, die beigelegten Listen
+  `<Ort>.js.txt`, Xcode-Projekt. Natives SwiftUI-Target für iOS 18 und macOS 15
+  (kein Catalyst). Projekt/Schema `WebcamsLive`, Bundle-Id
+  `de.familie.webcamslive` — nach dem ersten Signieren nicht mehr ändern.
+- **Versionierung:** Patch + Build je +1, Debug und Release; auch dann, wenn sich
+  nur `OrteLiveKern/` geändert hat.
+- Bei jeder neuen Fassung: `python3 scripts/webcam-listen.py`. Neue Kameras in
+  den Listen kommen auch ohne neue Fassung an (alle sechs Stunden von Pages).
+- Neue Orte gehören hierher, nicht in eine eigene App. Die drei Einzel-Apps
+  bleiben, bis der Nutzer sie ausdrücklich entfernen lässt.
+- Die Ontario-Orte zeigen die Ortszeit (sechs Stunden hinter uns; nachts ist es
+  dort dunkel, das ist kein Fehler).
+- Icon: Weltkugel als Objektiv mit Ortsnadel, Vorlage `webcams-live/icon.svg`.
+- Im Auswahlmenü von `ios-apps-build.yml` fehlt `WebcamsLive`: Der Zugang auf dem
+  Mac mini darf keine Arbeitsabläufe ändern. Automatisch gebaut wird trotzdem.

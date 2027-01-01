@@ -81,13 +81,14 @@ APPS = [
     ("TagesspuriOS", "Tagesspur"),
     ("TankbuchiOS", "Tankbuch"),
     ("UrlaubstagebuchiOS", "Urlaubstagebuch"),
+    ("WebcamsLiveiOS", "WebcamsLive"),
     ("WegzeitiOS", "Wegzeit"),
     ("WeisstDuNochiOS", "WeisstDuNoch"),
 ]
 
 # Gemeinsamer Quelltext → Apps, die ihn mitbauen.
 KERNE = {
-    "OrteLiveKern": ("BerlinLive", "OstseeLive"),
+    "OrteLiveKern": ("BerlinLive", "OstseeLive", "WebcamsLive"),
 }
 
 # Ändert sich davon etwas, wird alles gebaut.

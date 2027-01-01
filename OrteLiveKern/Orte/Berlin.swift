@@ -1,7 +1,8 @@
 import SwiftUI
 
 extension Ort {
-    static let hier = Ort(
+    static let berlin = Ort(
+        id: "berlin",
         name: "Berlin",
         liste: URL(string: "https://katonid.github.io/prae/berlin-webcams/kameras.js")!,
         akzent: Color(hex: "#ffc14d"),
@@ -14,7 +15,7 @@ extension Ort {
 /// Berliner Skyline bei Nacht: Häuserreihen mit erleuchteten Fenstern, davor
 /// Fernsehturm, Dom und Brandenburger Tor. Maß ist die Höhe, damit auf dem
 /// schmalen iPhone nichts gestaucht wird.
-private enum Skyline {
+enum Skyline {
     static func male(_ c: inout GraphicsContext, _ g: CGSize) {
         let m = min(g.height * 0.5, g.width * 0.9), boden = g.height
         haeuser(&c, g, boden, m, hoch: 0.30...0.46, Color(hex: "#2c1f55").opacity(0.75), samen: 7, licht: 0.10)
@@ -26,7 +27,7 @@ private enum Skyline {
         c.fill(tor(x: g.width * 0.14, boden, m), with: .color(Color(hex: "#0c0a1e")))
     }
 
-    private static func haeuser(_ c: inout GraphicsContext, _ g: CGSize, _ boden: CGFloat, _ m: CGFloat,
+    static func haeuser(_ c: inout GraphicsContext, _ g: CGSize, _ boden: CGFloat, _ m: CGFloat,
                                 hoch: ClosedRange<Double>, _ farbe: Color, samen: UInt64, licht: Double) {
         var z = Zufall(samen), x = -m * 0.05
         var waende = Path(), fenster = Path()

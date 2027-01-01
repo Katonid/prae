@@ -13,10 +13,10 @@ struct EinstellungenView: View {
     @State private var anmeldung = Anmeldeobjekt.an
     @State private var fehler: String?
     private let geraet = "den Mac"
-    private let wachText = "Solange \(Ort.hier.titel) geöffnet ist, geht der Mac weder in den Ruhezustand noch in den Bildschirmschoner."
+    private let wachText = "Solange \(Ort.appName) geöffnet ist, geht der Mac weder in den Ruhezustand noch in den Bildschirmschoner."
     #else
     private let geraet = "das Gerät"
-    private let wachText = "Solange \(Ort.hier.titel) im Vordergrund ist, bleibt der Bildschirm an. Das braucht mehr Akku."
+    private let wachText = "Solange \(Ort.appName) im Vordergrund ist, bleibt der Bildschirm an. Das braucht mehr Akku."
     #endif
 
     private var waehlbar: [Kamera] { kameras.filter { Vorgabe.passt($0, inhalt: inhalt) } }

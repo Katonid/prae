@@ -10,10 +10,11 @@
   ersten Signieren nicht mehr ändern. Natives macOS, kein Catalyst.
 - **Versionierung:** Patch + Build je +1, Debug und Release.
 - **Der Programmcode liegt in `OrteLiveKern/`** und gehört auch zu Berlin
-  live. Hier stehen nur `Ostsee.swift` (Name, Farben, Hintergrund), Icon und
-  die Kopie der Kameraliste. Wer am Kern ändert, baut beide Apps.
-- Bei jeder neuen Fassung:
-  `cp ostsee-webcams/kameras.js OstseeLiveiOS/OstseeLive/kameras.js.txt`
+  live. Hier stehen nur `Orte.swift` (`Ort.alle = [.ostsee]`), Icon und die Kopie
+  der Kameraliste; Farben und Hintergrund in `OrteLiveKern/Orte/Ostsee.swift`.
+  Wer am Kern ändert, baut alle seine Apps.
+- Derselbe Ort steckt auch in **Webcams live** (`WebcamsLiveiOS/`).
+- Bei jeder neuen Fassung: `python3 scripts/webcam-listen.py`
 - Gestaltung: Meerblau, Akzent Bernstein, kein Grün. Hintergrund mit
   Fehmarnsundbrücke, Leuchtturm und Wellen.
 - Icon aus `ostsee-webcams/icon.svg` (ohne runde Ecken, sonst werden sie
