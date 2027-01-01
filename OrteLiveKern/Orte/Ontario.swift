@@ -14,7 +14,8 @@ extension Ort {
         himmel: [Color(hex: "#1b2a6b"), Color(hex: "#4a3d8c"), Color(hex: "#9a5478")],
         silhouette: CNTower.male,
         bewegt: CNTower.wellen,
-        zeitzone: osten)
+        zeitzone: osten,
+        land: "Kanada")
 
     static let niagara = Ort(
         id: "niagara",
@@ -26,7 +27,8 @@ extension Ort {
         himmel: [Color(hex: "#16306b"), Color(hex: "#3f5fa3"), Color(hex: "#7c86b8")],
         silhouette: Wasserfall.male,
         bewegt: Wasserfall.faellt,
-        zeitzone: osten)
+        zeitzone: osten,
+        land: "Kanada")
 
     static let kingston = Ort(
         id: "kingston",
@@ -38,7 +40,8 @@ extension Ort {
         himmel: [Color(hex: "#1a2f66"), Color(hex: "#4f5590"), Color(hex: "#a8708a")],
         silhouette: Seeufer.male,
         bewegt: Seeufer.wellen,
-        zeitzone: osten)
+        zeitzone: osten,
+        land: "Kanada")
 
     static let ottawa = Ort(
         id: "ottawa",
@@ -50,7 +53,8 @@ extension Ort {
         himmel: [Color(hex: "#2a2a68"), Color(hex: "#5f3f78"), Color(hex: "#a4586a")],
         silhouette: Parlament.male,
         bewegt: Parlament.wellen,
-        zeitzone: osten)
+        zeitzone: osten,
+        land: "Kanada")
 }
 
 /// Maß ist die Höhe, damit auf dem schmalen iPhone nichts gestaucht wird.

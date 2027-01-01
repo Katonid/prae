@@ -7,13 +7,13 @@ enum Mass {
     static let ortsname = Font.system(size: 52, weight: .bold)
     static let gruppe = Font.system(size: 38, weight: .semibold)
     static let kachelname = Font.system(size: 29, weight: .semibold), kachelblick = Font.system(size: 22)
-    static let knopf = Font.system(size: 29, weight: .semibold)
+    static let knopf = Font.system(size: 29, weight: .semibold), knopfUnten = Font.system(size: 25, weight: .semibold)
     #else
     static let faktor = 1.0, kachelAb = 300.0, kachelBis = 560.0, abstand = 18.0, knopfabstand = 11.0
     static let ortsname = Font.largeTitle
     static let gruppe = Font.title2.weight(.semibold)
     static let kachelname = Font.headline, kachelblick = Font.caption
-    static let knopf = Font.headline
+    static let knopf = Font.headline, knopfUnten = Font.subheadline.weight(.semibold)
     #endif
 }
 

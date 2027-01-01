@@ -127,48 +127,81 @@ private struct Ortszeit: View {
     }
 }
 
-/// Umschalter zwischen den Orten; auf schmalen Bildschirmen seitlich verschiebbar.
+/// Umschalter zwischen den Orten. Ein Land hat oben einen Knopf und darunter eine eigene Reihe.
 private struct Ortsleiste: View {
+    var body: some View {
+        let gewaehlt = Ort.gruppen.first { $0.orte.contains { $0.id == Ort.hier.id } }
+        VStack(alignment: .leading, spacing: 12) {
+            Knopfreihe(knoepfe: Ort.gruppen.map { g in
+                .init(id: g.id, name: g.name, an: g.id == gewaehlt?.id) { Ortswahl.gemeinsam.waehle(g) }
+            })
+            if let orte = gewaehlt?.orte, orte.count > 1 {
+                Knopfreihe(knoepfe: orte.map { o in
+                    .init(id: o.id, name: o.name, an: o.id == Ort.hier.id) { Ortswahl.gemeinsam.waehle(o) }
+                }, unten: true)
+            }
+        }
+    }
+}
+
+/// Auf schmalen Bildschirmen seitlich verschiebbar.
+private struct Knopfreihe: View {
+    struct Knopf: Identifiable {
+        let id: String, name: String, an: Bool
+        let waehle: () -> Void
+    }
+    let knoepfe: [Knopf]
+    var unten = false
     #if os(tvOS)
     @FocusState private var auswahl: String?
+    /// Nach einem Ortswechsel entsteht die Ansicht neu; die Auswahl bleibt auf dem gedrückten Knopf.
+    private static var gedrueckt: String?
     #endif
+
+    private var hoehe: CGFloat { (unten ? 38 : 44) * Mass.faktor }
 
     var body: some View {
         ScrollViewReader { leser in
             ScrollView(.horizontal) {
                 HStack(spacing: Mass.knopfabstand) {
-                    ForEach(Ort.alle) { ort in
-                        let an = ort.id == Ort.hier.id
-                        Button { Ortswahl.gemeinsam.waehle(ort) } label: {
-                            Text(ort.name)
-                                .font(Mass.knopf)
-                                .foregroundStyle(an ? ort.aufAkzent : .white)
+                    ForEach(knoepfe) { k in
+                        Button {
+                            #if os(tvOS)
+                            Self.gedrueckt = k.id
+                            #endif
+                            k.waehle()
+                        } label: {
+                            Text(k.name)
+                                .font(unten ? Mass.knopfUnten : Mass.knopf)
+                                .foregroundStyle(k.an && !unten ? Ort.hier.aufAkzent : k.an ? Ort.hier.akzent : .white)
                                 .padding(.horizontal, 16 * Mass.faktor)
-                                .frame(height: 44 * Mass.faktor)
-                                .background { if an { Capsule().fill(ort.akzent) } else { Capsule().fill(.ultraThinMaterial) } }
-                                .overlay { Capsule().strokeBorder(.white.opacity(an ? 0 : 0.16)) }
+                                .frame(height: hoehe)
+                                .background { if k.an, !unten { Capsule().fill(Ort.hier.akzent) } else { Capsule().fill(.ultraThinMaterial) } }
+                                .overlay { Capsule().strokeBorder(k.an ? Ort.hier.akzent : .white.opacity(0.16), lineWidth: k.an ? 2 : 1) }
                                 .shadow(color: .black.opacity(0.35), radius: 8, y: 4)
                                 .contentShape(Capsule())
                         }
                         .appKnopf()
-                        .accessibilityAddTraits(an ? .isSelected : [])
+                        .accessibilityAddTraits(k.an ? .isSelected : [])
                         #if os(tvOS)
-                        .focused($auswahl, equals: ort.id)
+                        .focused($auswahl, equals: k.id)
                         #endif
-                        .id(ort.id)
+                        .id(k.id)
                     }
                 }
                 .padding(.horizontal, 20)
                 .padding(.vertical, 10)
             }
             .scrollIndicators(.hidden)
-            .onAppear { leser.scrollTo(Ort.hier.id, anchor: .center) }
+            .onAppear { leser.scrollTo(knoepfe.first(where: \.an)?.id, anchor: .center) }
             #if os(tvOS)
             .scrollClipDisabled()
             .focusSection()
-            // Nach einem Ortswechsel entsteht die Ansicht neu; die Auswahl bleibt hier.
-            .defaultFocus($auswahl, Ort.hier.id)
-            .onAppear { auswahl = Ort.hier.id }
+            .defaultFocus($auswahl, knoepfe.first(where: \.an)?.id)
+            .onAppear {
+                let ziel = Self.gedrueckt ?? Ort.gruppen.first { $0.orte.contains { $0.id == Ort.hier.id } }?.id
+                if knoepfe.contains(where: { $0.id == ziel }) { auswahl = ziel }
+            }
             #endif
         }
         // Bis an den Fensterrand, damit Schatten und letzter Knopf nicht hart enden.
