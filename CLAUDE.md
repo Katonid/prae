@@ -255,7 +255,7 @@ gilt.
 | Harz live (App: Harz-Webcams und Fotoshow; iPhone, iPad und natives macOS) | `HarzLiveiOS/` | Patch + Build je +1 |
 | Berlin live (App: Webcams aus Berlin und Umland, Fotoshow; iPhone, iPad und natives macOS) | `BerlinLiveiOS/`, Quelltext in `OrteLiveKern/`, Liste in `berlin-webcams/` | Patch + Build je +1 |
 | Ostsee live (App: Webcams aus Ostholstein, von Fehmarn und aus Plön, Fotoshow; iPhone, iPad und natives macOS) | `OstseeLiveiOS/`, Quelltext in `OrteLiveKern/`, Liste in `ostsee-webcams/` | Patch + Build je +1 |
-| **Webcams live** (alle Orte in einer App: Harz, Berlin, Ostsee, Berchtesgaden & Salzburg, Wagrain & Flachau, Toronto, Niagara, Kingston & Picton, Ottawa & Gatineau, Hamburg, München, Paris, London; neue Orte kommen hierher) | `WebcamsLiveiOS/`, Quelltext in `OrteLiveKern/`, Listen in den `…-webcams`-Ordnern | Patch + Build je +1 |
+| **Webcams live** (alle Orte in einer App: Harz, Berlin, Ostsee, Berchtesgaden & Salzburg, Wagrain & Flachau, Toronto, Niagara, Kingston & Picton, Ottawa & Gatineau, Hamburg, München, Paris, London, Dortmund, Bodensee, Eifel & Mosel; neue Orte kommen hierher) | `WebcamsLiveiOS/`, Quelltext in `OrteLiveKern/`, Listen in den `…-webcams`-Ordnern | Patch + Build je +1 |
 | Gemeinsamer Kern der „… live“-Apps | `OrteLiveKern/` | keine eigene; alle Apps des Kerns heben |
 | Schriftwechsel (alle Mails mit einer Person als durchgehender Verlauf; iPhone, iPad und natives macOS) | `SchriftwechseliOS/` | Patch + Build je +1 |
 | Notfallalarm (Android) | `NotfallalarmAndroid/` | eigener Linux-Bau `notfallalarm-build.yml` |
