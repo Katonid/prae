@@ -22,6 +22,10 @@
 - Konten schnell aus Apple Mail übernehmen (nur am Mac möglich).
 - Auf dem Mac angelegte Konten erscheinen auf den anderen Geräten.
 
+- **Mails einzeln als PDF** (1.0.1): alle oder ausgesuchte eines Verlaufs, mit
+  vorangestelltem Datum `yyyy-MM-TT`, in einen wählbaren Ordner; Anhänge als
+  Dateien dazu (abschaltbar). Aus derselben Auswahl auch drucken.
+
 ## Aufbau
 
 - `Kern/`: ohne Oberfläche, von `Kernpruefung/` mitübersetzt. IMAP und SMTP
@@ -48,6 +52,17 @@
   Befehlszeile scheitert der signierte Mac-Bau bis dahin mit „No Accounts".
 - Übertragen werden nur Konten, nicht Favoriten oder zusammengefasste Personen.
 
+## Als PDF sichern und drucken
+
+- `Kern/Mailpdf.swift`: A4 aus dem TEXT der Mail samt Zitat (CoreText), nicht
+  aus dem HTML. Gestaltung und Bilder fehlen.
+- Anhänge heißen wie das PDF ihrer Mail plus eigener Name.
+- Gedruckt wird dasselbe PDF, alle Mails in einem Auftrag, ohne Anhänge. Der Mac
+  braucht dafür `com.apple.security.print`.
+- Dateiname „2026-11-13 Absender - Betreff.pdf", Datum nach Ortszeit.
+  Vorhandene Dateien werden nie überschrieben, sondern „(2)" angehängt.
+- „Alle Mails zu diesem Betreff" vergleicht den Betreff ohne Re:/AW:/WG:.
+
 ## Prüfen
 
 - `Kernpruefung/pruefen.sh`: alles gegen einen erfundenen Mailserver.
@@ -62,4 +77,4 @@
 
 Anmeldung an einem echten Konto, echte Abfrage von Apple Mail, Übertragung der
 Konten zwischen zwei Geräten, Schlüsselbund und Aussehen der Mac-App,
-Original-Ansicht, Anhänge öffnen und sichern.
+Original-Ansicht, Anhänge öffnen, Drucken und PDF-Sichern am Mac.

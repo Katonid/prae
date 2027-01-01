@@ -1,4 +1,5 @@
 import Foundation
+import PDFKit
 
 // Prüft den Kern gegen `pruefserver.py`. Aufruf über pruefen.sh.
 var fehler = 0
@@ -169,6 +170,36 @@ for boese in ["\"", "-", "a\"b", "*", "ODER", "(x", "NEAR(", "betreff:x", "-x", 
 wahr(true, "Sonderzeichen stören nicht")
 gleich(try suche("gewonnen"), [], "Spam bleibt draußen")
 gleich(Ausschnitt.bilden(String(repeating: "vorher ", count: 40) + "Fundstelle hier", ["fundstelle"]).hasSuffix("Fundstelle hier"), true, "Ausschnitt")
+
+print("Als PDF sichern")
+do {
+    let ziel = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pdf-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: ziel, withIntermediateDirectories: true)
+    func mail(_ betreff: String, _ text: String?) -> Mailzeile {
+        Mailzeile(id: 1, konto: "k", ordner: "INBOX", nummer: 1, kennung: "<1@x>", bezuege: "", datum: iso.date(from: "2026-11-13T23:30:00Z")!, betreff: betreff,
+                  von: Adresse(name: "Erika Müller", adresse: "erika@muster.de"), an: [Adresse(name: "Max", adresse: "ich@beispiel.de")], kopie: [], antwortAn: [], vonMir: false, text: text, aufbau: Mailaufbau())
+    }
+    let berlin = TimeZone(identifier: "Europe/Berlin")!
+    gleich(Mailpdf.name(mail("Re: Plan A/B: \"neu\"?", ""), zone: berlin), "2026-11-14 Erika Müller - Re Plan A B neu", "Dateiname, Datum nach Ortszeit")
+    gleich(Mailpdf.name(mail("", ""), zone: berlin), "2026-11-14 Erika Müller - (ohne Betreff)", "Dateiname ohne Betreff")
+    wahr(Mailpdf.name(mail(String(repeating: "ä🎉", count: 200), "")).utf8.count <= 180, "langer Betreff gekürzt")
+    gleich(mail("AW: Re: WG: Sommerfest", "").gespraech, mail("Sommerfest", "").gespraech, "dasselbe Gespräch")
+    let langer = (1...400).map { "Zeile \($0): Grüße aus Köln 🎉" }.joined(separator: "\n")
+    let a = try Mailpdf.ablegen(mail("Fest", langer), in: ziel), b = try Mailpdf.ablegen(mail("Fest", "anders"), in: ziel)
+    wahr(a != b && b.lastPathComponent.hasSuffix(" (2).pdf"), "gleicher Name überschreibt nichts")
+    let p = PDFDocument(url: a)!, inhalt = p.string ?? ""
+    wahr(p.pageCount > 5, "mehrere Seiten (\(p.pageCount))")
+    wahr((1...400).allSatisfy { inhalt.contains("Zeile \($0): Grüße aus Köln") }, "kein Text geht am Seitenumbruch verloren")
+    wahr(inhalt.contains("erika@muster.de") && inhalt.contains("Seite 1 von \(p.pageCount)"), "Kopf und Seitenzahl")
+    let x = Mailpdf.name(mail("Fest", ""), anhang: "../Plan: neu.final.pdf", zone: berlin)
+    gleich(x.stamm + "|" + x.endung, "2026-11-14 Erika Müller - Fest - .. Plan neu.final|pdf", "Anhangname, kein Ausbruch aus dem Ordner")
+    wahr(Mailpdf.name(mail(String(repeating: "ä", count: 200), ""), anhang: String(repeating: "ö", count: 200) + ".docx").stamm.utf8.count < 230, "langer Anhangname gekürzt")
+    let an1 = try Mailpdf.ablegen(Data([1]), anhang: "a.txt", zu: mail("Fest", ""), in: ziel), an2 = try Mailpdf.ablegen(Data([2]), anhang: "a.txt", zu: mail("Fest", ""), in: ziel)
+    let zuerst = try Data(contentsOf: an1); wahr(an1 != an2 && zuerst == Data([1]), "gleichnamige Anhänge bleiben beide")
+    let druck = PDFDocument(data: Mailpdf.daten([mail("Eins", langer), mail("Zwei", "kurz")]))!
+    wahr(druck.pageCount == p.pageCount + 1 && druck.page(at: druck.pageCount - 1)?.string?.contains("Seite 1 von 1") == true, "Druck: jede Mail auf neuer Seite")
+    if let merken = ProcessInfo.processInfo.environment["PDF_BEHALTEN"] { try? FileManager.default.copyItem(atPath: a.path, toPath: merken) }
+}
 
 print("Konten auf allen Geräten")
 do {

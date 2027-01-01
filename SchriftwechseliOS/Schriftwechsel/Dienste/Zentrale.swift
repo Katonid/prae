@@ -43,6 +43,8 @@ final class Zentrale {
     var startfehler: String?
     var entwurf: Entwurf?
     var hinweis: String?
+    /// Läuft gerade Sichern oder Druckvorbereitung: wie viele von wie vielen.
+    private(set) var export: (fertig: Int, gesamt: Int, druck: Bool)?
 
     @ObservationIgnored let speicher: Postspeicher?
     @ObservationIgnored private var laeufe: [String: (id: UUID, aufgabe: Task<Void, Never>)] = [:]
@@ -50,6 +52,7 @@ final class Zentrale {
     @ObservationIgnored private var letzteListe = Date.distantPast
     @ObservationIgnored private var nachladen: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private let netz = NWPathMonitor()
+    @ObservationIgnored private var exportauftrag: Task<Void, Never>?
     @ObservationIgnored private var gemeldet: Set<String> = []
     @ObservationIgnored private var listenauftrag: Task<Void, Never>?
 
@@ -317,6 +320,81 @@ final class Zentrale {
 
     func anhang(_ m: Mailzeile, _ t: Mailteil) async throws -> URL {
         try Anlagen.ablegen(try await lader(m.konto).teil(ordner: m.ordner, nummer: m.nummer, t), name: t.titel)
+    }
+
+    // MARK: Als PDF sichern
+
+    /// Jede Mail als eigenes PDF in den gewählten Ordner, auf Wunsch mit ihren
+    /// Anhängen. Fehlende Texte werden vorher vom Server geholt.
+    func alsPDF(_ mails: [Mailzeile], mitAnhaengen: Bool, in ordner: URL) {
+        guard export == nil, !mails.isEmpty else { return }
+        export = (0, mails.count, false)
+        exportauftrag = Task {
+            let frei = ordner.startAccessingSecurityScopedResource()
+            defer { if frei { ordner.stopAccessingSecurityScopedResource() }; export = nil; exportauftrag = nil }
+            let ordnername = (try? ordner.resourceValues(forKeys: [.localizedNameKey]).localizedName) ?? ordner.lastPathComponent
+            var fertig = 0, anhaenge = 0, gescheitert: [String] = []
+            for (i, m) in mails.enumerated() {
+                if Task.isCancelled { break }
+                do {
+                    let voll = try await mitText(m)
+                    _ = try await Task.detached { try Mailpdf.ablegen(voll, in: ordner) }.value
+                    fertig += 1
+                    for t in mitAnhaengen ? voll.aufbau.anhaenge : [] {
+                        do {
+                            let d = try await lader(m.konto).teil(ordner: m.ordner, nummer: m.nummer, t)
+                            try Task.checkCancellation()
+                            _ = try await Task.detached { try Mailpdf.ablegen(d, anhang: t.titel, zu: voll, in: ordner) }.value
+                            anhaenge += 1
+                        } catch {
+                            if Task.isCancelled { throw CancellationError() }
+                            gescheitert.append("Anhang „\(t.titel)“: \(error.localizedDescription)")
+                        }
+                    }
+                } catch is CancellationError { break }
+                catch { gescheitert.append("„\(m.titel)“: \(error.localizedDescription)") }
+                export = (i + 1, mails.count, false)
+            }
+            let dazu = anhaenge == 0 ? "" : anhaenge == 1 ? " und 1 Anhang" : " und \(anhaenge.formatted()) Anhänge"
+            var s = (fertig == 1 ? "1 PDF" : "\(fertig.formatted()) PDFs") + dazu + (fertig == 1 && anhaenge == 0 ? " liegt" : " liegen") + " \(ordnername == "File Provider Storage" ? "im gewählten Ordner" : "im Ordner „\(ordnername)“")."
+            if Task.isCancelled { s = "Abgebrochen. " + s }
+            if !gescheitert.isEmpty {
+                s += "\n\nNicht gesichert: \(gescheitert.count.formatted())\n" + gescheitert.prefix(3).joined(separator: "\n") + (gescheitert.count > 3 ? "\n…" : "")
+            }
+            hinweis = s
+        }
+    }
+
+    /// Ein Druckauftrag für alle gewählten Mails.
+    func drucken(_ mails: [Mailzeile]) {
+        guard export == nil, !mails.isEmpty else { return }
+        export = (0, mails.count, true)
+        exportauftrag = Task {
+            defer { export = nil; exportauftrag = nil }
+            do {
+                var voll: [Mailzeile] = []
+                for m in mails {
+                    try Task.checkCancellation()
+                    voll.append(try await mitText(m))
+                    export = (voll.count, mails.count, true)
+                }
+                let fertig = voll
+                let pdf = await Task.detached { Mailpdf.daten(fertig) }.value
+                try Task.checkCancellation()
+                try Drucker.drucken(pdf, titel: mails.count == 1 ? mails[0].titel : "\(mails.count.formatted()) Mails")
+            } catch { if !Task.isCancelled { hinweis = "Gedruckt wurde nichts. \(error.localizedDescription)" } }
+        }
+    }
+    func exportAbbrechen() { exportauftrag?.cancel() }
+
+    private func mitText(_ m: Mailzeile) async throws -> Mailzeile {
+        if m.text != nil { return m }
+        guard let (t, a) = try await lader(m.konto).texte(ordner: m.ordner, nummern: [m.nummer])[m.nummer] else {
+            throw Mailfehler.abgelehnt("Der Text ist auf dem Server nicht mehr zu finden.")
+        }
+        try speicher?.textAblegen(m.id, text: t, aufbau: a)
+        var n = m; n.text = t; n.aufbau = a
+        return n
     }
 
     // MARK: Suche
