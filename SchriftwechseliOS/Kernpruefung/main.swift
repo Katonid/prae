@@ -171,6 +171,16 @@ wahr(true, "Sonderzeichen stören nicht")
 gleich(try suche("gewonnen"), [], "Spam bleibt draußen")
 gleich(Ausschnitt.bilden(String(repeating: "vorher ", count: 40) + "Fundstelle hier", ["fundstelle"]).hasSuffix("Fundstelle hier"), true, "Ausschnitt")
 
+print("Apple Mail startet noch")
+do {
+    var folge: [AppleMail.Antwort] = [.fehler(-1708), .fehler(-600), .text("")]
+    gleich(try await AppleMail.konten(pause: .zero) { folge.removeFirst() }.count, 0, "fragt erneut, bis Mail antwortet"); gleich(folge.count, 0, "alle Versuche gebraucht")
+    for (n, soll) in [(-1743, 1), (-2753, 1), (-1708, 15)] {
+        var fragen = 0
+        do { _ = try await AppleMail.konten(pause: .zero) { fragen += 1; return .fehler(n) }; wahr(false, "Fehler \(n) gemeldet") } catch { gleich(fragen, soll, "Fehler \(n): \(soll) Versuch(e)") }
+    }
+}
+
 print("Als PDF sichern")
 do {
     let ziel = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("pdf-\(UUID().uuidString)")

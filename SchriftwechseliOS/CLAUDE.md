@@ -33,6 +33,8 @@
 - `Dienste/`: `Zentrale` (Zustand), `Schluesselbund`, `AppleMail` (nur macOS).
 - **Lesen verändert auf dem Server nichts** (EXAMINE, BODY.PEEK). Einziges
   Schreiben: die Kopie in „Gesendet" nach dem Versand (Gmail tut es selbst).
+- **Apple Mail vor der Abfrage fertig starten lassen** (1.0.2): Startet erst die
+  Abfrage Mail, kommt -1708 zurück („versteht den Befehl nicht").
 - Dieselbe Mail in mehreren Ordnern wird über die Message-ID zu einer. Ihr
   Text geht an alle Kopien, sonst stimmt die Ausschlusssuche nicht.
 - Bei Google „Alle Nachrichten" statt aller Ordner. Spam und Entwürfe nie.

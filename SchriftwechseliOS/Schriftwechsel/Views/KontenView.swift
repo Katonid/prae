@@ -211,6 +211,7 @@ struct AppleMailView: View {
     @Environment(Zentrale.self) private var zentrale
     @Environment(\.dismiss) private var schliessen
     @State private var gefunden: [Konto]?
+    @State private var versuch = 0
     @State private var fehler: String?
     @State private var wahl: Konto?
 
@@ -220,7 +221,10 @@ struct AppleMailView: View {
         NavigationStack {
             Form {
                 Section {
-                    if let fehler { Text(fehler).foregroundStyle(.red) }
+                    if let fehler {
+                        Text(fehler).foregroundStyle(.red)
+                        Button("Erneut versuchen") { self.fehler = nil; versuch += 1 }
+                    }
                     else if let gefunden {
                         if gefunden.isEmpty { Text("In Apple Mail ist kein passendes Konto eingerichtet.").foregroundStyle(.secondary) }
                         ForEach(gefunden) { k in
@@ -243,10 +247,10 @@ struct AppleMailView: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { schliessen() } } }
         }
         .frame(width: 520, height: 420)
-        .task {
+        .task(id: versuch) {
             // Erst das Fenster zeigen: Die Abfrage hält den Hauptfaden an.
             try? await Task.sleep(for: .milliseconds(300))
-            do { gefunden = try AppleMail.konten() } catch { if case Mailfehler.abgelehnt(let s) = error { fehler = s } else { fehler = error.localizedDescription } }
+            do { gefunden = try await AppleMail.konten() } catch { if error is CancellationError { return }; if case Mailfehler.abgelehnt(let s) = error { fehler = s } else { fehler = error.localizedDescription } }
         }
         .sheet(item: $wahl) { KontoView(konto: $0, uebernommen: true) }
     }
