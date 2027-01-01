@@ -101,7 +101,7 @@ struct KontoView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Mailadresse", text: $konto.adresse, prompt: Text("name@beispiel.de")).autocorrectionDisabled().beschriftet("Mailadresse")
+                    TextField("Mailadresse", text: $konto.adresse, prompt: Text("name@beispiel.de")).textContentType(.username).autocorrectionDisabled().beschriftet("Mailadresse")
                         #if os(iOS)
                         .textInputAutocapitalization(.never).keyboardType(.emailAddress)
                         #endif
@@ -114,6 +114,13 @@ struct KontoView: View {
                     SecureField(vorhanden ? "Neues Passwort" : "Passwort", text: $passwort, prompt: Text(vorhanden ? "unverändert" : "")).textContentType(.password)
                         .beschriftet(vorhanden ? "Neues Passwort" : "Passwort")
                 } footer: {
+                    if !vorhanden, anbieter == nil {
+                        #if os(iOS)
+                        Text("Schon in der Passwörter-App gespeichert? Tippe ins Feld und dann über der Tastatur auf den Schlüssel: Adresse und Passwort werden zusammen eingesetzt. Die Serverdaten kennt die App bei den üblichen Anbietern selbst.")
+                        #else
+                        Text("Die Serverdaten kennt die App bei den üblichen Anbietern selbst.")
+                        #endif
+                    }
                     if let a = anbieter, !a.hinweis.isEmpty {
                         VStack(alignment: .leading, spacing: 4) {
                             Text(a.hinweis).foregroundStyle(a.gesperrt ? .red : .secondary)
