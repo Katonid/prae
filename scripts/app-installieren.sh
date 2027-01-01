@@ -41,7 +41,8 @@ bauen() { # Ziel
         -derivedDataPath "$bau" -quiet > "$bau/protokoll" 2>&1 && return
     echo "FEHLER beim Bauen für $1:"; grep -i "error" "$bau/protokoll" | sort -u | head -10; fehler=1; return 1
 }
-ziele="$(xcodebuild -showdestinations -project "$projekt" -scheme "$scheme" 2>/dev/null)"
+# Zeilen mit „error:" nennt Xcode nur, um zu sagen, dass es dort NICHT geht.
+ziele="$(xcodebuild -showdestinations -project "$projekt" -scheme "$scheme" 2>/dev/null | grep -v "error:")"
 
 # 1. iPhone und iPad
 if ! grep -q "platform:iOS," <<< "$ziele"; then echo "Keine iPhone-/iPad-App."
