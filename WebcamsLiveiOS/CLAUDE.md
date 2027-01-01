@@ -2,11 +2,11 @@
 
 > Übergreifende Regeln: `CLAUDE.md` im Wurzelverzeichnis. Quelltext und Fallen:
 > `OrteLiveKern/CLAUDE.md`. Kameras: `harz-`, `berlin-`, `ostsee-`,
-> `alpen-` und `ontario-webcams/CLAUDE.md`.
+> `alpen-`, `ontario-` und `staedte-webcams/CLAUDE.md`.
 
 - Bündelt alle Orte in einer App (Ansage des Nutzers, 01.01.2027): Harz, Berlin,
   Ostsee, Berchtesgaden & Salzburg, Wagrain & Flachau, Toronto, Niagarafälle (beide Seiten), Kingston & Picton, Ottawa &
-  Gatineau. Der zuletzt gewählte Ort bleibt beim Neustart.
+  Gatineau; seit 1.0.3 Hamburg, München und Umgebung, Paris, London. Der zuletzt gewählte Ort bleibt beim Neustart.
 - Hier liegt nur: `Orte.swift` (Reihenfolge), Icon, die beigelegten Listen
   `<Ort>.js.txt`, Xcode-Projekt. Ein natives SwiftUI-Target für iOS 18, macOS 15 und tvOS 18
   (kein Catalyst). Projekt/Schema `WebcamsLive`, Bundle-Id
@@ -21,7 +21,9 @@
   dort dunkel, das ist kein Fehler).
 - `Config/Info.plist` erlaubt unverschlüsselte Abrufe nur für `skyone.at`: die
   einzige Kamera über Hallein gibt es nicht über HTTPS.
-- Tastenkürzel ⌘1 bis ⌘9 sind mit neun Orten ausgeschöpft; weitere bekommen keines.
+- **Zwei Sammelknöpfe** halten die obere Reihe bei sechs: „Städte“ (Berlin, Hamburg,
+  München, Paris, London) und „Kanada“.
+- Tastenkürzel ⌘1 bis ⌘9 sind ausgeschöpft; weitere Orte hinten anfügen, sie bekommen keines.
 - Icon: Weltkugel als Objektiv mit Ortsnadel, Vorlage `webcams-live/icon.svg`.
 - Apple TV: Symbol als Ebenenbild `App Icon & Top Shelf Image.brandassets`.
   GitHub Actions baut die tvOS-Fassung **nicht** mit; vor jedem PR örtlich bauen:

@@ -27,7 +27,7 @@ extension Ort {
 }
 
 /// Schroffe Gipfel. Punkte in Anteilen von `m`, damit sie auf keinem Fenster gestaucht werden.
-private enum Fels {
+enum Fels {
     static func mass(_ g: CGSize) -> CGFloat { min(g.height * 0.5, g.width * 0.9) }
 
     /// Gezackter Grat über die ganze Breite; `samen` bestimmt den Verlauf.
