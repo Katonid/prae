@@ -80,6 +80,9 @@ struct KontoView: View {
     @State private var weitere: String
     @State private var anbieter: Anbieter?
     @State private var eigeneDaten = false
+    /// Posteingangsserver der eigenen Domain, falls nachgesehen wurde.
+    @State private var posteingang = ""
+    @State private var sucht = false
     @State private var prueft = false
     @State private var fehler: String?
     @State private var loeschen = false
@@ -105,7 +108,8 @@ struct KontoView: View {
                         #if os(iOS)
                         .textInputAutocapitalization(.never).keyboardType(.emailAddress)
                         #endif
-                        .onChange(of: konto.adresse) { if !eigeneDaten, let a = Anbieter.fuer(adresse: konto.adresse), a != anbieter { anbieter = a } }
+                        .onChange(of: konto.adresse) { if let a = Anbieter.fuer(adresse: konto.adresse), a != anbieter { anbieter = a } }
+                        .task(id: konto.adresse) { await nachsehen() }
                     Picker("Anbieter", selection: $anbieter) {
                         Text("Anderer").tag(Anbieter?.none)
                         ForEach(Anbieter.alle) { Text($0.name).tag(Anbieter?.some($0)) }
@@ -114,7 +118,8 @@ struct KontoView: View {
                     SecureField(vorhanden ? "Neues Passwort" : "Passwort", text: $passwort, prompt: Text(vorhanden ? "unverändert" : "")).textContentType(.password)
                         .beschriftet(vorhanden ? "Neues Passwort" : "Passwort")
                 } footer: {
-                    if !vorhanden, anbieter == nil {
+                    if sucht { HStack(spacing: 6) { ProgressView().controlSize(.mini); Text("Anbieter wird gesucht …") } }
+                    else if !vorhanden, anbieter == nil {
                         #if os(iOS)
                         Text("Schon in der Passwörter-App gespeichert? Tippe ins Feld und dann über der Tastatur auf den Schlüssel: Adresse und Passwort werden zusammen eingesetzt. Die Serverdaten kennt die App bei den üblichen Anbietern selbst.")
                         #else
@@ -177,8 +182,27 @@ struct KontoView: View {
 
     private func uebernehmen() {
         guard let a = anbieter else { eigeneDaten = true; return }
+        if a.serverIstPosteingang {
+            konto.server = Anbieter.fuer(posteingang: posteingang) == a ? posteingang : ""; konto.versandserver = konto.server
+            konto.port = 993; konto.versandport = a.versandport
+            if konto.server.isEmpty { eigeneDaten = true }
+            return
+        }
         konto.server = a.server; konto.port = 993
         konto.versandserver = a.versand; konto.versandport = a.versandport
+    }
+
+    /// Eigene Domain: Wer ist der Anbieter? Erst, wenn nicht mehr getippt wird.
+    private func nachsehen() async {
+        let adresse = konto.adresse
+        guard !vorhanden, konto.server.isEmpty || posteingang != "", adresse.contains("@"), Anbieter.fuer(adresse: adresse) == nil else { return }
+        do { try await Task.sleep(for: .milliseconds(700)) } catch { return }
+        sucht = true
+        let fund = await Anbietersuche.suchen(adresse: adresse)
+        sucht = false
+        guard !Task.isCancelled, adresse == konto.adresse, let (a, server) = fund else { return }
+        posteingang = server
+        if a == anbieter { uebernehmen() } else { anbieter = a }
     }
 
     private func sichern() {

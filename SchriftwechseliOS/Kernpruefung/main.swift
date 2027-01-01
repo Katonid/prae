@@ -10,12 +10,13 @@ func wahr(_ b: Bool, _ was: String) { gleich(b, true, was) }
 
 if CommandLine.arguments.contains("--echte-server") {
     // Nur Verbindung, Zertifikat und Begrüßung; keine Anmeldung.
-    for a in Anbieter.alle {
+    for a in Anbieter.alle where !a.server.isEmpty {
         do { let v = try IMAPVerbindung(server: a.server, port: 993); try await v.begruessen(); print("  ok  \(a.name) IMAP  \(v.faehigkeiten.filter { $0.hasPrefix("AUTH") || $0 == "LOGINDISABLED" || $0 == "SPECIAL-USE" }.sorted())"); v.schliessen() }
         catch { print("FEHLER \(a.name) IMAP: \(error)") }
         do { let (l, kann) = try await SMTP.verbinden(server: a.versand, port: a.versandport); print("  ok  \(a.name) SMTP \(a.versandport)  \(kann.split(separator: "\n").first { $0.uppercased().hasPrefix("AUTH") } ?? "kein AUTH")"); l.schliessen() }
         catch { print("FEHLER \(a.name) SMTP: \(error)") }
     }
+    for d in ["all-inkl.com", "one.com", "ionos.de", "posteo.de", "gibt-es-nicht-4711.de"] { print("      \(d): \(await Anbietersuche.suchen(adresse: "x@" + d)?.0.name ?? "–") \(await Anbietersuche.maileintraege(d))") }
     exit(0)
 }
 
@@ -170,6 +171,16 @@ for boese in ["\"", "-", "a\"b", "*", "ODER", "(x", "NEAR(", "betreff:x", "-x", 
 wahr(true, "Sonderzeichen stören nicht")
 gleich(try suche("gewonnen"), [], "Spam bleibt draußen")
 gleich(Ausschnitt.bilden(String(repeating: "vorher ", count: 40) + "Fundstelle hier", ["fundstelle"]).hasSuffix("Fundstelle hier"), true, "Ausschnitt")
+
+print("Anbieter erkennen")
+gleich(["a@gmx.de", "a@web.de", "a@arcor.de", "a@t-online.de"].map { Anbieter.fuer(adresse: $0)?.name }, ["GMX", "WEB.DE", "Vodafone / Arcor", "T-Online"], "an der Adresse")
+gleich(["smtpin.rzone.de", "mx00.ionos.de", "mx01.kundenserver.de", "w0123456.kasserver.com", "aspmx.l.google.com", "firma-de.mail.protection.outlook.com", "boese-rzone.de"].map { Anbieter.fuer(posteingang: $0)?.name },
+       ["STRATO", "IONOS (1&1)", "IONOS (1&1)", "ALL-INKL", "Gmail", "Outlook / Hotmail / Microsoft 365", nil], "am Posteingangsserver")
+gleich(Anbieter.fuer(server: "")?.name, nil, "leerer Server ist kein Anbieter")
+gleich(Anbieter.fuer(server: "w0123456.kasserver.com")?.name, "ALL-INKL", "ALL-INKL am Server")
+gleich(Anbietersuche.lesen([0, 5, 6] + Array("smtpin".utf8) + [5] + Array("rzone".utf8) + [2] + Array("de".utf8) + [0])?.1, "smtpin.rzone.de", "Maileintrag lesen")
+gleich(Anbietersuche.lesen([0, 5, 60, 1])?.1, nil, "kaputter Maileintrag")
+gleich(Set(Anbieter.alle.map(\.name)).count, Anbieter.alle.count, "jeder Anbieter einmal")
 
 print("Apple Mail startet noch")
 do {

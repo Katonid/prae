@@ -41,6 +41,10 @@
 - Dieselbe Mail in mehreren Ordnern wird über die Message-ID zu einer. Ihr
   Text geht an alle Kopien, sonst stimmt die Ausschlusssuche nicht.
 - Bei Google „Alle Nachrichten" statt aller Ordner. Spam und Entwürfe nie.
+- **Serverdaten** stehen in `Anbieter.alle` (`Kern/Konto.swift`). Bekannte
+  Domains erkennt die App an der Adresse, eigene (STRATO, IONOS …) am
+  Maileintrag der Domain (`Anbietersuche`, MX). Neue Anbieter mit
+  `pruefen.sh --echte-server` prüfen.
 - **Microsoft-Konten gehen nicht:** keine Passwort-Anmeldung mehr, nötig wäre
   OAuth mit einer bei Microsoft angemeldeten App.
 
