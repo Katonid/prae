@@ -1,0 +1,212 @@
+import Foundation
+
+// Prüft den Kern gegen `pruefserver.py`. Aufruf über pruefen.sh.
+var fehler = 0
+func gleich<T: Equatable>(_ ist: T, _ soll: T, _ was: String) {
+    if ist == soll { print("  ok  \(was)") } else { fehler += 1; print("FEHLER \(was)\n   ist:  \(ist)\n   soll: \(soll)") }
+}
+func wahr(_ b: Bool, _ was: String) { gleich(b, true, was) }
+
+if CommandLine.arguments.contains("--echte-server") {
+    // Nur Verbindung, Zertifikat und Begrüßung; keine Anmeldung.
+    for a in Anbieter.alle {
+        do { let v = try IMAPVerbindung(server: a.server, port: 993); try await v.begruessen(); print("  ok  \(a.name) IMAP  \(v.faehigkeiten.filter { $0.hasPrefix("AUTH") || $0 == "LOGINDISABLED" || $0 == "SPECIAL-USE" }.sorted())"); v.schliessen() }
+        catch { print("FEHLER \(a.name) IMAP: \(error)") }
+        do { let (l, kann) = try await SMTP.verbinden(server: a.versand, port: a.versandport); print("  ok  \(a.name) SMTP \(a.versandport)  \(kann.split(separator: "\n").first { $0.uppercased().hasPrefix("AUTH") } ?? "kein AUTH")"); l.schliessen() }
+        catch { print("FEHLER \(a.name) SMTP: \(error)") }
+    }
+    exit(0)
+}
+
+print("Kodierung")
+gleich(Kodierung.kopfwort("=?utf-8?Q?M=C3=BCller?= =?utf-8?Q?_&_S=C3=B6hne?= GmbH"), "Müller & Söhne GmbH", "Kopfwort Q")
+gleich(Kodierung.kopfwort("=?utf-8?B?RsO8w58=?= =?utf-8?B?w58=?="), "Füßß", "Kopfwort B")
+gleich(Kodierung.kopfwort("=?utf-8?Q?M=C3?= =?utf-8?Q?=BC?="), "Mü", "Umlaut über zwei Wörter")
+gleich(Kodierung.ordnername("Entw&APw-rfe &- mehr"), "Entwürfe & mehr", "Ordnername")
+for s in ["Grüße aus Köln — eine ziemlich lange Betreffzeile mit vielen Umlauten äöüß ÄÖÜ und 🎉 am Ende", "kurz", "Zeile\r\nBcc: boese@x.de"] {
+    gleich(Kodierung.kopfwort(Kodierung.alsKopfwort(s).replacingOccurrences(of: "\r\n ", with: " ")), s.components(separatedBy: .newlines).joined(separator: " "), "Betreff hin und zurück")
+}
+let lang = "Ein = Zeichen, Umlaute äöü " + String(repeating: "lang ", count: 40) + "\n.Punkt am Anfang\nEnde "
+gleich(String(decoding: Kodierung.druckbar(Array(Kodierung.alsDruckbar(lang).utf8)), as: UTF8.self).replacingOccurrences(of: "\r\n", with: "\n"), lang, "Text hin und zurück")
+wahr(Kodierung.alsDruckbar(lang).components(separatedBy: "\r\n").allSatisfy { $0.count <= 76 }, "Zeilen höchstens 76 Zeichen")
+
+print("Kopfzeilen")
+let iso = ISO8601DateFormatter()
+gleich(Kopf.datum("Tue, 3 Mar 2026 10:12:00 +0100"), iso.date(from: "2026-03-03T09:12:00Z"), "Datum")
+gleich(Kopf.datum("29 Feb 2024 23:59:59 -0530 (XYZ)"), iso.date(from: "2024-03-01T05:29:59Z"), "Datum westlich, Schalttag")
+gleich(Kopf.datum("05-Sep-2026 10:00:00 +0200"), iso.date(from: "2026-09-05T08:00:00Z"), "Datum IMAP")
+gleich(Kopf.datum("Thu, 1 Jan 1998 00:00:00 GMT"), iso.date(from: "1998-01-01T00:00:00Z"), "Datum GMT")
+gleich(Kopf.datum("Unsinn"), nil, "kein Datum")
+gleich(Kopf.adressen("\"Huber, Jörg\" <JOERG@x.de>, a@b.c (Anna), =?utf-8?Q?M=2C_K?= <k@m.de>, undisclosed-recipients:;"),
+       [Adresse(name: "Huber, Jörg", adresse: "joerg@x.de"), Adresse(name: "", adresse: "a@b.c"), Adresse(name: "M, K", adresse: "k@m.de")], "Adressen")
+
+print("Text")
+gleich(HTMLText.text("<p>Hallo&nbsp;Max,</p><p>1 &lt; 2<br>neu</p><blockquote>alt<br>älter</blockquote>"), "Hallo Max,\n\n1 < 2\nneu\n\n> alt\n> älter", "HTML")
+gleich(Zitat.trennen("Ja, gern.\n\nAm Mo., 3. Mai 2026 um 10:12 Uhr schrieb Erika Müller <\nerika@muster.de>:\n\n> Kommst du?").neu, "Ja, gern.", "Zitat umbrochen")
+gleich(Zitat.trennen("Gut.\n\nVon: Erika <e@m.de>\nGesendet: Montag, 3. Mai\nAn: Max\nBetreff: X\n\nalt").neu, "Gut.", "Zitat Outlook")
+gleich(Zitat.trennen("Erika schrieb:\n> Kommst du?\nJa!\n> Wann?\nUm drei.").zitat, "", "Antworten im Zitat bleiben ganz")
+gleich(Zitat.trennen("Zur Info\n\nVon: E <e@m.de>\nGesendet: Montag\nAn: Max\n\nInhalt", betreff: "WG: Info").zitat, "", "Weiterleitung bleibt ganz")
+gleich(Zitat.trennen("Am 3. Mai treffen wir uns.\nBis dann").zitat, "", "Kein Zitat")
+
+print("Aufbau")
+let a1 = Mailaufbau(Knoten.lesen(Array("((\"TEXT\" \"HTML\" NIL NIL NIL \"7BIT\" 5 1 NIL NIL)(\"TEXT\" \"PLAIN\" NIL NIL NIL \"7BIT\" 5 1 NIL NIL)(\"MESSAGE\" \"RFC822\" NIL NIL NIL \"7BIT\" 5 (NIL) (\"TEXT\" \"PLAIN\" NIL NIL NIL \"7BIT\" 1 1) 3 NIL NIL NIL) \"MIXED\")".utf8))[0])
+gleich(a1.lesbar.map(\.pfad), ["1", "2"], "HTML und angehängter Textfuß")
+gleich(a1.anhaenge.map(\.titel), ["Weitergeleitete Mail.eml"], "angehängte Mail")
+
+print("Übernahme aus Apple Mail")
+let f = "\u{1F}", e = "\u{1E}"
+let uebernommen = AppleMail.lesen(["iCloud", "max", "p01-imap.mail.me.com", "993", "Max B", "max@icloud.com max@me.com ", "missing value", "missing value"].joined(separator: f) + e
+    + ["Verein", "max-verein", "mail.verein.example", "993", "Max B", "max@verein.example ", "smtp.verein.example", "587"].joined(separator: f) + e
+    + ["Auf meinem Mac", "", "", "", "", "", "", ""].joined(separator: f) + e)
+gleich(uebernommen.map(\.server), ["imap.mail.me.com", "mail.verein.example"], "Server")
+gleich(uebernommen.map(\.versandserver), ["smtp.mail.me.com", "smtp.verein.example"], "Versand")
+gleich(uebernommen.map(\.benutzer), ["", "max-verein"], "Benutzername nur, wenn er abweicht")
+gleich(uebernommen[0].weitereAdressen, ["max@me.com"], "Alias")
+
+print("Konto am Prüfserver")
+var konto = Konto(adresse: "ich@beispiel.de", server: "localhost", port: 11430, versandserver: "localhost", versandport: 11465)
+let pfad = NSTemporaryDirectory() + "pruefung-\(UUID().uuidString).sqlite"
+let sp = try Postspeicher(pfad)
+let eigene = Set(konto.eigeneAdressen)
+do { _ = try await IMAPVerbindung.anmelden(konto, passwort: "falsch"); wahr(false, "falsches Passwort") }
+catch { if case Mailfehler.anmeldung = error { wahr(true, "falsches Passwort wird erkannt") } else { wahr(false, "\(error)") } }
+let ab = Abgleich(konto: konto, passwort: "test", speicher: sp, eigene: eigene)
+let t0 = Date()
+try await ab.lauf { _ in }
+print("      \(sp.anzahl) Mails in \(String(format: "%.2f", Date().timeIntervalSince(t0))) s")
+var leute = try sp.personen(eigene: eigene)
+func person(_ a: String) -> Person? { leute.first { $0.adressen.contains(a) } }
+gleich(person("erika@muster.de").map { [$0.empfangen, $0.gesendet] }, [9, 10], "Erika gezählt, Doppeltes einmal, Blindkopie dabei")
+gleich(person("erika@muster.de")?.name, "Erika Müller", "Name")
+gleich(person("joerg@verein.de")?.name, "Jörg Huber", "Name aus Latin-1-Kopf")
+wahr(person("gewinn@spam.example") == nil && person("ich@beispiel.de") == nil, "Spam und ich selbst fehlen")
+var v = try sp.verlauf(["erika@muster.de"])
+gleich(v.count, 19, "Verlauf vollständig")
+wahr(zip(v, v.dropFirst()).allSatisfy { $0.datum <= $1.datum }, "chronologisch")
+gleich(v.prefix(4).map(\.vonMir), [false, true, false, true], "hin und her")
+wahr(!v.contains { $0.betreff.contains("Entwurf") || $0.betreff.contains("Gelöscht") }, "ohne Entwürfe und Papierkorb")
+gleich(try sp.verlauf(["joerg@verein.de"]).map(\.betreff), ["Kassenbericht für den Verein", "Kassenbericht"], "Betreff über zwei Kopfwörter")
+
+let lader = Textlader(konto: konto, passwort: "test")
+func laden(_ v: [Mailzeile]) async throws {
+    for (o, z) in Dictionary(grouping: v.filter { $0.text == nil }, by: \.ordner) {
+        let t = try await lader.texte(ordner: o, nummern: z.map(\.nummer))
+        for m in z { if let e = t[m.nummer] { try sp.textAblegen(m.id, text: e.0, aufbau: e.1) } }
+    }
+}
+// Zwei Aufrufe zugleich dürfen sich nicht ins Gespräch fallen.
+async let eins: Void = laden(v)
+async let zwei: Void = laden(try sp.verlauf(["erika.privat@post.de", "joerg@verein.de"]))
+_ = try await (eins, zwei)
+v = try sp.verlauf(["erika@muster.de"])
+wahr(v.allSatisfy { $0.text != nil }, "alle Texte da")
+let vertrag = v[2]
+gleich(vertrag.text, "Prima, anbei der Vertrag und der Lageplan.\n\nErika", "Klartext bevorzugt")
+gleich(vertrag.aufbau.anhaenge.map(\.titel), ["Mietvertrag für das Waldhaus – Entwurf.pdf", "Lageplan.png"], "Anhänge mit Umlaut im Namen")
+wahr(vertrag.aufbau.hatHTML, "Original vorhanden")
+let pdf = try await lader.teil(ordner: vertrag.ordner, nummer: vertrag.nummer, vertrag.aufbau.anhaenge[0])
+gleich(pdf.count, 18 + 4000, "Anhang vollständig")
+let kuchen = try sp.verlauf(["erika.privat@post.de"])[0]
+gleich(kuchen.text, "Hallo Max,\n\nwer backt was?\n• Apfelkuchen – ich\n• Käsekuchen – Jörg\nGrüße\n> Alter Text", "reine HTML-Mail")
+gleich(kuchen.aufbau.eingebettet.map(\.kennung), ["bild1"], "Bild im Text")
+gleich(try sp.verlauf(["joerg@verein.de"])[0].text, "Hallo Max,\nder Kassenbericht ist fällig. Schöne Grüße", "Latin-1-Text")
+
+print("Personen")
+try sp.zusammenfassen(person("erika@muster.de")!, person("erika.privat@post.de")!)
+leute = try sp.personen(eigene: eigene)
+gleich(person("erika.privat@post.de")?.adressen.sorted(), ["erika.privat@post.de", "erika@muster.de"], "zusammengefasst")
+gleich(try sp.verlauf(person("erika@muster.de")!.adressen).count, 20, "gemeinsamer Verlauf")
+try sp.trennen(person("erika@muster.de")!)
+gleich(try sp.personen(eigene: eigene).first { $0.id == "erika@muster.de" }?.adressen, ["erika@muster.de"], "wieder getrennt")
+
+print("Versand")
+var post = Ausgang(von: Adresse(name: "Max Bäcker", adresse: konto.adresse))
+post.an = [Adresse(name: "Erika Müller", adresse: "erika@muster.de")]
+post.blindkopie = [Adresse(name: "", adresse: "geheim@x.de")]
+post.betreff = "Re: Schöne Grüße"
+post.text = "Hallo,\n.Punktzeile\nGrüße"
+post.bezug = ["<fest1@muster.de>"]
+post.datum = iso.date(from: "2026-12-30T10:00:00Z")!
+post.anhaenge = [Dateianhang(name: "Plan für März.txt", art: "text/plain", daten: Data("Inhalt äöü".utf8))]
+wahr(!String(decoding: post.daten(mitBlindkopie: false), as: UTF8.self).contains("geheim@"), "Blindkopie bleibt geheim")
+try await SMTP.senden(post, konto: konto, passwort: "test")
+try await lader.ablegen(post.daten(mitBlindkopie: true), in: try sp.gesendetOrdner(konto.id)!)
+try await ab.lauf { _ in }
+v = try sp.verlauf(["erika@muster.de"])
+try await laden(v)
+let neu = try sp.verlauf(["erika@muster.de"]).last!
+gleich(neu.betreff, "Re: Schöne Grüße", "Verschicktes im Verlauf")
+gleich(neu.text, "Hallo,\n.Punktzeile\nGrüße", "Text angekommen")
+gleich(neu.von.name, "Max Bäcker", "Absendername")
+gleich(neu.aufbau.anhaenge.map(\.titel), ["Plan für März.txt"], "Anhang verschickt")
+post.an = [Adresse(name: "", adresse: "unbekannt@x.de")]
+do { try await SMTP.senden(post, konto: konto, passwort: "test"); wahr(false, "unbekannter Empfänger") }
+catch { wahr(error.localizedDescription.contains("unbekannt@x.de"), "unbekannter Empfänger wird genannt") }
+
+print("Suche")
+func suche(_ t: String, _ mehr: (inout Suchanfrage) -> Void = { _ in }) throws -> [String] { var a = Suchanfrage(); a.text = t; a.aeltesteZuerst = true; mehr(&a); return try sp.suchen(a).mails.map(\.betreff) }
+for (ordner, z) in Dictionary(grouping: try sp.ohneText(konto.id), by: \.ordner) {
+    let t = try await lader.texte(ordner: ordner, nummern: z.map(\.nummer))
+    for m in z { if let e = t[m.nummer] { try sp.textAblegen(m.id, text: e.0, aufbau: e.1) } }
+}
+let st = try sp.textstand()
+gleich(st.mit, st.alle, "alle Texte geladen")
+gleich(try suche("waldhaus vertrag"), ["AW: Sommerfest am Waldhaus"], "zwei Wörter, auch Anhang")
+gleich(try suche("sekuch"), ["Kuchenliste"], "Wortteil mitten im Wort")
+gleich(try suche("käsekuchen"), ["Kuchenliste"], "Umlaut")
+gleich(try suche("KASEKUCHEN"), ["Kuchenliste"], "ohne Umlaut, groß")
+gleich(try suche("\"bis Freitag\""), ["Sommerfest am Waldhaus"], "genaue Wortfolge")
+gleich(try suche("\"Freitag bis\""), [], "falsche Folge")
+gleich(try suche("Waldhaus -Vertrag"), ["Sommerfest am Waldhaus", "Re: Sommerfest am Waldhaus"], "Ausschluss")
+gleich(try suche("apfelkuchen ODER kassenbericht"), ["Kuchenliste", "Kassenbericht für den Verein", "Kassenbericht"], "ODER")
+gleich(try suche("mietvertrag") { $0.bereich = .anhang }, ["AW: Sommerfest am Waldhaus"], "nur Anhangnamen")
+gleich(try suche("waldhaus") { $0.vonMir = true }, ["Re: Sommerfest am Waldhaus"], "nur von mir")
+gleich(try suche("") { $0.person = "jörg huber" }.count, 2, "Person nach Namen")
+gleich(try suche("") { $0.person = "joerg@verein.de"; $0.vonMir = true }, ["Kassenbericht"], "Person nach Adresse")
+gleich(try suche("") { $0.nurAnhang = true }.count, 2, "nur mit Anhang")
+gleich(try suche("waldhaus") { $0.ab = iso.date(from: "2026-09-02T12:00:00Z"); $0.bis = iso.date(from: "2026-09-03T03:00:00Z") }.count, 2, "Zeitraum")
+for boese in ["\"", "-", "a\"b", "*", "ODER", "(x", "NEAR(", "betreff:x", "-x", "ab"] { _ = try suche(boese) }
+wahr(true, "Sonderzeichen stören nicht")
+gleich(try suche("gewonnen"), [], "Spam bleibt draußen")
+gleich(Ausschnitt.bilden(String(repeating: "vorher ", count: 40) + "Fundstelle hier", ["fundstelle"]).hasSuffix("Fundstelle hier"), true, "Ausschnitt")
+
+print("Konten auf allen Geräten")
+do {
+    let a = Konto(id: "a", adresse: "ich@beispiel.de"), b = Konto(id: "b", adresse: "Ich@Beispiel.de"), c = Konto(id: "c", adresse: "zwei@beispiel.de")
+    let t = Date(timeIntervalSince1970: 1000), spaeter = Date(timeIntervalSince1970: 2000)
+    func g(_ k: Konto, _ z: Date, weg: Bool = false) -> GeteiltesKonto { GeteiltesKonto(konto: weg ? Konto(id: k.id) : k, passwort: weg ? "" : "p", geaendert: z, geloescht: weg) }
+    func plan(_ hier: [Konto], _ z: [String: Date], _ dort: [GeteiltesKonto]) -> Kontenabgleich { Kontenabgleich(hier: hier, zeiten: z, dort: dort) }
+    gleich(plan([], [:], [g(a, t), g(c, t)]).uebernehmen.map(\.konto.id), ["a", "c"], "neues Gerät übernimmt alle")
+    gleich(plan([a], ["a": t], []).hochladen, ["a"], "fehlender Eintrag wird ergänzt")
+    gleich(plan([a], ["a": t], []).entfernen, [], "fehlender Eintrag löscht nichts")
+    gleich(plan([a], ["a": t], [g(a, t)]) == plan([], [:], []), true, "gleicher Stand: nichts zu tun")
+    gleich(plan([a], ["a": t], [g(a, spaeter)]).uebernehmen.count, 1, "neuere Fassung von dort")
+    gleich(plan([a], ["a": spaeter], [g(a, t)]).hochladen, ["a"], "neuere Fassung von hier")
+    gleich(plan([a], ["a": t], [g(a, spaeter, weg: true)]).entfernen, ["a"], "anderswo gelöscht")
+    gleich(plan([], [:], [g(a, t, weg: true)]).uebernehmen.count, 0, "Gelöschtes kommt nicht zurück")
+    // Dasselbe Postfach auf zwei Geräten angelegt: Beide enden bei „a“.
+    gleich(plan([b], ["b": t], [g(a, t)]).ersetzt, ["b"], "doppelt angelegt: b weicht")
+    gleich(plan([b], ["b": t], [g(a, t)]).uebernehmen.map(\.konto.id), ["a"], "doppelt angelegt: a kommt")
+    let p = plan([a], ["a": t], [g(b, spaeter)])
+    gleich(p.hochladen, ["a"], "doppelt angelegt: a bleibt"); gleich(p.uebernehmen.count, 0, "doppelt angelegt: b kommt nicht")
+    gleich(try JSONDecoder().decode(GeteiltesKonto.self, from: JSONEncoder().encode(g(a, Date()))).konto, a, "Eintrag übersteht das Ablegen")
+}
+
+print("Große Menge")
+let viele = try Postspeicher(NSTemporaryDirectory() + "pruefung-\(UUID().uuidString).sqlite")
+let o = try viele.ordner(konto: "k", IMAPOrdner(antwort: Knoten.lesen(Array("LIST () \"/\" \"INBOX\"".utf8)))!)
+var t1 = Date()
+try viele.aufnehmen(ordner: o.id, gesendet: false, eigene: eigene, (1...100_000).map { i in
+    (i, Kopf(Array((i % 3 == 0 ? "From: ich@beispiel.de\r\nTo: P \(i % 2000) <p\(i % 2000)@x.de>" : "From: P \(i % 2000) <p\(i % 2000)@x.de>\r\nTo: ich@beispiel.de").utf8) + Array("\r\nSubject: Nr \(i)\r\nMessage-ID: <\(i)@x>\r\nDate: Tue, 3 Mar 2026 10:12:00 +0100\r\n\r\n".utf8)), nil) })
+print("      100.000 aufgenommen: \(String(format: "%.1f", Date().timeIntervalSince(t1))) s"); t1 = Date()
+gleich(try viele.personen(eigene: eigene).count, 2000, "Personen"); print("      \(String(format: "%.2f", Date().timeIntervalSince(t1))) s"); t1 = Date()
+gleich(try viele.verlauf(["p7@x.de"]).count, 50, "Verlauf"); print("      \(String(format: "%.3f", Date().timeIntervalSince(t1))) s")
+
+t1 = Date()
+var ga = Suchanfrage(); ga.text = "nr 777"
+gleich(try viele.suchen(ga).gesamt, 280, "Suche in 100.000"); print("      \(String(format: "%.2f", Date().timeIntervalSince(t1))) s")
+t1 = Date(); try viele.kontoEntfernen("k"); ga.text = "nr"
+gleich(try viele.suchen(ga).gesamt, 0, "Konto entfernt, Volltext leer"); print("      \(String(format: "%.1f", Date().timeIntervalSince(t1))) s")
+
+print(fehler == 0 ? "\nAlles in Ordnung." : "\n\(fehler) FEHLER")
+exit(fehler == 0 ? 0 : 1)

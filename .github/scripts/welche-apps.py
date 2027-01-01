@@ -73,6 +73,7 @@ APPS = [
     ("ReisekasseiOS", "Reisekasse"),
     ("RoutenplaneriOS", "Routenplaner"),
     ("SchreibspuriOS", "Schreibspur"),
+    ("SchriftwechseliOS", "Schriftwechsel"),
     ("SoundboardiOS", "Soundboard"),
     ("TafelbildiOS", "Tafelbild"),
     ("TagesspuriOS", "Tagesspur"),
