@@ -20,6 +20,8 @@ struct Kamera: Identifiable, Hashable, Decodable {
     var youtube: String?
     /// Eigener Abschnitt am Ende der Übersicht, etwa „Umland“.
     var gruppe: String?
+    /// Sehr breites Foto: zieht in der großen Ansicht langsam vorbei.
+    var rundblick: Bool?
 
     enum Art { case foto, video, dauerbild, youtube, web }
     var art: Art {

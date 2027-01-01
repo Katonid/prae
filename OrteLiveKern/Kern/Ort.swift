@@ -16,6 +16,8 @@ struct Ort {
     let himmel: [Color]
     /// Malt die Silhouette in die untere Hälfte des Fensters.
     let silhouette: (inout GraphicsContext, CGSize) -> Void
+    /// Bewegter Vordergrund darüber, mit der Zeit in Sekunden; etwa Wellen.
+    var bewegt: ((inout GraphicsContext, CGSize, TimeInterval) -> Void)?
 
     var titel: String { "\(name) live" }
     static let kennung = Bundle.main.bundleIdentifier ?? "ortelive"

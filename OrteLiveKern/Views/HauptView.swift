@@ -20,7 +20,7 @@ struct HauptView: View {
             .frame(maxWidth: 1700)
             .frame(maxWidth: .infinity)
         }
-        .background { Himmel().ignoresSafeArea() }
+        .background { Himmel(ruht: ruht || phase != .active).ignoresSafeArea() }
         .foregroundStyle(.white)
     }
 
@@ -152,9 +152,20 @@ private struct Kachel: View {
 }
 
 private struct Himmel: View {
+    let ruht: Bool
+    @Environment(\.accessibilityReduceMotion) private var ruhig
+
     var body: some View {
         LinearGradient(colors: Ort.hier.himmel + [.nacht], startPoint: .top, endPoint: .bottom)
             .overlay { Canvas { c, g in Ort.hier.silhouette(&c, g) } }
+            .overlay {
+                if let bewegt = Ort.hier.bewegt {
+                    TimelineView(.animation(minimumInterval: 1 / 20, paused: ruht || ruhig)) { t in
+                        let zeit = t.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 36_000)
+                        Canvas { c, g in bewegt(&c, g, zeit) }
+                    }
+                }
+            }
             .accessibilityHidden(true)
     }
 }
