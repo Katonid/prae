@@ -53,7 +53,7 @@ struct ArchivMapView: View {
     private var mediaMap: some View {
         Map {
             // Flugrouten mit Start (grün) und Landung (rot).
-            ForEach(flights) { flight in
+            ForEach(flights, id: \.id) { flight in
                 let coordinates = flight.trackCoordinates
                 if coordinates.count >= 2 {
                     MapPolyline(coordinates: coordinates)
@@ -79,7 +79,7 @@ struct ArchivMapView: View {
                 }
             }
             // Medien als Vorschau-Marker.
-            ForEach(locatedAssets) { asset in
+            ForEach(locatedAssets, id: \.id) { asset in
                 if let coordinate = asset.coordinate {
                     Annotation(asset.fileName, coordinate: coordinate) {
                         Button {

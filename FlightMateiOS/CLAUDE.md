@@ -23,3 +23,11 @@
   Nachfrage, als Teil des PRs. Startpunkt: 1.3.1 (Build 4);
   es folgt 1.3.2 (Build 5) usw. Größere Sprünge (z. B. 1.4) nur
   auf ausdrückliche Ansage des Nutzers.
+
+## Listen über SwiftData-Modelle: `id: \.id` angeben
+
+`ForEach(flights)` scheiterte am 01.01.2027 bei GitHub (Xcode 26.6) mit
+„requires that 'Flight' conform to 'Identifiable'“, obwohl derselbe
+Quelltext am Vortag dort baute und mit Xcode 27.3 baut. Die Konformität
+kommt aus dem `@Model`-Makro und ist dem Compiler in anderen Dateien
+offenbar nicht immer schon bekannt. Mit `id: \.id` ist sie nicht nötig.

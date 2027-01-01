@@ -28,7 +28,7 @@ struct ArchivFlightsView: View {
                 )
             } else {
                 List {
-                    ForEach(flights) { flight in
+                    ForEach(flights, id: \.id) { flight in
                         NavigationLink {
                             ArchivFlightDetailView(flight: flight)
                         } label: {
