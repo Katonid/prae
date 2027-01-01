@@ -52,13 +52,15 @@ final class Zentrale {
     @ObservationIgnored private var letzteListe = Date.distantPast
     @ObservationIgnored private var nachladen: [String: Task<Void, Never>] = [:]
     @ObservationIgnored private let netz = NWPathMonitor()
+    /// Mails, die gerade aus dem Papierkorb zurückkommen.
+    private(set) var kommtZurueck: Set<String> = []
     @ObservationIgnored private var exportauftrag: Task<Void, Never>?
     @ObservationIgnored private var gemeldet: Set<String> = []
     @ObservationIgnored private var listenauftrag: Task<Void, Never>?
 
     var eigene: Set<String> { Set(konten.flatMap(\.eigeneAdressen)) }
     var mitPapierkorb: Bool {
-        get { UserDefaults.standard.bool(forKey: "mitPapierkorb") }
+        get { UserDefaults.standard.object(forKey: "mitPapierkorb") as? Bool ?? true }
         set { UserDefaults.standard.set(newValue, forKey: "mitPapierkorb"); abgleichen() }
     }
 
@@ -320,6 +322,27 @@ final class Zentrale {
 
     func anhang(_ m: Mailzeile, _ t: Mailteil) async throws -> URL {
         try Anlagen.ablegen(try await lader(m.konto).teil(ordner: m.ordner, nummer: m.nummer, t), name: t.titel)
+    }
+
+    // MARK: Papierkorb
+
+    /// Legt die Mail auf dem Server zurück. Die Markierung verschwindet erst,
+    /// wenn der Abgleich sie am neuen Ort gefunden hat.
+    func wiederherstellen(_ m: Mailzeile) {
+        guard m.imPapierkorb, kommtZurueck.insert(m.kennung).inserted else { return }
+        Task {
+            defer { kommtZurueck.remove(m.kennung) }
+            do {
+                guard let weg = try speicher?.rueckweg(m) else { throw Mailfehler.abgelehnt("Der Papierkorb ist nicht mehr bekannt.") }
+                try await lader(m.konto).zurueckholen(m.nummer, aus: m.ordner, gueltigkeit: weg.gueltigkeit, nach: weg.ziel)
+            } catch { hinweis = "„\(m.titel)“ ließ sich nicht wiederherstellen. \(error.localizedDescription)"; return }
+            // Ein laufender Abgleich könnte am Posteingang schon vorbei sein.
+            await laeufe[m.konto]?.aufgabe.value
+            abgleichen(m.konto)
+            await laeufe[m.konto]?.aufgabe.value
+            listeLaden(sofort: true)
+            await listenauftrag?.value
+        }
     }
 
     // MARK: Als PDF sichern

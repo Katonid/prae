@@ -25,7 +25,7 @@ PNG = base64.b64decode("iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR4
 
 class Ordner:
     def __init__(s, name, flaggen=""):
-        s.name, s.flaggen, s.mails, s.naechste = name, flaggen, {}, 1
+        s.name, s.flaggen, s.mails, s.naechste, s.marke = name, flaggen, {}, 1, {1} if "Trash" in flaggen else set()
     def dazu(s, roh):
         if isinstance(roh, EmailMessage): roh = roh.as_bytes(policy=policy.SMTP)
         s.mails[s.naechste] = roh; s.naechste += 1
@@ -46,7 +46,9 @@ def mail(von, an, betreff, text, tage, html=None, **kopf):
 
 ein, aus = Ordner("INBOX"), Ordner("Gesendet", "\\Sent")
 archiv, korb, spam, entw = Ordner("Archiv/Verein"), Ordner("Papierkorb", "\\Trash"), Ordner("Spamverdacht"), Ordner("Entw&APw-rfe", "\\Drafts")
-ORDNER = [ein, aus, archiv, korb, spam, entw]
+unter = Ordner("Papierkorb/Alter Ordner")
+ORDNER = [ein, aus, archiv, korb, unter, spam, entw]
+MOVE = [True]  # nur beim ersten Mal, danach muss es mit COPY gehen
 
 ein.dazu(mail(ERIKA, ICH, "Sommerfest am Waldhaus", "Hallo Max,\n\nkönnen wir das Waldhaus für das Sommerfest mieten? Ich bräuchte bis Freitag eine Rückmeldung.\n\nViele Grüße\nErika", 0, kennung="<fest1@muster.de>"))
 aus.dazu(mail(ICH, ERIKA, "Re: Sommerfest am Waldhaus", "Hallo Erika,\n\ndas Waldhaus ist am 12. September frei und kostet 180 €.\n\nGruß\nMax\n\nAm 01.09.2026 um 09:00 schrieb Erika Müller\n<erika@muster.de>:\n\n> Hallo Max,\n>\n> können wir das Waldhaus mieten?\n", 1, In_Reply_To="<fest1@muster.de>", References="<fest1@muster.de>", kennung="<fest2@beispiel.de>"))
@@ -66,7 +68,9 @@ for i in range(14):
     if i % 2: ein.dazu(mail(ERIKA, ICH, f"Aufgaben Woche {i + 1}", f"Hallo Max,\n\nzu Punkt {i}: Ich kümmere mich um Getränke, Bänke und die Musik. Bitte frag noch beim Bauhof nach, ob wir die Absperrung bekommen.\n\nErika", 8 + i * 5))
     else: aus.dazu(mail(ICH, ERIKA, f"Aufgaben Woche {i + 1}", f"Hallo Erika,\n\nStand heute ({i}): Die Gemeinde hat zugesagt, die Genehmigung kommt per Post.\n\nMax", 8 + i * 5))
 aus.dazu(mail(ICH, "joerg@verein.de", "Kassenbericht", "Kommt morgen.", 7, Bcc="Erika <erika@muster.de>"))
-korb.dazu(mail(ERIKA, ICH, "Gelöschte Mail", "Im Papierkorb.", 3))
+korb.dazu(mail(ERIKA, ICH, "Gelöschte Mail", "Im Papierkorb.", 75, kennung="<weg1@muster.de>"))
+korb.dazu(mail(ICH, ERIKA, "Gelöschte Antwort", "Auch im Papierkorb.", 76, kennung="<weg2@beispiel.de>"))
+korb.dazu(ein.mails[1])  # gelöscht, aber noch im Posteingang
 spam.dazu(mail("gewinn@spam.example", ICH, "Gewonnen!", "Klick", 3))
 entw.dazu(mail(ICH, ERIKA, "Halber Entwurf", "nicht fertig", 3))
 for i in range(WERBUNG):
@@ -120,7 +124,7 @@ class ImapDienst(socketserver.StreamRequestHandler):
             if not z: return
             marke, _, b = z.decode().rstrip("\r\n").partition(" ")
             B = b.upper(); print("IMAP", re.sub(r"LOGIN.*", "LOGIN …", b)[:150], flush=True)
-            if B == "CAPABILITY": s.raus("* CAPABILITY IMAP4rev1 AUTH=PLAIN SPECIAL-USE\r\n")
+            if B == "CAPABILITY": s.raus("* CAPABILITY IMAP4rev1 AUTH=PLAIN SPECIAL-USE UIDPLUS" + (" MOVE" if MOVE[0] else "") + "\r\n")
             elif B == "AUTHENTICATE PLAIN":
                 s.raus("+ \r\n"); drin = base64.b64decode(s.rfile.readline()) == b"\0ich@beispiel.de\0test"
                 if not drin: s.raus(f"{marke} NO [AUTHENTICATIONFAILED] Falsches Passwort\r\n"); continue
@@ -129,8 +133,8 @@ class ImapDienst(socketserver.StreamRequestHandler):
             elif B.startswith("LIST"):
                 s.raus('* LIST (\\Noselect) "/" "Archiv"\r\n')
                 for o in ORDNER: s.raus(f'* LIST (\\HasNoChildren {o.flaggen}) "/" "{o.name}"\r\n')
-            elif B.startswith("EXAMINE"):
-                auf = next(o for o in ORDNER if o.name == b[9:-1])
+            elif B.startswith(("EXAMINE", "SELECT")):
+                auf = next(o for o in ORDNER if o.name == b.split(" ", 1)[1][1:-1]); darf = B.startswith("SELECT")
                 s.raus(f"* FLAGS (\\Seen)\r\n* {len(auf.mails)} EXISTS\r\n* OK [UIDVALIDITY 77] gueltig\r\n* OK [UIDNEXT {auf.naechste}] naechste\r\n")
             elif B == "UID SEARCH ALL": s.raus("* SEARCH " + " ".join(map(str, auf.mails)) + "\r\n")
             elif B.startswith("UID FETCH"):
@@ -140,6 +144,7 @@ class ImapDienst(socketserver.StreamRequestHandler):
                 for lfd, (n, roh) in enumerate(auf.mails.items(), 1):
                     if n not in nummern: continue
                     r = b"* %d FETCH (UID %d" % (lfd, n)
+                    if "FLAGS" in was: r += b" FLAGS (%s)" % (b"\\Deleted" if n in auf.marke else b"")
                     if "INTERNALDATE" in was: r += b' INTERNALDATE "05-Sep-2026 10:00:00 +0200"'
                     h = re.search(r"BODY\.PEEK\[HEADER\.FIELDS \((.*?)\)\]", was)
                     if h:
@@ -151,6 +156,17 @@ class ImapDienst(socketserver.StreamRequestHandler):
                     if p: x = stueck(teile(roh), p[1]); r += b" BODY[%s] {%d}\r\n%s" % (p[1].encode(), len(x), x)
                     aus_.append(r + b")\r\n")
                 s.raus(b"".join(aus_))
+            elif B.startswith(("UID STORE", "UID MOVE", "UID COPY", "UID EXPUNGE")) and not darf: s.raus(f"{marke} NO nur lesend\r\n"); continue
+            elif B.startswith("UID STORE"): (auf.marke.add if "+FLAGS" in B else auf.marke.discard)(int(b.split(" ")[2]))
+            elif B.startswith(("UID MOVE", "UID COPY")):
+                _, wie, n, ziel = b.split(" ", 3); n = int(n); z = next(o for o in ORDNER if o.name == ziel[1:-1])
+                if wie == "MOVE" and not MOVE[0]: s.raus(f"{marke} BAD kein MOVE\r\n"); continue
+                if n in auf.marke: z.marke.add(z.naechste)
+                z.dazu(auf.mails[n])
+                if wie == "MOVE": del auf.mails[n]; MOVE[0] = False
+            elif B.startswith("UID EXPUNGE"):
+                n = int(b.split(" ")[2])
+                if n in auf.marke: del auf.mails[n]
             elif B.startswith("APPEND"):
                 name, n = re.match(r'APPEND "(.*?)" .*\{(\d+)\}', b, re.I).groups()
                 s.raus("+ bereit\r\n"); roh = s.rfile.read(int(n)); s.rfile.readline()

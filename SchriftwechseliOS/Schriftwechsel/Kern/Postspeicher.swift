@@ -32,6 +32,8 @@ struct Mailzeile: Identifiable, Hashable, Sendable {
     /// nil = noch nicht vom Server geholt.
     var text: String?
     var aufbau: Mailaufbau
+    /// Liegt NUR noch im Papierkorb, in keinem anderen Ordner.
+    var imPapierkorb = false
     var titel: String { betreff.isEmpty ? "(ohne Betreff)" : betreff }
 }
 
@@ -225,8 +227,6 @@ final class Postspeicher: @unchecked Sendable {
         guard !adressen.isEmpty else { return [] }
         let platz = Array(repeating: "?", count: adressen.count).joined(separator: ",")
         var aus: [Mailzeile] = []
-        // MAX(…) bestimmt, aus welcher Kopie die übrigen Spalten stammen:
-        // bevorzugt die, deren Text schon da ist.
         try leser.jede("""
         SELECT \(Self.spalten)
         FROM mail m JOIN ordner o ON o.id=m.ordner
@@ -238,20 +238,31 @@ final class Postspeicher: @unchecked Sendable {
         return aus
     }
 
-    /// Spalten zu `mailzeile`; MAX(…) bestimmt, welche Kopie zählt.
+    /// Spalten zu `mailzeile`; MAX(…) bestimmt, aus welcher Kopie alle
+    /// anderen stammen: eine außerhalb des Papierkorbs vor einer darin, dann
+    /// eine mit Text. Nur EIN MAX, sonst ist die Wahl der Zeile unbestimmt.
     static let spalten = """
     m.id, o.konto, o.name, m.nummer, m.kennung, m.bezuege, m.datum, m.betreff, m.von_name, m.von, m.an, m.kopie, m.antwort_an, m.von_mir,
-    m.text, m.aufbau, MAX(m.text IS NOT NULL)
+    m.text, m.aufbau, o.art='papierkorb', MAX((o.art<>'papierkorb') * 2 + (m.text IS NOT NULL))
     """
     static func mailzeile(_ z: SQLite.Zeile) -> Mailzeile {
         Mailzeile(id: z.zahl(0), konto: z.text(1), ordner: z.text(2), nummer: z.ganz(3), kennung: z.text(4), bezuege: z.text(5),
                                  datum: Date(timeIntervalSince1970: z.komma(6)), betreff: z.text(7), von: Adresse(name: z.text(8), adresse: z.text(9)),
                                  an: Self.aus(z.text(10), []), kopie: Self.aus(z.text(11), []), antwortAn: Self.aus(z.text(12), []), vonMir: z.zahl(13) == 1,
-                                 text: z.istLeer(14) ? nil : z.text(14), aufbau: Self.aus(z.text(15), Mailaufbau()))
+                                 text: z.istLeer(14) ? nil : z.text(14), aufbau: Self.aus(z.text(15), Mailaufbau()), imPapierkorb: z.zahl(16) == 1)
     }
 
     func gesendetOrdner(_ konto: String) throws -> String? {
         try leser.text("SELECT name FROM ordner WHERE konto=? AND art='gesendet' ORDER BY id LIMIT 1", konto)
+    }
+
+    /// Wohin eine gelöschte Mail zurückkommt. Ihren alten Ordner verrät der
+    /// Server nicht: Erhaltenes in den Posteingang, Eigenes zu „Gesendet“.
+    func rueckweg(_ m: Mailzeile) throws -> (gueltigkeit: Int, ziel: String)? {
+        guard let g = try leser.text("SELECT CAST(gueltigkeit AS TEXT) FROM ordner WHERE konto=? AND name=?", m.konto, m.ordner).flatMap({ Int($0) }) else { return nil }
+        // Google: Verschicktes gehört in „Alle Nachrichten“.
+        let ziel = m.vonMir ? try leser.text("SELECT name FROM ordner WHERE konto=? AND art IN ('alle','gesendet') ORDER BY art LIMIT 1", m.konto) : nil
+        return (g, ziel ?? "INBOX")
     }
 
     // MARK: Personen ordnen

@@ -172,6 +172,39 @@ wahr(true, "Sonderzeichen stören nicht")
 gleich(try suche("gewonnen"), [], "Spam bleibt draußen")
 gleich(Ausschnitt.bilden(String(repeating: "vorher ", count: 40) + "Fundstelle hier", ["fundstelle"]).hasSuffix("Fundstelle hier"), true, "Ausschnitt")
 
+print("Papierkorb")
+do {
+    var mitKorb = ab; mitKorb.mitPapierkorb = true
+    func lage(_ b: String) throws -> Mailzeile? { try sp.verlauf(["erika@muster.de"]).first { $0.betreff == b } }
+    wahr(try lage("Gelöschte Mail") == nil, "abgeschaltet: nicht dabei")
+    let vorher = try sp.verlauf(["erika@muster.de"]).count
+    try await mitKorb.lauf { _ in }
+    gleich(try sp.verlauf(["erika@muster.de"]).filter(\.imPapierkorb).map(\.betreff), ["Gelöschte Mail", "Gelöschte Antwort"], "markiert sind nur die gelöschten")
+    gleich(try sp.verlauf(["erika@muster.de"]).count, vorher + 2, "auch Gelöschtes nur einmal")
+    gleich(try lage("Sommerfest am Waldhaus")?.imPapierkorb, false, "zweite Kopie im Posteingang: nicht markiert")
+    gleich(try suche("") { $0.nurPapierkorb = true }, ["Gelöschte Mail", "Gelöschte Antwort"], "Suche nur im Papierkorb")
+    gleich(Abgleich.auswahl(["Papierkorb", "Papierkorb/Alt", "Papierkorbliste"].map { IMAPOrdner(antwort: Knoten.lesen(Array("LIST () \"/\" \"\($0)\"".utf8)))! }, mitPapierkorb: true).map(\.art), [.sonst, .papierkorb, .papierkorb], "Ordner im Papierkorb")
+    // Erst mit MOVE, beim zweiten Mal bietet der Prüfserver nur noch COPY an.
+    for (b, ziel) in [("Gelöschte Mail", "INBOX"), ("Gelöschte Antwort", "Gesendet")] {
+        let m = try lage(b)!, weg = try sp.rueckweg(m)!
+        gleich(weg.ziel, ziel, "\(b): Ziel")
+        let l = Textlader(konto: konto, passwort: "test")
+        do { try await l.zurueckholen(m.nummer, aus: m.ordner, gueltigkeit: weg.gueltigkeit + 1, nach: ziel); wahr(false, "fremde Nummer abgelehnt") } catch { wahr(true, "fremde Nummer abgelehnt") }
+        try await l.zurueckholen(m.nummer, aus: m.ordner, gueltigkeit: weg.gueltigkeit, nach: ziel)
+        try await mitKorb.lauf { _ in }
+        let n = try lage(b)
+        gleich(n?.imPapierkorb, false, "\(b): zurück"); gleich(n?.ordner, ziel, "\(b): im richtigen Ordner")
+        let v = try await IMAPVerbindung.anmelden(konto, passwort: "test")
+        _ = try await v.oeffnen(ziel)
+        let flaggen = try await v.holen([n!.nummer], "FLAGS")[n!.nummer]?["FLAGS"]?.liste?.compactMap(\.string)
+        gleich(flaggen, [], "\(b): ohne Löschmarke")
+        gleich(try await v.oeffnen("Papierkorb").anzahl, b == "Gelöschte Mail" ? 2 : 1, "\(b): aus dem Papierkorb heraus")
+        v.schliessen()
+    }
+    try await ab.lauf { _ in }
+    gleich(try sp.verlauf(["erika@muster.de"]).filter(\.imPapierkorb).count, 0, "wieder abgeschaltet: weg")
+}
+
 print("Anbieter erkennen")
 gleich(["a@gmx.de", "a@web.de", "a@arcor.de", "a@t-online.de"].map { Anbieter.fuer(adresse: $0)?.name }, ["GMX", "WEB.DE", "Vodafone / Arcor", "T-Online"], "an der Adresse")
 gleich(["smtpin.rzone.de", "mx00.ionos.de", "mx01.kundenserver.de", "w0123456.kasserver.com", "aspmx.l.google.com", "firma-de.mail.protection.outlook.com", "boese-rzone.de"].map { Anbieter.fuer(posteingang: $0)?.name },

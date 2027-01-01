@@ -7,7 +7,7 @@ struct KontenView: View {
     @State private var bearbeiten: Konto?
     @State private var neu = false
     @State private var ausMail = false
-    @State private var papierkorb = false
+    @State private var papierkorb = true
     @State private var texte = true
     @State private var teilen = true
 
@@ -45,10 +45,10 @@ struct KontenView: View {
                     Toggle("Alle Mailtexte für die Suche laden", isOn: $texte)
                     Toggle("Papierkorb mit einbeziehen", isOn: $papierkorb)
                 } header: { Text("Umfang") } footer: {
-                    Text("Ohne geladene Texte kennt die Suche nur Betreff und Personen; der Text folgt erst, wenn du einen Verlauf öffnest. Anhänge werden nie im Voraus geladen. Über Mobilfunk ruht das Nachladen.\n\nEntwürfe und Spam bleiben immer außen vor.")
+                    Text("Ohne geladene Texte kennt die Suche nur Betreff und Personen; der Text folgt erst, wenn du einen Verlauf öffnest. Anhänge werden nie im Voraus geladen. Über Mobilfunk ruht das Nachladen.\n\nMails, die nur noch im Papierkorb liegen, sind im Verlauf orange markiert und lassen sich wiederherstellen. Viele Anbieter leeren den Papierkorb nach einigen Wochen selbst.\n\nEntwürfe und Spam bleiben immer außen vor.")
                 }
                 Section {
-                    Text("Mails liegen nur auf diesem Gerät und bei deinem Anbieter, Passwörter nur im Schlüsselbund. Lesen verändert auf dem Server nichts, auch nicht den Zustand „ungelesen“. Geschrieben wird dort nur beim Senden: die Kopie im Ordner „Gesendet“.")
+                    Text("Mails liegen nur auf diesem Gerät und bei deinem Anbieter, Passwörter nur im Schlüsselbund. Lesen verändert auf dem Server nichts, auch nicht den Zustand „ungelesen“. Geschrieben wird dort nur, wenn du etwas sendest (die Kopie im Ordner „Gesendet“) oder eine Mail aus dem Papierkorb wiederherstellst.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
             }

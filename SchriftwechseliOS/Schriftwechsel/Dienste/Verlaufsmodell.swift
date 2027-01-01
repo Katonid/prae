@@ -29,6 +29,8 @@ final class Verlaufsmodell {
     var richtung = Richtung.alle { didSet { filtern() } }
     var konto: String? { didSet { filtern() } }
     var nurAnhang = false { didSet { filtern() } }
+    var nurPapierkorb = false { didSet { filtern() } }
+    var imPapierkorb: Int { alle.lazy.filter(\.mail.imPapierkorb).count }
     var inZitaten = false { didSet { filtern() } }
     var neuesteZuerst = UserDefaults.standard.bool(forKey: "neuesteZuerst") {
         didSet { UserDefaults.standard.set(neuesteZuerst, forKey: "neuesteZuerst"); filtern() }
@@ -36,7 +38,7 @@ final class Verlaufsmodell {
 
     struct Tag: Identifiable, Sendable { var id: Date; var mails: [Eintrag] }
 
-    var gefiltert: Bool { richtung != .alle || konto != nil || nurAnhang }
+    var gefiltert: Bool { richtung != .alle || konto != nil || nurAnhang || nurPapierkorb }
     var suchwoerter: [String] { Self.woerter(suche) }
     nonisolated static func woerter(_ s: String) -> [String] { s.split(whereSeparator: \.isWhitespace).map(String.init) }
 
@@ -51,7 +53,7 @@ final class Verlaufsmodell {
         let a = a.sorted()
         if a != adressen {
             ladeauftrag?.cancel(); ladeauftrag = nil
-            adressen = a; alle = []; sichtbar = []; treffer = 0; geladen = false; ausstehend = 0; fehler = nil; konto = nil
+            adressen = a; alle = []; sichtbar = []; treffer = 0; geladen = false; ausstehend = 0; fehler = nil; konto = nil; nurPapierkorb = false
         }
         await lesen()
         if ladeauftrag == nil { texteHolen() }
@@ -121,11 +123,12 @@ final class Verlaufsmodell {
     }
 
     private func anwenden() async {
-        let (alle, w, r, k, anhang, zitate, neueste) = (alle, suchwoerter, richtung, konto, nurAnhang, inZitaten, neuesteZuerst)
+        let (alle, w, r, k, anhang, korb, zitate, neueste) = (alle, suchwoerter, richtung, konto, nurAnhang, nurPapierkorb, inZitaten, neuesteZuerst)
         let (tage, n) = await Task.detached { () -> ([Tag], Int) in
             let passend = alle.filter { e in
                 if r != .alle, (r == .gesendet) != e.mail.vonMir { return false }
                 if let k, e.mail.konto != k { return false }
+                if korb, !e.mail.imPapierkorb { return false }
                 if anhang, e.mail.aufbau.anhaenge.isEmpty { return false }
                 return w.allSatisfy { wort in
                     e.mail.betreff.localizedStandardContains(wort) || e.neu.localizedStandardContains(wort)
@@ -141,7 +144,7 @@ final class Verlaufsmodell {
             return (tage, passend.count)
         }.value
         // Inzwischen könnte sich der Filter geändert haben.
-        guard w == suchwoerter, r == richtung, k == konto, anhang == nurAnhang, zitate == inZitaten, neueste == neuesteZuerst else { return }
+        guard w == suchwoerter, r == richtung, k == konto, anhang == nurAnhang, korb == nurPapierkorb, zitate == inZitaten, neueste == neuesteZuerst else { return }
         sichtbar = tage
         treffer = n
     }

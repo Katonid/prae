@@ -19,11 +19,12 @@ struct Suchanfrage: Equatable, Sendable {
     /// Einschließlich dieses Tages.
     var bis: Date?
     var nurAnhang = false
+    var nurPapierkorb = false
     var aeltesteZuerst = false
 
     var leer: Bool { self == Suchanfrage(bereich: bereich, aeltesteZuerst: aeltesteZuerst) }
 
-    var filterzahl: Int { [!person.isEmpty, vonMir != nil, konto != nil, ab != nil, bis != nil, nurAnhang].filter { $0 }.count }
+    var filterzahl: Int { [!person.isEmpty, vonMir != nil, konto != nil, ab != nil, bis != nil, nurAnhang, nurPapierkorb].filter { $0 }.count }
 
     struct Wort: Equatable, Sendable { var text: String; var genau = false }
     struct Zerlegt: Equatable, Sendable {
@@ -120,6 +121,9 @@ extension Postspeicher {
         if let d = a.ab { bedingungen.append("m.datum>=?"); werte.append(kalender.startOfDay(for: d).timeIntervalSince1970) }
         if let d = a.bis, let ende = kalender.date(byAdding: .day, value: 1, to: kalender.startOfDay(for: d)) { bedingungen.append("m.datum<?"); werte.append(ende.timeIntervalSince1970) }
         if a.nurAnhang { bedingungen.append("m.anhaenge>0") }
+        if a.nurPapierkorb {
+            bedingungen.append("o.art='papierkorb' AND NOT EXISTS(SELECT 1 FROM mail x JOIN ordner y ON y.id=x.ordner WHERE x.kennung=m.kennung AND y.art<>'papierkorb')")
+        }
         let wo = bedingungen.isEmpty ? "1" : bedingungen.joined(separator: " AND ")
         try leser.jede("SELECT COUNT(DISTINCT m.kennung) FROM mail m JOIN ordner o ON o.id=m.ordner WHERE \(wo)", werte) { e.gesamt = $0.ganz(0) }
         let richtung = a.aeltesteZuerst ? "ASC" : "DESC"

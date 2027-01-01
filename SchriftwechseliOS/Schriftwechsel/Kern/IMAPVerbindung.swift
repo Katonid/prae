@@ -6,6 +6,7 @@ struct IMAPOrdner: Sendable, Equatable {
     var roh: String
     var name: String
     var art: Art
+    var trenner = "/"
 
     init?(antwort k: [Knoten]) {
         // LIST (\HasNoChildren \Sent) "/" "Gesendet"
@@ -15,6 +16,7 @@ struct IMAPOrdner: Sendable, Equatable {
         self.roh = roh
         name = Kodierung.ordnername(roh)
         let trenner = k[2].string ?? "/"
+        self.trenner = trenner
         let kurz = (trenner.isEmpty ? name : name.components(separatedBy: trenner).last ?? name).lowercased()
         // Erst die Auskunft des Servers, sonst der Name.
         if roh.uppercased() == "INBOX" { art = .eingang }
@@ -35,7 +37,8 @@ struct Ordnerstand: Sendable { var anzahl = 0; var gueltigkeit = 0; var naechste
 
 /// Spricht IMAP. Ordner werden mit EXAMINE geöffnet und Mails mit BODY.PEEK
 /// geholt: Auf dem Server ändert sich dadurch nichts, auch nicht „gelesen“.
-/// Die einzige schreibende Aktion ist `ablegen` nach dem Versand.
+/// Geschrieben wird nur mit `ablegen` (nach dem Versand) und `zurueckholen`
+/// (aus dem Papierkorb, auf ausdrücklichen Wunsch).
 final class IMAPVerbindung: @unchecked Sendable {
     private let leitung: Leitung
     private var nummer = 0
@@ -136,10 +139,10 @@ final class IMAPVerbindung: @unchecked Sendable {
         }
     }
 
-    func oeffnen(_ ordner: String) async throws -> Ordnerstand {
+    func oeffnen(_ ordner: String, schreibend: Bool = false) async throws -> Ordnerstand {
         var s = Ordnerstand()
         offen = ""
-        for z in try await befehl("EXAMINE \(Self.gefasst(ordner))") {
+        for z in try await befehl("\(schreibend ? "SELECT" : "EXAMINE") \(Self.gefasst(ordner))") {
             let t = String(decoding: z, as: UTF8.self).uppercased()
             func zahl(nach marke: String) -> Int? {
                 t.range(of: marke).flatMap { Int(t[$0.upperBound...].prefix { $0.isNumber }) }
@@ -186,6 +189,25 @@ final class IMAPVerbindung: @unchecked Sendable {
             i = j + 1
         }
         return teile.joined(separator: ",")
+    }
+
+    /// Legt eine Mail aus dem Papierkorb in einen anderen Ordner zurück.
+    func zurueckholen(_ nummer: Int, aus korb: String, gueltigkeit: Int, nach ziel: String) async throws {
+        let stand = try await oeffnen(korb, schreibend: true)
+        // Danach wieder nur lesend öffnen, auch denselben Ordner.
+        defer { offen = "" }
+        // Nach neuer Nummerierung träfe die Nummer eine fremde Mail.
+        guard stand.gueltigkeit == gueltigkeit, try await !holen([nummer], "FLAGS").isEmpty else {
+            throw Mailfehler.abgelehnt("Die Mail liegt nicht mehr im Papierkorb. Bitte neue Mails abrufen.")
+        }
+        // Sonst nähme sie die Löschmarke mit und verschwände wieder.
+        try await befehl("UID STORE \(nummer) -FLAGS.SILENT (\\Deleted)")
+        if faehigkeiten.contains("MOVE") { try await befehl("UID MOVE \(nummer) \(Self.gefasst(ziel))"); return }
+        try await befehl("UID COPY \(nummer) \(Self.gefasst(ziel))")
+        // Die Kopie ist sicher; das Aufräumen im Papierkorb darf scheitern.
+        // Ohne UIDPLUS träfe EXPUNGE auch andere Mails, dann bleibt sie liegen.
+        _ = try? await befehl("UID STORE \(nummer) +FLAGS.SILENT (\\Deleted)")
+        if faehigkeiten.contains("UIDPLUS") { _ = try? await befehl("UID EXPUNGE \(nummer)") }
     }
 
     /// Kopie einer verschickten Mail, als gelesen markiert.

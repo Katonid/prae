@@ -101,6 +101,7 @@ struct SucheView: View {
         Tagwahl(titel: "Ab", tag: a.ab, vorgabe: Calendar.current.date(byAdding: .year, value: -1, to: Date())!)
         Tagwahl(titel: "Bis", tag: a.bis, vorgabe: Date())
         Toggle("Nur mit Anhang", isOn: a.nurAnhang)
+        Toggle("Nur im Papierkorb", isOn: a.nurPapierkorb)
         Picker("Reihenfolge", selection: a.aeltesteZuerst) { Text("Neueste oben").tag(false); Text("Älteste oben").tag(true) }
     }
 
@@ -166,6 +167,7 @@ private struct Trefferzeile: View {
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 Image(systemName: mail.vonMir ? "arrow.up.right" : "arrow.down.left").foregroundStyle(mail.vonMir ? Color.accentColor : .secondary).accessibilityLabel(mail.vonMir ? "Von mir" : "Erhalten")
+                if mail.imPapierkorb { Label("Papierkorb", systemImage: "trash").foregroundStyle(Color.papierkorb).fontWeight(.semibold) }
                 Text(markiert(mail.vonMir ? "Ich an " + mail.an.map(\.anzeige).joined(separator: ", ") : mail.von.anzeige, marken)).lineLimit(1)
                 Spacer(minLength: 6)
                 if !mail.aufbau.anhaenge.isEmpty { Image(systemName: "paperclip").accessibilityLabel("Mit Anhang") }
