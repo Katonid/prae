@@ -53,6 +53,7 @@ APPS = [
     ("AlarmiOS", "Alarm"),
     ("AnstossiOS", "Anstoss"),
     ("BelegmappeiOS", "Belegmappe"),
+    ("BerlinLiveiOS", "BerlinLive"),
     ("CadUsdEuriOS", "CadUsdEur"),
     ("ChronikiOS", "Chronik"),
     ("DocFinderiOS", "DocFinder"),
@@ -82,6 +83,11 @@ APPS = [
     ("WegzeitiOS", "Wegzeit"),
     ("WeisstDuNochiOS", "WeisstDuNoch"),
 ]
+
+# Gemeinsamer Quelltext → Apps, die ihn mitbauen.
+KERNE = {
+    "OrteLiveKern": ("BerlinLive",),
+}
 
 # Ändert sich davon etwas, wird alles gebaut.
 GEMEINSAM = (
@@ -170,7 +176,8 @@ def auswahl() -> tuple[list[dict[str, str]], str]:
     getroffen = [
         {"ordner": ordner, "app": app}
         for ordner, app in APPS
-        if any(datei.startswith(ordner + "/") for datei in dateien)
+        if any(datei.startswith(quelle + "/") for datei in dateien
+               for quelle in (ordner, *(k for k, apps in KERNE.items() if app in apps)))
     ]
     if not getroffen:
         return [], "Keine App-Ordner berührt — nichts zu bauen."
