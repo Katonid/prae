@@ -72,14 +72,25 @@ danach bei jeder Arbeitseinheit mitziehen:
    bei neuen Apps gleich beim Anlegen, nie `""` stehen lassen. Sonst
    muss der Nutzer es in Xcode jedes Mal von Hand wählen.
 
-## Am Ende: Projekt in Xcode öffnen
+## Am Ende: App auf Geräte und Macs installieren
 
-Wunsch des Nutzers, 01.01.2027: Ist eine App fertig und **gemergt**, als
-letzten Schritt `scripts/xcode-verteilen.sh <Projektordner>` aufrufen. Es
-holt `main` in den Hauptordner und öffnet das Projekt in Xcode. Mit
-„verteilen" meint er **direkt per ⌘R auf seine Geräte** — nicht TestFlight,
-App Store Connect oder den Organizer; kein Archiv bauen. Geht nur in einer
-Sitzung auf dem Mac, sonst kurz sagen, dass es entfällt.
+Ansage des Nutzers, 01.01.2027: Ist eine App fertig und **gemergt**, als
+letzten Schritt ohne Nachfrage `scripts/app-installieren.sh <Projektordner>`
+aufrufen. Es baut `main` und installiert auf iPad, iPhone, Mac mini und
+MacBook.
+
+- **Das Gerät „NM" nur auf ausdrückliche Ansage** für die jeweilige App
+  (`--auch NM`), nie von selbst.
+- Die Geräteliste liegt nur auf dem Mac (`~/.config/xcode-geraete.txt`);
+  Gerätekennungen nie in Git (das Repo ist öffentlich).
+- Mit „verteilen" meint er genau das — nicht TestFlight, App Store Connect
+  oder den Organizer.
+- Danach je Gerät sagen, was ankam. Ist eines nicht erreichbar, nennen und
+  nicht endlos wiederholen.
+- Scheitert das Signieren (neue App ohne Profil), das Projekt mit
+  `open -a Xcode` öffnen und den Nutzer einmal ⌘R drücken lassen.
+- Geht nur in einer Sitzung auf dem Mac mini, sonst kurz sagen, dass es
+  entfällt.
 
 ## Automatische Bereitstellung auf Mac mini und MacBook — bei JEDEM Xcode-Projekt
 
