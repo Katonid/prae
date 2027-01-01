@@ -1,0 +1,97 @@
+import Foundation
+import JavaScriptCore
+
+/// Eine Kamera, so wie sie in der `kameras.js` des Ortes steht.
+struct Kamera: Identifiable, Hashable, Decodable {
+    let id: String
+    let ort: String
+    let blick: String
+    let farben: [String]
+    let seite: URL
+    var stream: URL?
+    var player: URL?
+    var mjpeg: URL?
+    var foto: URL?
+    var klein: URL?
+    var takt: Double?
+    var neu: String?
+    var stoerung: String?
+    /// Kennung eines Livestreams bei YouTube.
+    var youtube: String?
+    /// Eigener Abschnitt am Ende der Übersicht, etwa „Umland“.
+    var gruppe: String?
+
+    enum Art { case foto, video, dauerbild, youtube, web }
+    var art: Art {
+        if foto != nil { return .foto }
+        if stream != nil { return .video }
+        if mjpeg != nil { return .dauerbild }
+        if youtube != nil { return .youtube }
+        return .web
+    }
+    var istFoto: Bool { art == .foto }
+    /// Bei fremden Playern lässt sich nicht feststellen, ob ein Bild da ist.
+    var showtauglich: Bool { stoerung == nil && art != .web }
+}
+
+struct Anbieterseite: Hashable, Decodable {
+    let ort: String
+    let blick: String
+    let seite: URL
+}
+
+/// Die Liste liegt der App bei und wird beim Start von der Webseite
+/// aufgefrischt: Eine geänderte Kameraadresse braucht so keine neue App.
+struct Kameraliste: Decodable {
+    let kameras: [Kamera]
+    let extern: [Anbieterseite]
+
+    struct Abschnitt { let name: String; let kameras: [Kamera] }
+    /// Livevideo, Fotos, dann die Gruppen in der Reihenfolge der Liste.
+    var abschnitte: [Abschnitt] { Self.sortiert(kameras) }
+
+    private static func sortiert(_ alle: [Kamera]) -> [Abschnitt] {
+        let haupt = alle.filter { $0.gruppe == nil }
+        var gruppen: [String] = []
+        for g in alle.compactMap(\.gruppe) where !gruppen.contains(g) { gruppen.append(g) }
+        return ([Abschnitt(name: "Livevideo", kameras: haupt.filter { !$0.istFoto }),
+                 Abschnitt(name: "Aktuelle Fotos", kameras: haupt.filter(\.istFoto))]
+            + gruppen.map { g in Abschnitt(name: g, kameras: alle.filter { $0.gruppe == g }) })
+            .filter { !$0.kameras.isEmpty }
+    }
+
+    /// `kameras.js` ist reine Datenbeschreibung; der JSContext hat weder Netz
+    /// noch Zugriff auf die App.
+    static func lies(_ skript: String) -> Kameraliste? {
+        guard let js = JSContext(),
+              let text = js.evaluateScript(skript + "\n;JSON.stringify({kameras: KAMERAS, extern: EXTERN})"),
+              text.isString,
+              let liste = try? JSONDecoder().decode(Kameraliste.self, from: Data(text.toString().utf8)),
+              !liste.kameras.isEmpty else { return nil }
+        // Geblättert wird in der Reihenfolge der Übersicht.
+        return Kameraliste(kameras: sortiert(liste.kameras).flatMap(\.kameras), extern: liste.extern)
+    }
+
+    static func beigelegt() -> Kameraliste {
+        guard let ort = Bundle.main.url(forResource: "kameras.js", withExtension: "txt"),
+              let text = try? String(contentsOf: ort, encoding: .utf8),
+              let liste = lies(text) else { return Kameraliste(kameras: [], extern: []) }
+        return liste
+    }
+
+    static func ausDemNetz() async -> Kameraliste? {
+        guard let (daten, antwort) = try? await Netz.sitzung.data(from: Ort.hier.liste),
+              (antwort as? HTTPURLResponse)?.statusCode == 200 else { return nil }
+        return lies(String(decoding: daten, as: UTF8.self))
+    }
+}
+
+enum Netz {
+    static let sitzung: URLSession = {
+        let c = URLSessionConfiguration.ephemeral
+        c.requestCachePolicy = .reloadIgnoringLocalAndRemoteCacheData
+        c.urlCache = nil
+        c.timeoutIntervalForRequest = 14
+        return URLSession(configuration: c)
+    }()
+}
