@@ -14,6 +14,8 @@ QUELLEN = {
     "harz": "harz-webcams/kameras.js", "berlin": "berlin-webcams/kameras.js", "ostsee": "ostsee-webcams/kameras.js",
     "berchtesgaden": "alpen-webcams/berchtesgaden.js", "wagrain": "alpen-webcams/wagrain.js",
     "toronto": "ontario-webcams/toronto.js", "niagara": "ontario-webcams/niagara.js",
+    "paris": "staedte-webcams/paris.js", "london": "staedte-webcams/london.js",
+    "muenchen": "staedte-webcams/muenchen.js", "hamburg": "staedte-webcams/hamburg.js",
     "kingston": "ontario-webcams/kingston.js", "ottawa": "ontario-webcams/ottawa.js",
 }
 APPS = {

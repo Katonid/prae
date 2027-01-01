@@ -9,7 +9,8 @@ extension Ort {
         aufAkzent: Color(hex: "#2b1a05"),
         grund: Color(hex: "#120f2a"),
         himmel: [Color(hex: "#1f2463"), Color(hex: "#54307a"), Color(hex: "#7a3a6a")],
-        silhouette: Skyline.male)
+        silhouette: Skyline.male,
+        land: "Städte")
 }
 
 /// Berliner Skyline bei Nacht: Häuserreihen mit erleuchteten Fenstern, davor

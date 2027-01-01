@@ -23,7 +23,7 @@ struct Ort: Identifiable {
     var bewegt: ((inout GraphicsContext, CGSize, TimeInterval) -> Void)?
     /// Nur bei Orten mit anderer Uhrzeit; dann steht die Ortszeit im Kopf.
     var zeitzone: TimeZone?
-    /// Orte mit gleichem `land` teilen sich einen Knopf und haben darunter eine eigene Reihe.
+    /// Auch „Städte“ ist so eine Gruppe. Orte mit gleichem `land` teilen sich einen Knopf und haben darunter eine eigene Reihe.
     var land: String?
 
     static let kennung = Bundle.main.bundleIdentifier ?? "ortelive"
