@@ -23,7 +23,7 @@ enum Wachhalter {
         if an, marke == nil {
             marke = ProcessInfo.processInfo.beginActivity(
                 options: [.userInitiated, .idleDisplaySleepDisabled, .idleSystemSleepDisabled],
-                reason: "\(Ort.hier.titel) zeigt Livebilder")
+                reason: "\(Ort.appName) zeigt Livebilder")
         } else if !an, let m = marke {
             ProcessInfo.processInfo.endActivity(m)
             marke = nil

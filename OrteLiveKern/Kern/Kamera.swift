@@ -74,15 +74,15 @@ struct Kameraliste: Decodable {
         return Kameraliste(kameras: sortiert(liste.kameras).flatMap(\.kameras), extern: liste.extern)
     }
 
-    static func beigelegt() -> Kameraliste {
-        guard let ort = Bundle.main.url(forResource: "kameras.js", withExtension: "txt"),
-              let text = try? String(contentsOf: ort, encoding: .utf8),
+    static func beigelegt(_ ort: Ort) -> Kameraliste {
+        guard let datei = Bundle.main.url(forResource: "\(ort.id).js", withExtension: "txt"),
+              let text = try? String(contentsOf: datei, encoding: .utf8),
               let liste = lies(text) else { return Kameraliste(kameras: [], extern: []) }
         return liste
     }
 
-    static func ausDemNetz() async -> Kameraliste? {
-        guard let (daten, antwort) = try? await Netz.sitzung.data(from: Ort.hier.liste),
+    static func ausDemNetz(_ ort: Ort) async -> Kameraliste? {
+        guard let (daten, antwort) = try? await Netz.sitzung.data(from: ort.liste),
               (antwort as? HTTPURLResponse)?.statusCode == 200 else { return nil }
         return lies(String(decoding: daten, as: UTF8.self))
     }

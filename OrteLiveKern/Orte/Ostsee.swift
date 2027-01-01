@@ -1,7 +1,8 @@
 import SwiftUI
 
 extension Ort {
-    static let hier = Ort(
+    static let ostsee = Ort(
+        id: "ostsee",
         name: "Ostsee",
         liste: URL(string: "https://katonid.github.io/prae/ostsee-webcams/kameras.js")!,
         akzent: Color(hex: "#ffc470"),
@@ -14,8 +15,8 @@ extension Ort {
 
 /// Fehmarnsundbrücke und Leuchtturm über der See. Maß ist die Höhe, damit auf
 /// dem schmalen iPhone nichts gestaucht wird.
-private enum Kueste {
-    private static func mass(_ g: CGSize) -> (m: CGFloat, wasser: CGFloat) {
+enum Kueste {
+    static func mass(_ g: CGSize) -> (m: CGFloat, wasser: CGFloat) {
         let m = min(g.height * 0.5, g.width * 0.9)
         return (m, g.height - m * 0.34)
     }
@@ -61,7 +62,7 @@ private enum Kueste {
         c.stroke(seile, with: farbe, lineWidth: max(0.7, m * 0.0035))
     }
 
-    private static func leuchtturm(_ c: inout GraphicsContext, x: CGFloat, _ wasser: CGFloat, _ m: CGFloat) {
+    static func leuchtturm(_ c: inout GraphicsContext, x: CGFloat, _ wasser: CGFloat, _ m: CGFloat) {
         let fuss = wasser + m * 0.03, kopf = wasser - m * 0.52
         let dunkel = GraphicsContext.Shading.color(Color(hex: "#0e2746"))
         func breite(_ y: CGFloat) -> CGFloat { m * (0.026 + 0.022 * (y - kopf) / (fuss - kopf)) }
@@ -96,7 +97,7 @@ private enum Kueste {
         }, with: dunkel)
     }
 
-    private static func welle(_ c: inout GraphicsContext, _ g: CGSize, oben: CGFloat, hub: CGFloat, laenge: CGFloat, _ versatz: Double, _ farbe: Color) {
+    static func welle(_ c: inout GraphicsContext, _ g: CGSize, oben: CGFloat, hub: CGFloat, laenge: CGFloat, _ versatz: Double, _ farbe: Color) {
         let p = Path { p in
             p.move(to: CGPoint(x: 0, y: g.height))
             for x in stride(from: 0, through: g.width + 6, by: 6) {

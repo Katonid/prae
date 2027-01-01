@@ -4,7 +4,8 @@ import SwiftUI
 struct OrteLiveApp: App {
     @State private var buehne = Buehne()
     @State private var einstellungen = false
-    @State private var liste = Kameraliste.beigelegt()
+    /// Kameraliste je Ort; frische aus dem Netz ersetzen die beigelegten.
+    @State private var listen = Dictionary(uniqueKeysWithValues: Ort.alle.map { ($0.id, Kameraliste.beigelegt($0)) })
 
     init() {
         Vorgabe.registriere()
@@ -12,12 +13,12 @@ struct OrteLiveApp: App {
     }
 
     private var inhalt: some View {
-        Wurzel(buehne: buehne, einstellungen: $einstellungen, liste: $liste)
+        Wurzel(buehne: buehne, einstellungen: $einstellungen, listen: $listen)
     }
 
     var body: some Scene {
         #if os(macOS)
-        Window(Ort.hier.titel, id: "haupt") {
+        Window(Ort.appName, id: "haupt") {
             inhalt.frame(minWidth: 640, minHeight: 420)
         }
         .windowStyle(.hiddenTitleBar)
@@ -27,9 +28,18 @@ struct OrteLiveApp: App {
                 Button("Einstellungen …") { einstellungen = true }.keyboardShortcut(",").disabled(buehne.offen)
             }
             CommandGroup(before: .toolbar) {
-                Button("Fotoshow starten") { buehne.starteShow(aus: liste.kameras) }
+                Button("Fotoshow starten") { buehne.starteShow(aus: listen[Ort.hier.id]?.kameras ?? []) }
                     .keyboardShortcut("f", modifiers: [.command, .shift]).disabled(buehne.show)
                 Divider()
+            }
+            if Ort.alle.count > 1 {
+                CommandMenu("Ort") {
+                    ForEach(Array(Ort.alle.enumerated()), id: \.element.id) { i, ort in
+                        Toggle(ort.name, isOn: Binding { Ort.hier.id == ort.id } set: { _ in Ortswahl.gemeinsam.waehle(ort) })
+                            .keyboardShortcut(i < 9 ? KeyboardShortcut(KeyEquivalent(Character("\(i + 1)"))) : nil)
+                    }
+                    .disabled(buehne.offen)
+                }
             }
         }
         #else
@@ -41,10 +51,12 @@ struct OrteLiveApp: App {
 private struct Wurzel: View {
     let buehne: Buehne
     @Binding var einstellungen: Bool
-    @Binding var liste: Kameraliste
+    @Binding var listen: [String: Kameraliste]
     @AppStorage(Vorgabe.wach) private var wach = true
     @AppStorage(Vorgabe.autostart) private var autostart = false
     @Environment(\.scenePhase) private var phase
+
+    private var liste: Kameraliste { listen[Ort.hier.id] ?? Kameraliste(kameras: [], extern: []) }
 
     var body: some View {
         ZStack {
@@ -66,10 +78,11 @@ private struct Wurzel: View {
                 if !buehne.offen { buehne.starteShow(aus: liste.kameras) }
             }
         }
-        .task {
+        .task(id: Ort.hier.id) {
+            let ort = Ort.hier
             // Eine App, die tagelang läuft, holt die Liste zwischendurch neu.
             while !Task.isCancelled {
-                if let neu = await Kameraliste.ausDemNetz() { liste = neu }
+                if let neu = await Kameraliste.ausDemNetz(ort) { listen[ort.id] = neu }
                 try? await Task.sleep(for: .seconds(6 * 3600))
             }
         }

@@ -3,14 +3,15 @@
 > Übergreifende Regeln: `CLAUDE.md` im Wurzelverzeichnis. Quelltext und Fallen:
 > `OrteLiveKern/CLAUDE.md`. Kameras: `berlin-webcams/CLAUDE.md`.
 
-- Hier liegt nur das Berliner: `Berlin.swift` (`Ort.hier` und Skyline), Icon,
+- Hier liegt nur das Berliner: `Orte.swift` (`Ort.alle = [.berlin]`), Icon,
   beigelegte Kameraliste, Xcode-Projekt. Ein natives SwiftUI-Target für iOS 18
   und macOS 15 (kein Catalyst). Projekt/Schema `BerlinLive`, Bundle-Id
   `de.familie.berlinlive` — nach dem ersten Signieren nicht mehr ändern.
 - **Versionierung:** Patch + Build je +1, Debug und Release; auch dann, wenn sich
   nur `OrteLiveKern/` geändert hat. Erste Fassung 1.0.0 (1), 01.01.2027.
-- Bei jeder neuen Fassung: `cp berlin-webcams/kameras.js
-  BerlinLiveiOS/BerlinLive/kameras.js.txt`.
+- Bei jeder neuen Fassung: `python3 scripts/webcam-listen.py`
+  (legt `berlin.js.txt` bei). Farben und Skyline: `OrteLiveKern/Orte/Berlin.swift`.
+- Derselbe Ort steckt auch in **Webcams live** (`WebcamsLiveiOS/`).
 - Gestaltung: Nachtblau bis Violett, Akzent Bernstein `#ffc14d`, kein Grün.
   Icon: Fernsehturm als Objektiv, Vorlage `berlin-webcams/icon.svg`.
 - Im Auswahlmenü von `ios-apps-build.yml` fehlt `BerlinLive`: Der Zugang auf dem
