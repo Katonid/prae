@@ -1,11 +1,11 @@
 import SwiftUI
 
+#if !os(tvOS)
 /// Bildschirmfüllend: eine Kamera von Hand oder die Fotoshow.
 struct BuehneView: View {
     let buehne: Buehne
     let kameras: [Kamera]
     @AppStorage(Vorgabe.dauer) private var dauer = 20
-    @AppStorage(Vorgabe.uhr) private var uhr = false
     @Environment(\.accessibilityVoiceOverEnabled) private var vorlesen
     @State private var bedienung = true
     @State private var regungen = 0
@@ -62,7 +62,8 @@ struct BuehneView: View {
         }
         .overlay { if buehne.wartet, buehne.meldung.isEmpty { ProgressView().controlSize(.large).tint(.white) } }
         .overlay { hinweis }
-        .overlay(alignment: .bottom) { fuss }
+        // In der Show bleibt die Beschriftung stehen, sonst geht sie mit den Knöpfen.
+        .overlay(alignment: .bottom) { if let q = buehne.vorn, buehne.show || knoepfeDa { Beschriftung(quelle: q, show: buehne.show) } }
         .overlay(alignment: .top) { knoepfe }
         .background { tasten }
         .task(id: regungen) {
@@ -161,38 +162,6 @@ struct BuehneView: View {
         }
     }
 
-    @ViewBuilder private var fuss: some View {
-        // In der Show bleibt die Beschriftung stehen, sonst geht sie mit den Knöpfen.
-        if let q = buehne.vorn, buehne.show || knoepfeDa {
-            HStack(alignment: .bottom, spacing: 20) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(q.kamera.ort).font(.title.weight(.semibold))
-                    Text(q.kamera.blick).font(.title3)
-                    Stand(quelle: q).font(.callout).opacity(0.85).padding(.top, 2)
-                }
-                .id(q.id)
-                .transition(.opacity)
-                Spacer(minLength: 0)
-                if buehne.show, uhr {
-                    TimelineView(.everyMinute) { t in
-                        Text(t.date, format: .dateTime.hour().minute())
-                            .font(.system(size: 44, weight: .medium)).monospacedDigit()
-                    }
-                }
-            }
-            .animation(.easeInOut(duration: 0.8), value: q.id)
-            .shadow(color: .black.opacity(0.7), radius: 6)
-            .padding(.horizontal, 28)
-            .padding(.top, 80)
-            .padding(.bottom, 24)
-            .background {
-                LinearGradient(colors: [.clear, .black.opacity(0.65)], startPoint: .top, endPoint: .bottom).ignoresSafeArea()
-            }
-            .allowsHitTesting(false)
-            .accessibilityElement(children: .combine)
-        }
-    }
-
     @ViewBuilder private var knoepfe: some View {
         if knoepfeDa {
             HStack(spacing: 12) {
@@ -245,23 +214,4 @@ struct BuehneView: View {
         .accessibilityHidden(true)
     }
 }
-
-/// „Live“ nur, wenn wirklich ein Video läuft; Fotos nennen ihre Aufnahmezeit.
-struct Stand: View {
-    let quelle: Quelle
-
-    var body: some View {
-        HStack(spacing: 6) {
-            if quelle.live, quelle.zustand == .da {
-                Circle().fill(Color(hex: "#ff5a4f")).frame(width: 8, height: 8)
-                Text("Live")
-            } else if let t = quelle.bild?.aufnahme {
-                Text(Calendar.current.isDateInToday(t)
-                     ? "Foto von \(t.formatted(date: .omitted, time: .shortened)) Uhr"
-                     : "Foto vom \(t.formatted(date: .numeric, time: .shortened)) Uhr")
-            } else if quelle.bild != nil, let neu = quelle.kamera.neu {
-                Text(quelle.klein ? "Foto" : "Foto, \(neu)")
-            }
-        }
-    }
-}
+#endif

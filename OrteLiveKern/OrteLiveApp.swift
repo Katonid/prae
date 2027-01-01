@@ -62,15 +62,25 @@ private struct Wurzel: View {
         ZStack {
             HauptView(buehne: buehne, einstellungen: $einstellungen, liste: liste)
                 .accessibilityHidden(buehne.offen)
+            #if !os(tvOS)
             if buehne.offen {
                 BuehneView(buehne: buehne, kameras: liste.kameras)
                     .transition(.opacity)
             }
+            #endif
         }
         .animation(.easeInOut(duration: 0.4), value: buehne.offen)
+        #if os(tvOS)
+        // Als eigene Ebene: Danach steht die Auswahl wieder auf derselben Kachel.
+        .fullScreenCover(isPresented: Binding { buehne.offen } set: { if !$0 { buehne.beende() } }) {
+            BuehneTV(buehne: buehne, kameras: liste.kameras)
+        }
+        .fullScreenCover(isPresented: $einstellungen) { EinstellungenView(kameras: liste.kameras) }
+        #else
+        .sheet(isPresented: $einstellungen) { EinstellungenView(kameras: liste.kameras) }
+        #endif
         .preferredColorScheme(.dark)
         .tint(.akzent)
-        .sheet(isPresented: $einstellungen) { EinstellungenView(kameras: liste.kameras) }
         .onChange(of: [wach, phase == .active], initial: true) { Wachhalter.immer = wach }
         .task {
             if autostart {

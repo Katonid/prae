@@ -1,4 +1,4 @@
-# Projekt Webcams live (App für iPhone, iPad und Mac)
+# Projekt Webcams live (App für iPhone, iPad, Mac und Apple TV)
 
 > Übergreifende Regeln: `CLAUDE.md` im Wurzelverzeichnis. Quelltext und Fallen:
 > `OrteLiveKern/CLAUDE.md`. Kameras: `harz-`, `berlin-`, `ostsee-`,
@@ -8,7 +8,7 @@
   Ostsee, Berchtesgaden & Salzburg, Wagrain & Flachau, Toronto, Niagarafälle (beide Seiten), Kingston & Picton, Ottawa &
   Gatineau. Der zuletzt gewählte Ort bleibt beim Neustart.
 - Hier liegt nur: `Orte.swift` (Reihenfolge), Icon, die beigelegten Listen
-  `<Ort>.js.txt`, Xcode-Projekt. Natives SwiftUI-Target für iOS 18 und macOS 15
+  `<Ort>.js.txt`, Xcode-Projekt. Ein natives SwiftUI-Target für iOS 18, macOS 15 und tvOS 18
   (kein Catalyst). Projekt/Schema `WebcamsLive`, Bundle-Id
   `de.familie.webcamslive` — nach dem ersten Signieren nicht mehr ändern.
 - **Versionierung:** Patch + Build je +1, Debug und Release; auch dann, wenn sich
@@ -23,5 +23,8 @@
   einzige Kamera über Hallein gibt es nicht über HTTPS.
 - Tastenkürzel ⌘1 bis ⌘9 sind mit neun Orten ausgeschöpft; weitere bekommen keines.
 - Icon: Weltkugel als Objektiv mit Ortsnadel, Vorlage `webcams-live/icon.svg`.
+- Apple TV: Symbol als Ebenenbild `App Icon & Top Shelf Image.brandassets`.
+  GitHub Actions baut die tvOS-Fassung **nicht** mit; vor jedem PR örtlich bauen:
+  `xcodebuild build -scheme WebcamsLive -destination 'generic/platform=tvOS Simulator'`.
 - Im Auswahlmenü von `ios-apps-build.yml` fehlt `WebcamsLive`: Der Zugang auf dem
   Mac mini darf keine Arbeitsabläufe ändern. Automatisch gebaut wird trotzdem.

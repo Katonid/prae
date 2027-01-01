@@ -77,7 +77,8 @@ danach bei jeder Arbeitseinheit mitziehen:
 Ansage des Nutzers, 01.01.2027: Ist eine App fertig und **gemergt**, als
 letzten Schritt ohne Nachfrage `scripts/app-installieren.sh <Projektordner>`
 aufrufen. Es baut `main` und installiert auf iPad, iPhone, Mac mini und
-MacBook.
+MacBook, tvOS-Fassungen auch auf einem Apple TV (Zeile `tv <Kennung> <Name>` in
+der Geräteliste).
 
 - **Das Gerät „NM" nur auf ausdrückliche Ansage** für die jeweilige App
   (`--auch NM`), nie von selbst.

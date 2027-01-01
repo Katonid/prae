@@ -18,8 +18,10 @@ final class Quelle: Identifiable {
     private(set) var bild: Bild?
     private(set) var bildnummer = 0
     private(set) var player: AVPlayer?
+    #if !os(tvOS)
     private(set) var web: URL?
     private(set) var youtube: YoutubeSteuerung?
+    #endif
     /// Für die Bühne: eingeblendet oder noch im Vorlauf.
     var sichtbar = false
 
@@ -34,7 +36,12 @@ final class Quelle: Identifiable {
         self.ersatz = ersatz
     }
 
-    var live: Bool { player != nil || youtube != nil || (kamera.art == .dauerbild && bild != nil) }
+    var live: Bool {
+        #if !os(tvOS)
+        if youtube != nil { return true }
+        #endif
+        return player != nil || (kamera.art == .dauerbild && bild != nil)
+    }
 
     func start() {
         guard lauf == nil else { return }
@@ -46,9 +53,11 @@ final class Quelle: Identifiable {
         lauf = nil
         if let player { Self.raeumeAb(player) }
         player = nil
+        #if !os(tvOS)
         web = nil
         youtube?.beende()
         youtube = nil
+        #endif
         if bild == nil { zustand = .laedt }
     }
 
@@ -72,15 +81,21 @@ final class Quelle: Identifiable {
         case .foto: await fotos()
         case .video: await video()
         case .dauerbild: await dauerbild()
+        #if os(tvOS)
+        case .youtube, .web: setze(.ausgefallen)
+        #else
         case .youtube: await youtubeVideo()
         case .web: zeigeWeb()
+        #endif
         }
     }
 
+    #if !os(tvOS)
     private func zeigeWeb() {
         web = kamera.player
         setze(web == nil ? .ausgefallen : .da)
     }
+    #endif
 
     private func nimm(_ neu: Bild) {
         // Unveränderte Fotos nicht noch einmal überblenden.
@@ -90,11 +105,18 @@ final class Quelle: Identifiable {
         setze(.da)
     }
 
+    #if os(tvOS)
+    /// Ältere Apple TV zeichnen höchstens 8192 Punkte.
+    private static let rundblickbreite = 8000
+    #else
+    private static let rundblickbreite = 9600
+    #endif
+
     private func fotos() async {
         guard let gross = kamera.foto else { return }
         let adresse = klein ? kamera.klein ?? gross : gross
         // Ein Rundblick ist bis zu neunmal so breit wie hoch.
-        let breite = kamera.rundblick == true ? (klein ? 3900 : 9600) : (klein ? 900 : 3840)
+        let breite = kamera.rundblick == true ? (klein ? 3900 : Self.rundblickbreite) : (klein ? 900 : 3840)
         var fehler = 0
         while !Task.isCancelled {
             do {
@@ -130,6 +152,7 @@ final class Quelle: Identifiable {
         }
     }
 
+    #if !os(tvOS)
     private func youtubeVideo() async {
         guard let kennung = kamera.youtube else { return }
         while !Task.isCancelled {
@@ -149,6 +172,7 @@ final class Quelle: Identifiable {
             try? await Task.sleep(for: .seconds(60))
         }
     }
+    #endif
 
     private func video() async {
         guard let adresse = kamera.stream else { return }
@@ -196,7 +220,10 @@ final class Quelle: Identifiable {
         }
         guard !Task.isCancelled else { return }
         player = nil
-        if ersatz, kamera.player != nil { zeigeWeb() } else { setze(.ausgefallen) }
+        #if !os(tvOS)
+        if ersatz, kamera.player != nil { zeigeWeb(); return }
+        #endif
+        setze(.ausgefallen)
     }
 }
 

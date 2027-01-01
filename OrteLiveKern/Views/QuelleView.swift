@@ -1,6 +1,8 @@
 import AVFoundation
 import SwiftUI
+#if !os(tvOS)
 import WebKit
+#endif
 
 extension Color {
     init(hex: String) {
@@ -34,19 +36,8 @@ struct QuelleView: View {
                 if quelle.klein || quelle.bild == nil {
                     quelle.kamera.verlauf.overlay(Color.nacht.opacity(quelle.klein ? 0.35 : 0.7))
                 }
-                if let y = quelle.youtube {
-                    YoutubeAnsicht(steuerung: y)
-                        .id(ObjectIdentifier(y))
-                        .aspectRatio(16 / 9, contentMode: .fit)
-                        .opacity(quelle.zustand == .da ? 1 : 0)
-                        .animation(.easeOut(duration: 0.5), value: quelle.zustand)
-                        .allowsHitTesting(false)
-                } else if let web = quelle.web {
-                    // Der Player zieht das Bild sonst auf das ganze Hochformat.
-                    WebAnsicht(adresse: web)
-                        .aspectRatio(16 / 9, contentMode: .fit)
-                        .allowsHitTesting(false)
-                } else if let player = quelle.player {
+                webseite
+                if let player = quelle.player {
                     // Auf üblichen Bildschirmen ganz füllen, der Beschnitt bleibt klein.
                     Videoebene(player: player, fuellen: quelle.klein || (1.5...2.0).contains(seiten))
                         .opacity(quelle.zustand == .da ? 1 : 0)
@@ -65,6 +56,25 @@ struct QuelleView: View {
             .clipped()
         }
         .onChange(of: zieht && quelle.sichtbar && !angehalten, initial: true) { _, an in schwenk.laufe(an) }
+    }
+
+    /// YouTube oder der Player des Betreibers.
+    @ViewBuilder private var webseite: some View {
+        #if !os(tvOS)
+        if let y = quelle.youtube {
+            YoutubeAnsicht(steuerung: y)
+                .id(ObjectIdentifier(y))
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .opacity(quelle.zustand == .da ? 1 : 0)
+                .animation(.easeOut(duration: 0.5), value: quelle.zustand)
+                .allowsHitTesting(false)
+        } else if let web = quelle.web {
+            // Der Player zieht das Bild sonst auf das ganze Hochformat.
+            WebAnsicht(adresse: web)
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .allowsHitTesting(false)
+        }
+        #endif
     }
 
     private func foto(_ bild: Bild) -> some View {
@@ -179,11 +189,13 @@ struct Videoebene: UIViewRepresentable {
     static func dismantleUIView(_ v: Flaeche, coordinator: ()) { v.ebene.player = nil }
 }
 
+#if !os(tvOS)
 struct WebAnsicht: UIViewRepresentable {
     let adresse: URL
     func makeUIView(context: Context) -> WKWebView { WKWebView.fuerPlayer(adresse) }
     func updateUIView(_ v: WKWebView, context: Context) {}
 }
+#endif
 #endif
 
 private extension AVPlayerLayer {
@@ -193,6 +205,7 @@ private extension AVPlayerLayer {
     }
 }
 
+#if !os(tvOS)
 /// Tippen, Wischen und Zoomen gehören der App, nicht dem fremden Player.
 final class StilleWebView: WKWebView {
     #if os(macOS)
@@ -229,3 +242,4 @@ private extension WKWebView {
         return v
     }
 }
+#endif

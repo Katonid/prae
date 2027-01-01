@@ -8,7 +8,7 @@ import UIKit
 #endif
 
 /// Hält das Gerät wach: auf dem Mac weder Ruhezustand noch Bildschirmschoner,
-/// auf iPhone und iPad keine automatische Sperre. Zuklappen und das Sperren
+/// auf iPhone und iPad keine automatische Sperre, am Apple TV kein Bildschirmschoner. Zuklappen und das Sperren
 /// von Hand wirken weiterhin.
 @MainActor
 enum Wachhalter {
@@ -82,7 +82,7 @@ enum Anmeldeobjekt {
 
 @MainActor
 func bereiteTonVor() {
-    #if os(iOS)
+    #if !os(macOS)
     // Die Videos sind stumm und dürfen laufende Musik nicht anhalten.
     try? AVAudioSession.sharedInstance().setCategory(.ambient)
     #endif
