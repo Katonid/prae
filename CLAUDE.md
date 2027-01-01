@@ -72,14 +72,14 @@ danach bei jeder Arbeitseinheit mitziehen:
    bei neuen Apps gleich beim Anlegen, nie `""` stehen lassen. Sonst
    muss der Nutzer es in Xcode jedes Mal von Hand wählen.
 
-## Am Ende: Archiv in Xcode zum Verteilen öffnen
+## Am Ende: Projekt in Xcode öffnen
 
-Wunsch des Nutzers, 01.01.2027: Ist eine iOS-App fertig und **gemergt**, als
-letzten Schritt `scripts/xcode-verteilen.sh <Projektordner> [Scheme]`
-aufrufen. Es archiviert den Stand aus `main` und öffnet das Archiv im
-Organizer; „Distribute App" drückt der Nutzer selbst, hochgeladen wird nie
-von allein. Geht nur in einer Sitzung auf dem Mac, sonst kurz sagen, dass
-es entfällt. Scheitert das Archivieren, die Meldung nennen.
+Wunsch des Nutzers, 01.01.2027: Ist eine App fertig und **gemergt**, als
+letzten Schritt `scripts/xcode-verteilen.sh <Projektordner>` aufrufen. Es
+holt `main` in den Hauptordner und öffnet das Projekt in Xcode. Mit
+„verteilen" meint er **direkt per ⌘R auf seine Geräte** — nicht TestFlight,
+App Store Connect oder den Organizer; kein Archiv bauen. Geht nur in einer
+Sitzung auf dem Mac, sonst kurz sagen, dass es entfällt.
 
 ## Automatische Bereitstellung auf Mac mini und MacBook — bei JEDEM Xcode-Projekt
 
