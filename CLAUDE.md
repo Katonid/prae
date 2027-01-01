@@ -232,6 +232,7 @@ gilt.
 | Wegzeit (GPX-Track auf der Karte zeitlich abfahren) | `WegzeitiOS/` | Patch + Build je +1 |
 | Weißt du noch? (native App: Fotos vom selben Tag früherer Jahre, über iCloud verteilt) | `WeisstDuNochiOS/` | Patch + Build je +1 |
 | Harz live (App: Harz-Webcams und Fotoshow; iPhone, iPad und natives macOS) | `HarzLiveiOS/` | Patch + Build je +1 |
+| Schriftwechsel (alle Mails mit einer Person als durchgehender Verlauf; iPhone, iPad und natives macOS) | `SchriftwechseliOS/` | Patch + Build je +1 |
 | Notfallalarm (Android) | `NotfallalarmAndroid/` | eigener Linux-Bau `notfallalarm-build.yml` |
 | Wörterwerkstatt (Web) | `woerterwerkstatt/` | `js/version.js` + `FASSUNG` in `sw.js` |
 | Terminkonverter (Web) | `terminkonverter/` | `FASSUNG` in `sw.js`, `einzeldatei.html` neu bauen |
