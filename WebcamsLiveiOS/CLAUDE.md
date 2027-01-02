@@ -17,7 +17,8 @@
 - Bei jeder neuen Fassung: `python3 scripts/webcam-listen.py`. Neue Kameras in
   den Listen kommen auch ohne neue Fassung an (alle sechs Stunden von Pages).
 - Neue Orte gehören hierher, nicht in eine eigene App. Die drei Einzel-Apps
-  bleiben, bis der Nutzer sie ausdrücklich entfernen lässt.
+  ruhen (Ansage des Nutzers, 02.01.2027): nicht heben, nicht installieren. Ihre Ordner
+  bleiben, bis er sie ausdrücklich entfernen lässt.
 - Die Ontario-Orte zeigen die Ortszeit (sechs Stunden hinter uns; nachts ist es
   dort dunkel, das ist kein Fehler).
 - `Config/Info.plist` erlaubt unverschlüsselte Abrufe nur für `skyone.at`: die

@@ -1,5 +1,8 @@
 # Projekt Ostsee live (App für iPhone, iPad und Mac)
 
+> **Ruht seit 02.01.2027** (Ansage des Nutzers): „Webcams live“ deckt den Ort ab. Hier
+> nichts mehr weiterentwickeln, keine neue Fassung, nicht installieren.
+
 > Die übergreifenden Regeln stehen in der `CLAUDE.md` im Wurzelverzeichnis.
 > Kameraquellen, Takte und Ausschlüsse: `ostsee-webcams/CLAUDE.md`.
 

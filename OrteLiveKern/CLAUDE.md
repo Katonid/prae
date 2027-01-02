@@ -20,8 +20,12 @@
 - **Neuer Ort:** Datei in `Orte/`, Liste in einem `…-webcams`-Ordner, in
   `scripts/webcam-listen.py` eintragen und ausführen, `Ort.alle` ergänzen.
   **Keine neue App** dafür anlegen (Ansage des Nutzers: alles in einer App).
-- **Eine Änderung hier betrifft alle Apps des Kerns:** alle bauen und bei jeder
-  die Fassung heben.
+- **Nur noch Webcams live wird weiterentwickelt** (Ansage des Nutzers, 02.01.2027):
+  Harz live, Berlin live und Ostsee live ruhen. Nach Änderungen hier nur
+  Webcams live bauen, heben und installieren. GitHub Actions übersetzt Berlin und
+  Ostsee weiter mit; das genügt als Kontrolle.
+- **iPad: höchstens drei Kameras nebeneinander** (`HauptView.spalten`; Wunsch des
+  Nutzers, 02.01.2027). iPhone, Mac und Apple TV richten sich nach dem Platz.
 
 ## Apple TV (`#if os(tvOS)`, seit Webcams live 1.0.1)
 
