@@ -10,6 +10,7 @@ struct PersonenView: View {
     @State private var suche = ""
     @State private var konten = false
     @State private var zusammen: Person?
+    @State private var melden: Person?
 
     private var liste: [Person] {
         let w = Verlaufsmodell.woerter(suche)
@@ -48,7 +49,7 @@ struct PersonenView: View {
             }
             Section {
                 ForEach(liste) { p in
-                    PersonZeile(person: p, nachAnzahl: ordnung == .anzahl).tag(p.id)
+                    PersonZeile(person: p, nachAnzahl: ordnung == .anzahl, meldet: zentrale.meldung(p.adressen) != nil).tag(p.id)
                         .contextMenu { menue(p) }
                         .swipeActions(edge: .leading) {
                             Button { zentrale.favorit(p) } label: { Label("Favorit", systemImage: p.favorit ? "star.slash" : "star") }.tint(.orange)
@@ -86,6 +87,7 @@ struct PersonenView: View {
         }
         .sheet(isPresented: $konten) { KontenView() }
         .sheet(item: $zusammen) { p in ZusammenfassenView(person: p) }
+        .sheet(item: $melden) { p in MeldungView(name: p.anzeige, adressen: p.adressen) }
     }
 
     #if os(macOS)
@@ -103,6 +105,7 @@ struct PersonenView: View {
     @ViewBuilder private func menue(_ p: Person) -> some View {
         Button(p.favorit ? "Kein Favorit mehr" : "Als Favorit", systemImage: p.favorit ? "star.slash" : "star") { zentrale.favorit(p) }
         Button("Neue Mail an \(p.anzeige)", systemImage: "square.and.pencil") { zentrale.neueMail(an: [p]) }.disabled(zentrale.absender.isEmpty)
+        Button("Benachrichtigen …", systemImage: zentrale.meldung(p.adressen) == nil ? "bell" : "bell.fill") { melden = p }
         Divider()
         Button("Mit weiterer Adresse zusammenfassen …", systemImage: "person.2") { zusammen = p }
         if p.gruppiert { Button("Adressen wieder trennen", systemImage: "person.2.slash") { zentrale.trennen(p) } }
@@ -112,6 +115,7 @@ struct PersonenView: View {
 private struct PersonZeile: View {
     var person: Person
     var nachAnzahl: Bool
+    var meldet: Bool
     var body: some View {
         HStack(spacing: 10) {
             Kuerzel(person: person)
@@ -119,6 +123,7 @@ private struct PersonZeile: View {
                 HStack(alignment: .firstTextBaseline) {
                     Text(person.anzeige).fontWeight(.medium).lineLimit(1)
                     if person.favorit { Image(systemName: "star.fill").font(.caption2).foregroundStyle(.orange).accessibilityLabel("Favorit") }
+                    if meldet { Image(systemName: "bell.fill").font(.caption2).foregroundStyle(.secondary).accessibilityLabel("Meldet neue Nachrichten") }
                     Spacer(minLength: 4)
                     Text(person.zuletzt.kurz).font(.caption).foregroundStyle(.secondary)
                 }

@@ -1,6 +1,10 @@
 import Foundation
 import Network
 import Observation
+import UserNotifications
+#if os(macOS)
+import AppKit
+#endif
 
 /// Eine Mail, die gerade geschrieben wird.
 struct Entwurf: Identifiable {
@@ -50,6 +54,16 @@ final class Zentrale {
     private(set) var themen: [Thema] = []
     /// Kennung einer Mail → Threads, in denen sie steckt.
     private(set) var themenJe: [String: [Thema]] = [:]
+
+    /// Welche Verläufe melden; gilt je Gerät.
+    private(set) var meldungen: [Meldung] = []
+    private(set) static weak var aktuelle: Zentrale?
+    /// Mac: holt das geschlossene Fenster zurück.
+    @ObservationIgnored var fensterZeigen: () -> Void = {}
+    @ObservationIgnored private let melder = Melder()
+    @ObservationIgnored private var pruefung: Task<Void, Never>?
+    @ObservationIgnored private var zuOeffnen: (kennung: String, adresse: String)?
+    @ObservationIgnored private var wach: NSObjectProtocol?
 
     @ObservationIgnored let speicher: Postspeicher?
     @ObservationIgnored private var laeufe: [String: (id: UUID, aufgabe: Task<Void, Never>)] = [:]
@@ -102,7 +116,17 @@ final class Zentrale {
         netz.start(queue: .global(qos: .utility))
         Anlagen.aufraeumen()
         themenLesen()
+        Self.aktuelle = self
+        melder.zentrale = self
+        UNUserNotificationCenter.current().delegate = melder
+        if !Prueflauf.an, let d = UserDefaults.standard.data(forKey: "meldungen"), let m = try? JSONDecoder().decode([Meldung].self, from: d) { meldungen = m }
+        wachBleiben()
         listeLaden()
+        #if os(macOS)
+        // Nicht am Fenster: Gemeldet wird auch, wenn es geschlossen ist.
+        Task { await kontenBeobachten() }
+        Task { await dauerbetrieb() }
+        #endif
     }
 
     // MARK: Konten
@@ -247,7 +271,7 @@ final class Zentrale {
         laeufe[konto] = nil
         stand[konto] = s
         geaendert()
-        if s == .ruht { texteNachladen(konto) }
+        if s == .ruht { texteNachladen(konto); Task { await meldungenPruefen() } }
     }
 
     /// Im Hintergrund, in kleinen Paketen: Wer gerade einen Verlauf öffnet,
@@ -282,11 +306,12 @@ final class Zentrale {
         Task { if let s = await Task.detached(operation: { try? speicher.textstand() }).value { textstand = s } }
     }
 
-    /// Solange die App offen ist, alle fünf Minuten nachsehen.
+    /// Solange die App offen ist, alle fünf Minuten nachsehen; alle zwei,
+    /// wenn etwas zu melden sein könnte.
     func dauerbetrieb() async {
         while !Task.isCancelled {
             abgleichen()
-            try? await Task.sleep(for: .seconds(300))
+            try? await Task.sleep(for: .seconds(meldungen.isEmpty ? 300 : 120))
         }
     }
 
@@ -308,6 +333,7 @@ final class Zentrale {
             let eigene = eigene
             if let neu = await Task.detached(operation: { try? speicher.personen(eigene: eigene) }).value { personen = neu }
             ersteListeDa = true
+            if let z = zuOeffnen { meldungOeffnen(z.kennung, z.adresse) }
             textstandLesen()
             fassung += 1
         }
@@ -330,6 +356,119 @@ final class Zentrale {
     func anhang(_ m: Mailzeile, _ t: Mailteil) async throws -> URL {
         try Anlagen.ablegen(try await lader(m.konto).teil(ordner: m.ordner, nummer: m.nummer, t), name: t.titel)
     }
+
+    // MARK: Benachrichtigen
+
+    func meldung(_ adressen: [String]) -> Meldung? { meldungen.first { !$0.adressen.isDisjoint(with: adressen) } }
+
+    func meldungSetzen(_ m: Meldung?, fuer adressen: [String]) {
+        let neu = meldung(adressen) == nil
+        meldungen.removeAll { !$0.adressen.isDisjoint(with: adressen) }
+        if var m {
+            m.adressen = Set(adressen)
+            if neu {
+                m.seit = Date()
+                // Was schon da ist, ist nicht neu.
+                if let da = try? speicher?.ungemeldete(adressen, seit: gestern(m)) { try? speicher?.erledigt(da.map(\.kennung)) }
+            }
+            meldungen.append(m)
+        }
+        if !Prueflauf.an { UserDefaults.standard.set(try? JSONEncoder().encode(meldungen), forKey: "meldungen") }
+        wachBleiben()
+    }
+    /// Uhren gehen verschieden, und manche Mail ist lange unterwegs.
+    private func gestern(_ m: Meldung) -> Date { m.seit.addingTimeInterval(-86_400) }
+
+    /// Ohne das hielte macOS die App ohne sichtbares Fenster fast an.
+    private func wachBleiben() {
+        #if os(macOS)
+        if meldungen.isEmpty { if let w = wach { ProcessInfo.processInfo.endActivity(w); wach = nil } }
+        else if wach == nil { wach = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Nach neuen Mails sehen") }
+        #endif
+    }
+
+    /// Nacheinander, sonst meldeten zwei Konten dieselbe Mail doppelt.
+    func meldungenPruefen() async {
+        guard !meldungen.isEmpty else { return }
+        let vorher = pruefung
+        let t = Task { await vorher?.value; for m in meldungen { try? await pruefen(m) } }
+        pruefung = t
+        await t.value
+    }
+
+    private func pruefen(_ m: Meldung) async throws {
+        guard let speicher else { return }
+        // Inzwischen zusammengefasste Adressen gehören dazu.
+        let adressen = personen.filter { !m.adressen.isDisjoint(with: $0.adressen) }.reduce(into: m.adressen) { $0.formUnion($1.adressen) }
+        let seit = gestern(m), themen = themen
+        let neue = try await Task.detached { try speicher.ungemeldete(Array(adressen), seit: seit) }.value
+        if neue.isEmpty { return }
+        let filter = try await Task.detached { try Meldefilter(m, themen: themen, speicher: speicher) }.value
+        var gelesen = Set<String>()
+        for (ort, l) in Dictionary(grouping: neue, by: { [$0.konto, $0.ordner] }) {
+            if let n = try? await lader(ort[0]).gelesen(ordner: ort[1], nummern: l.map(\.nummer)) { gelesen.formUnion(l.filter { n.contains($0.nummer) }.map(\.kennung)) }
+        }
+        var melden: [Mailzeile] = [], stumm: [String] = []
+        for n in neue {
+            if gelesen.contains(n.kennung) { stumm.append(n.kennung); continue }
+            // Ohne Text wäre die Entscheidung geraten: beim nächsten Mal.
+            guard let voll = try? await mitText(n) else { continue }
+            if filter.passt(voll) { melden.append(voll) } else { stumm.append(n.kennung) }
+        }
+        try speicher.erledigt(stumm)
+        let chat = adressen.min() ?? m.id
+        if melden.count > 5, let letzte = melden.last { try await Melder.melden(anzahl: melden.count, letzte: letzte, chat: chat) }
+        else { for n in melden { try await Melder.melden(n, chat: chat) } }
+        try speicher.erledigt(melden.map(\.kennung))
+    }
+
+    func zeigtGerade(_ adresse: String) -> Bool {
+        #if os(macOS)
+        guard NSApp.isActive, NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) else { return false }
+        #endif
+        return personen.contains { auswahl.contains($0.id) && $0.adressen.contains(adresse) }
+    }
+
+    /// Nach dem Antippen einer Meldung. Beim Kaltstart ist die Liste noch
+    /// nicht da, dann holt `listeLaden` es nach.
+    func meldungOeffnen(_ kennung: String, _ adresse: String) {
+        #if os(macOS)
+        NSApp.activate(); fensterZeigen()
+        #endif
+        guard let p = personen.first(where: { $0.adressen.contains(adresse) }) else { zuOeffnen = (kennung, adresse); return }
+        zuOeffnen = nil
+        ausSuche = nil
+        sprung = kennung
+        auswahl = [p.id]
+    }
+
+    #if os(iOS)
+    /// Von iOS geweckt: zuerst nur die Posteingänge, dann, soweit die Zeit
+    /// reicht, alles. Kehrt bei Ablauf sofort zurück, sonst beendet iOS die App.
+    func hintergrundabruf() async {
+        guard !meldungen.isEmpty, let speicher else { return }
+        Hintergrund.anmelden()
+        var fertig = false
+        let arbeit = Task {
+            defer { fertig = true }
+            if personen.isEmpty, let p = try? speicher.personen(eigene: eigene) { personen = p }
+            await withTaskGroup(of: Void.self) { g in
+                for k in konten {
+                    guard let p = Schluesselbund.lesen(k.id) else { continue }
+                    let a = Abgleich(konto: k, passwort: p, speicher: speicher, eigene: eigene, nurEingang: true)
+                    g.addTask { try? await a.lauf { _ in } }
+                }
+            }
+            await meldungenPruefen()
+            if Task.isCancelled { return }
+            abgleichen()
+            while laeuft, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(300)) }
+            await meldungenPruefen()
+        }
+        while !fertig, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
+        arbeit.cancel()
+    }
+    #endif
 
     // MARK: Papierkorb
 

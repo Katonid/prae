@@ -7,6 +7,8 @@ struct Abgleich: Sendable {
     var speicher: Postspeicher
     var eigene: Set<String>
     var mitPapierkorb = false
+    /// Nur der Posteingang: im Hintergrund, wo iOS wenige Sekunden lässt.
+    var nurEingang = false
 
     struct Fortschritt: Sendable { var ordner: String; var fertig: Int; var gesamt: Int }
 
@@ -35,10 +37,10 @@ struct Abgleich: Sendable {
     func lauf(meldung: @Sendable (Fortschritt) async -> Void) async throws {
         let v = try await IMAPVerbindung.anmelden(konto, passwort: passwort)
         defer { v.schliessen() }
-        let ordner = Self.auswahl(try await v.ordner(), mitPapierkorb: mitPapierkorb)
+        let ordner = Self.auswahl(try await v.ordner(), mitPapierkorb: mitPapierkorb).filter { !nurEingang || $0.art == .eingang || $0.art == .alle }
         // Eine leere Liste ist eine Störung, kein gelöschtes Postfach.
         guard !ordner.isEmpty else { throw Mailfehler.unverstanden("keine Ordner") }
-        try speicher.behalte(konto: konto.id, ordner: Set(ordner.map(\.roh)))
+        if !nurEingang { try speicher.behalte(konto: konto.id, ordner: Set(ordner.map(\.roh))) }
         for o in ordner {
             try Task.checkCancellation()
             let stand: Ordnerstand
@@ -154,6 +156,14 @@ actor Textlader {
             let f = try await v.holen([nummer], "BODY.PEEK[\(t.pfad)]")
             guard let b = f[nummer]?["BODY[\(t.pfad)]"]?.bytes else { throw Mailfehler.abgelehnt("Die Mail liegt nicht mehr dort.") }
             return Data(Kodierung.auspacken(b, t.kodierung))
+        }
+    }
+
+    /// Welche dieser Mails schon gelesen sind, auch auf anderen Geräten.
+    func gelesen(ordner: String, nummern: [Int]) async throws -> Set<Int> {
+        try await allein { v in
+            try await waehlen(v, ordner)
+            return Set(try await v.holen(nummern, "FLAGS").filter { $0.value["FLAGS"]?.liste?.contains { $0.string?.lowercased() == "\\seen" } == true }.keys)
         }
     }
 

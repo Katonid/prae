@@ -141,7 +141,8 @@ private extension Calendar {
 extension Mailzeile {
     /// Betreff ohne „Re:“, „AW:“, „WG:“ … Gleich heißt: dasselbe Gespräch.
     var gespraech: String { betreffKern.lowercased() }
-    var betreffKern: String {
+    var betreffKern: String { Self.kern(betreff) }
+    static func kern(_ betreff: String) -> String {
         var s = betreff.trimmingCharacters(in: .whitespaces)
         while let r = s.range(of: #"^(re|aw|antw|antwort|fwd?|wg)\s*(\[\d+\])?\s*:\s*"#, options: [.regularExpression, .caseInsensitive]) { s.removeSubrange(r) }
         return s

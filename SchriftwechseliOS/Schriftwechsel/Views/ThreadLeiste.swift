@@ -11,7 +11,7 @@ extension Thema {
 /// Die Threads dieses Verlaufs zum Umschalten, darunter die Befehle zum
 /// gerade gezeigten.
 struct ThreadLeiste: View {
-    enum Befehl { case verlaufSichern, verlaufDrucken, einzelnSichern, umbenennen, loeschen }
+    enum Befehl { case verlaufSichern, verlaufDrucken, einzelnSichern, melden, umbenennen, loeschen }
     var themen: [Thema]
     var vorhanden: Set<String>
     @Binding var gewaehlt: String?
@@ -34,6 +34,7 @@ struct ThreadLeiste: View {
                     Button("Drucken …", systemImage: "printer") { befehl(.verlaufDrucken, t) }
                     Spacer(minLength: 0)
                     Menu {
+                        Button("Bei neuen Mails dazu melden …", systemImage: "bell") { befehl(.melden, t) }
                         Button("Umbenennen …", systemImage: "pencil") { befehl(.umbenennen, t) }
                         Button("Mails einzeln als PDF …", systemImage: "doc.on.doc") { befehl(.einzelnSichern, t) }.disabled(gesperrt)
                         Divider()

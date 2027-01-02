@@ -3,6 +3,9 @@ import SwiftUI
 @main
 struct SchriftwechselApp: App {
     @State private var zentrale = Zentrale()
+    #if os(macOS)
+    @NSApplicationDelegateAdaptor private var start: MacStart
+    #endif
 
     var body: some Scene {
         #if os(macOS)
@@ -25,6 +28,7 @@ struct SchriftwechselApp: App {
         Settings { KontenView().environment(zentrale).frame(width: 560, height: 560) }
         #else
         WindowGroup { HauptView().environment(zentrale) }
+            .backgroundTask(.appRefresh(Hintergrund.kennung)) { await zentrale.hintergrundabruf() }
         #endif
     }
 }

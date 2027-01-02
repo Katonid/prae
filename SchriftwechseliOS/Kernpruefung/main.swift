@@ -284,6 +284,47 @@ do {
     if let merken = ProcessInfo.processInfo.environment["PDF_BEHALTEN"] { try Verlaufspdf.daten(mails, titel).write(to: URL(fileURLWithPath: merken + "-verlauf.pdf")) }
 }
 
+print("Benachrichtigen")
+do {
+    let v = try sp.verlauf(["erika@muster.de"]), t = Thema(name: "Fest", kennungen: ["<fest1@muster.de>"])
+    var m = Meldung(adressen: ["erika@muster.de"], seit: .distantPast)
+    func neu(_ betreff: String, _ text: String = "", bezug: String = "") -> Mailzeile { var z = v[0]; z.kennung = "<neu@x>"; z.betreff = betreff; z.text = text; z.bezuege = bezug; return z }
+    func passt(_ z: Mailzeile, _ themen: [Thema] = [t]) throws -> Bool { try Meldefilter(m, themen: themen, speicher: sp).passt(z) }
+    gleich(try passt(neu("Ganz anderes")), true, "ohne Filter: alles")
+    m.nurThemen = true; m.threads = [t.id]
+    gleich(try passt(neu("Ganz anderes", "Hallo")), false, "anderes Thema bleibt stumm")
+    gleich(try passt(neu("AW: Re: Sommerfest am Waldhaus")), true, "gleicher Betreff")
+    gleich(try passt(neu("Neuer Betreff", bezug: "<a@b> <fest1@muster.de>\r\n <c@d>")), true, "Antwort auf eine Mail des Threads")
+    m.worte = "Mietvertrag, Kaution"
+    gleich(try passt(neu("Noch etwas", "wegen der kaution")), true, "Stichwort im Text")
+    gleich(try passt(neu("Noch etwas", "Hallo\n\nAm 01.09.2026 um 09:00 schrieb Max <ich@beispiel.de>:\n\n> Kaution")), false, "Stichwort nur im Zitat zählt nicht")
+    m.ohne = "Werbung"
+    gleich(try passt(neu("Sommerfest am Waldhaus", "Werbung")), false, "Ausschluss geht vor")
+    m.worte = ""; m.ohne = ""
+    gleich(try passt(neu("Ganz anderes"), []), true, "Thread aufgelöst: lieber alles melden")
+    let offen = try sp.ungemeldete(["erika@muster.de"], seit: .distantPast)
+    wahr(offen.count > 5 && offen.allSatisfy { !$0.vonMir }, "nur Erhaltene (\(offen.count))")
+    try sp.erledigt(offen.dropLast().map(\.kennung))
+    gleich(try sp.ungemeldete(["erika@muster.de"], seit: .distantPast).map(\.kennung), [offen.last!.kennung], "jede nur einmal")
+    gleich(try sp.ungemeldete(["erika@muster.de"], seit: .distantFuture).count, 0, "Älteres nicht")
+    gleich(try sp.ungemeldete([], seit: .distantPast).count, 0, "ohne Adresse nichts")
+
+    // Eine gelesene und eine ungelesene Mail treffen ein.
+    for gelesen in [true, false] {
+        var p = Ausgang(von: Adresse(name: "Erika Müller", adresse: "erika@muster.de")); p.an = [Adresse(name: "", adresse: "ich@beispiel.de")]
+        p.betreff = gelesen ? "X-Gelesen" : "Ungelesen"; p.text = "Hallo"; p.datum = Date()
+        try await SMTP.senden(p, konto: konto, passwort: "test")
+    }
+    var eingang = ab; eingang.nurEingang = true
+    let vorher = try sp.verlauf(["erika@muster.de"]).count
+    try await eingang.lauf { _ in }
+    gleich(try sp.verlauf(["erika@muster.de"]).count, vorher + 2, "nur Posteingang: Neues kommt, der Rest bleibt")
+    let da = try sp.ungemeldete(["erika@muster.de"], seit: Date() - 3600)
+    gleich(Set(da.map(\.betreff)), ["X-Gelesen", "Ungelesen"], "beide als neu erkannt")
+    let schon = try await Textlader(konto: konto, passwort: "test").gelesen(ordner: "INBOX", nummern: da.map(\.nummer))
+    gleich(da.filter { schon.contains($0.nummer) }.map(\.betreff), ["X-Gelesen"], "anderswo Gelesenes erkannt")
+}
+
 print("Konten auf allen Geräten")
 do {
     let a = Konto(id: "a", adresse: "ich@beispiel.de"), b = Konto(id: "b", adresse: "Ich@Beispiel.de"), c = Konto(id: "c", adresse: "zwei@beispiel.de")

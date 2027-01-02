@@ -144,7 +144,7 @@ class ImapDienst(socketserver.StreamRequestHandler):
                 for lfd, (n, roh) in enumerate(auf.mails.items(), 1):
                     if n not in nummern: continue
                     r = b"* %d FETCH (UID %d" % (lfd, n)
-                    if "FLAGS" in was: r += b" FLAGS (%s)" % (b"\\Deleted" if n in auf.marke else b"")
+                    if "FLAGS" in was: r += b" FLAGS (%s)" % b" ".join([b"\\Deleted"] * (n in auf.marke) + [b"\\Seen"] * (b"X-Gelesen" in roh))
                     if "INTERNALDATE" in was: r += b' INTERNALDATE "05-Sep-2026 10:00:00 +0200"'
                     h = re.search(r"BODY\.PEEK\[HEADER\.FIELDS \((.*?)\)\]", was)
                     if h:
@@ -188,6 +188,8 @@ class SmtpDienst(socketserver.StreamRequestHandler):
             elif Z == "DATA":
                 s.sag("354 los"); d = b""
                 while not d.endswith(b"\r\n.\r\n"): d += s.rfile.readline()
+                # An mich selbst: kommt an, zum Prüfen der Benachrichtigungen.
+                if b"To: ich@beispiel.de" in d: ein.dazu(d[:-3])
                 print("VERSCHICKT\n" + d.decode(), flush=True); s.sag("250 angenommen")
             elif Z == "QUIT": s.sag("221 bye"); return
             else: s.sag("250 ok")
