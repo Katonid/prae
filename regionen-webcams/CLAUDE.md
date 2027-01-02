@@ -1,4 +1,4 @@
-# Kameralisten Regionen (Bodensee, Eifel & Mosel, Dortmund, Schwarzwald, Ostfriesland, New York)
+# Kameralisten Regionen (Bodensee, Eifel & Mosel, Dortmund, Schwarzwald, Ostfriesland, New York, Bordeaux & Royan)
 
 > Regeln für die Auswahl wie in `harz-webcams/CLAUDE.md`: keine Werbung vor den
 > Bildern, Fotos höchstens etwa anderthalb Stunden alt, tote Kameras raus.
@@ -58,3 +58,20 @@ Nicht aufgenommen:
   Feratel 3257, 3262 und 43011 (leer). Veraltet: Atelier am Meer Langeoog, Pavillon
   Südbrookmerland. Neuharlingersiel und Juist nur als Link. Ditzum: Seite leitet im Kreis.
   Baltrum, Wangerooge: nichts gefunden.
+  Dornumersiel Hafen (YouTube `QfOEaDVbLaU`): gilt dort als live, ist aber offline.
+
+## Bordeaux & Royan (Wunsch vom 02.01.2027: „Bordeaux, Médoc, Royan“)
+
+`bordeaux.js`, mit Arcachon. Fast alles kommt von **Viewsurf**:
+
+- `FEST(ordner)`: Livekameras, Standbild `media.jpg` unter fester Adresse, alle 10 Minuten
+  neu. Das Livevideo selbst gibt es nur mit wechselndem Schlüssel; nicht nachbauen.
+- `SUCHE(pfad, ordner)`: Der Bildname enthält die Aufnahmezeit. Die App liest die Seite
+  `bildseite` und nimmt das neueste `media_<Zeit>.jpg` aus `bildordner`
+  (`OrteLiveKern/Kern/Bildsuche.swift`, erst ab Webcams live 1.0.7).
+
+Nicht aufgenommen: Royan Hafen, Grande Conche, Saint-Palais Centre (Standbild Monate alt,
+Livevideo nur beim Anbieter), Andernos und La Salie (ohne aktuelles Bild), Montalivet Plage
+und Plage Nord (Bild aus der Nacht), ältere Bordeaux-Kameras (von 2021). Der offene Stream
+„Royan Pontaillac“ von vision-environnement ist eine **Aufzeichnung aus Bourcefranc vom
+September 2025**. Le Verdon, Pauillac, Cap Ferret, Dune du Pilat: nichts Freies gefunden.

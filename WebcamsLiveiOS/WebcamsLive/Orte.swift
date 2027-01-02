@@ -10,9 +10,9 @@ extension Ort {
     /// New York sendet nur über YouTube, das es auf dem Apple TV nicht gibt; der Ort wäre dort leer.
     private static var neu: [Ort] {
         #if os(tvOS)
-        [.schwarzwald, .ostfriesland]
+        [.schwarzwald, .ostfriesland, .bordeaux]
         #else
-        [.schwarzwald, .ostfriesland, .newyork]
+        [.schwarzwald, .ostfriesland, .newyork, .bordeaux]
         #endif
     }
 }
