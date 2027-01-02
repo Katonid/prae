@@ -5,6 +5,8 @@ struct SchriftwechselApp: App {
     @State private var zentrale = Zentrale()
     #if os(macOS)
     @NSApplicationDelegateAdaptor private var start: MacStart
+    #else
+    @UIApplicationDelegateAdaptor private var start: AppStart
     #endif
 
     var body: some Scene {

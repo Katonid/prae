@@ -83,6 +83,7 @@ struct VerlaufView: View {
             .id("\(modell.neuesteZuerst)\(adressen)\(modell.thema ?? "")")
             .defaultScrollAnchor(modell.neuesteZuerst ? .top : .bottom)
             .onChange(of: modell.geladen ? zentrale.sprung : nil, initial: true) { springen(leser) }
+            .onChange(of: modell.alle.count) { springen(leser) }
         }
         .overlay {
             if !modell.geladen { ProgressView() }

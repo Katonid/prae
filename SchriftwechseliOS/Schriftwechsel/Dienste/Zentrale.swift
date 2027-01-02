@@ -2,7 +2,9 @@ import Foundation
 import Network
 import Observation
 import UserNotifications
-#if os(macOS)
+#if os(iOS)
+import UIKit
+#else
 import AppKit
 #endif
 
@@ -38,7 +40,7 @@ final class Zentrale {
     private(set) var wartetAufWLAN = false
     var anfrage = Suchanfrage()
     /// Ausgewählte Personen — oder allein `suchbereich`.
-    var auswahl: Set<String> = []
+    var auswahl: Set<String> = [] { didSet { if auswahl != oldValue { Task { await meldungenAbgleichen() } } } }
     static let suchbereich = "#suche"
     /// Kennung der Mail, zu der der Verlauf rollen soll.
     var sprung: String?
@@ -55,8 +57,12 @@ final class Zentrale {
     /// Kennung einer Mail → Threads, in denen sie steckt.
     private(set) var themenJe: [String: [Thema]] = [:]
 
-    /// Welche Verläufe melden; gilt je Gerät.
+    /// Welche Verläufe melden; gilt auf allen Geräten.
     private(set) var meldungen: [Meldung] = []
+    /// Samt der abgeschalteten (als Vermerk).
+    @ObservationIgnored private var alleMeldungen: [Meldung] = []
+    @ObservationIgnored private let wolke = Wolke()
+    @ObservationIgnored private var horcher: [String: Task<Void, Never>] = [:]
     private(set) static weak var aktuelle: Zentrale?
     /// Mac: holt das geschlossene Fenster zurück.
     @ObservationIgnored var fensterZeigen: () -> Void = {}
@@ -95,6 +101,7 @@ final class Zentrale {
     init() {
         #if DEBUG
         if CommandLine.arguments.contains("-pruefschluesselbund") { print("Schlüsselbund: " + Schluesselbund.pruefen()); exit(0) }
+        if CommandLine.arguments.contains("-pruefwolke") { speicher = nil; Task { await wolke.pruefen(); exit(0) }; return }
         #endif
         if Prueflauf.an { konten = [Prueflauf.konto] }
         else if let d = UserDefaults.standard.data(forKey: "konten"), let k = try? JSONDecoder().decode([Konto].self, from: d) { konten = k }
@@ -118,9 +125,8 @@ final class Zentrale {
         themenLesen()
         Self.aktuelle = self
         melder.zentrale = self
-        UNUserNotificationCenter.current().delegate = melder
-        if !Prueflauf.an, let d = UserDefaults.standard.data(forKey: "meldungen"), let m = try? JSONDecoder().decode([Meldung].self, from: d) { meldungen = m }
-        wachBleiben()
+        melder.anmelden()
+        if !Prueflauf.an, let d = UserDefaults.standard.data(forKey: "meldungen"), let m = try? JSONDecoder().decode([Meldung].self, from: d) { meldungenUebernehmen(m) }
         listeLaden()
         #if os(macOS)
         // Nicht am Fenster: Gemeldet wird auch, wenn es geschlossen ist.
@@ -157,6 +163,7 @@ final class Zentrale {
         try? speicher?.eigeneZuordnen(eigene)
         listeLaden()
         abgleichen(k.id)
+        meldebetrieb()
     }
 
     /// Entfernt das Konto hier und, wenn die Konten geteilt werden, überall.
@@ -226,12 +233,14 @@ final class Zentrale {
         while !Task.isCancelled {
             kontenAbgleichen()
             themenAbgleichen()
+            regelnAbgleichen()
             try? await Task.sleep(for: .seconds(20))
         }
     }
 
     private func anhalten(_ id: String) {
         laeufe[id]?.aufgabe.cancel(); laeufe[id] = nil
+        horcher.removeValue(forKey: id)?.cancel()
         nachladen.removeValue(forKey: id)?.cancel()
         if let l = lader.removeValue(forKey: id) { Task { await l.schliessen() } }
     }
@@ -363,51 +372,111 @@ final class Zentrale {
 
     func meldungSetzen(_ m: Meldung?, fuer adressen: [String]) {
         let neu = meldung(adressen) == nil
-        meldungen.removeAll { !$0.adressen.isDisjoint(with: adressen) }
+        var alle = alleMeldungen
+        for i in alle.indices where !alle[i].geloescht && alle[i].id != m?.id && !alle[i].adressen.isDisjoint(with: adressen) { alle[i].geloescht = true; alle[i].geaendert = Date() }
         if var m {
-            m.adressen = Set(adressen)
+            m.adressen = Set(adressen); m.geaendert = Date(); m.geloescht = false
             if neu {
-                m.seit = Date()
+                m.id = UUID().uuidString; m.seit = Date()
                 // Was schon da ist, ist nicht neu.
-                if let da = try? speicher?.ungemeldete(adressen, seit: gestern(m)) { try? speicher?.erledigt(da.map(\.kennung)) }
+                if let da = try? speicher?.ungemeldete(adressen, seit: m.seit) { try? speicher?.erledigt(da.map(\.kennung)) }
             }
-            meldungen.append(m)
+            alle.removeAll { $0.id == m.id }
+            alle.append(m)
         }
-        if !Prueflauf.an { UserDefaults.standard.set(try? JSONEncoder().encode(meldungen), forKey: "meldungen") }
-        wachBleiben()
+        meldungenUebernehmen(alle)
+        regelnAbgleichen()
     }
-    /// Uhren gehen verschieden, und manche Mail ist lange unterwegs.
-    private func gestern(_ m: Meldung) -> Date { m.seit.addingTimeInterval(-86_400) }
 
-    /// Ohne das hielte macOS die App ohne sichtbares Fenster fast an.
-    private func wachBleiben() {
+    private func meldungenUebernehmen(_ alle: [Meldung]) {
+        alleMeldungen = alle
+        let aktiv = alle.filter { !$0.geloescht }
+        if aktiv != meldungen { meldungen = aktiv }
+        if !Prueflauf.an { UserDefaults.standard.set(try? JSONEncoder().encode(alle), forKey: "meldungen") }
+        meldebetrieb()
+    }
+
+    /// Dieselben Regeln auf allen Geräten, über den iCloud-Schlüsselbund.
+    private func regelnAbgleichen() {
+        guard !Prueflauf.an, kontenTeilen, let dort = Schluesselbund.meldungenLesen() else { return }
+        let neu = Meldung.vereint(alleMeldungen, dort)
+        if Set(neu) != Set(alleMeldungen) {
+            let erste = meldungen.isEmpty
+            meldungenUebernehmen(neu)
+            // Die Regel kam von einem anderen Gerät: Hier ist noch nicht gefragt.
+            if erste, !meldungen.isEmpty { Task { _ = await Melder.erlaubnis() } }
+        }
+        let vorhanden = Set(dort)
+        for m in neu where !vorhanden.contains(m) {
+            do { try Schluesselbund.teilen(m) } catch { einmalMelden("Deine Benachrichtigungen gelten vorerst nur auf diesem Gerät. \(error.localizedDescription)") }
+        }
+    }
+
+    private func meldebetrieb() {
+        if !meldungen.isEmpty, mitWolke { Task { await wolke.einrichten() } }
         #if os(macOS)
+        // Ohne das hielte macOS die App ohne sichtbares Fenster fast an.
         if meldungen.isEmpty { if let w = wach { ProcessInfo.processInfo.endActivity(w); wach = nil } }
         else if wach == nil { wach = ProcessInfo.processInfo.beginActivity(options: .userInitiatedAllowingIdleSystemSleep, reason: "Nach neuen Mails sehen") }
+        for id in horcher.keys where meldungen.isEmpty || !konten.contains(where: { $0.id == id }) { horcher.removeValue(forKey: id)?.cancel() }
+        if !meldungen.isEmpty { for k in konten where horcher[k.id] == nil { horcher[k.id] = Task { await horchen(k) } } }
         #endif
     }
+
+    #if os(macOS)
+    /// Der Mac hält je Konto eine Verbindung offen; der Server meldet neue
+    /// Mails darüber sofort. Kann er das nicht, bleibt der Abruf im Takt.
+    private func horchen(_ k: Konto) async {
+        while !Task.isCancelled {
+            var pause = 60.0
+            do {
+                guard let p = Schluesselbund.lesen(k.id) else { throw Mailfehler.anmeldung("") }
+                let v = try await IMAPVerbindung.anmelden(k, passwort: p)
+                defer { v.schliessen() }
+                guard v.faehigkeiten.contains("IDLE") else { return }
+                _ = try await v.oeffnen("INBOX")
+                while !Task.isCancelled {
+                    try await v.horchen()
+                    // Ein laufender Abgleich könnte am Posteingang schon vorbei sein.
+                    await laeufe[k.id]?.aufgabe.value
+                    abgleichen(k.id)
+                }
+            } catch Mailfehler.zeit { pause = 1 }
+            catch Mailfehler.anmeldung { pause = 900 }
+            catch {}
+            try? await Task.sleep(for: .seconds(pause))
+        }
+    }
+    #endif
+
+    private var mitWolke: Bool { !Prueflauf.an && kontenTeilen }
 
     /// Nacheinander, sonst meldeten zwei Konten dieselbe Mail doppelt.
     func meldungenPruefen() async {
         guard !meldungen.isEmpty else { return }
         let vorher = pruefung
-        let t = Task { await vorher?.value; for m in meldungen { try? await pruefen(m) } }
+        let t = Task {
+            await vorher?.value
+            for m in meldungen { try? await pruefen(m) }
+            await meldungenAbgleichen(auchServer: true)
+        }
         pruefung = t
         await t.value
     }
 
     private func pruefen(_ m: Meldung) async throws {
         guard let speicher else { return }
+        // Die Regel kann vor ihrem Thread eintreffen. Dann noch warten.
+        let bekannt = try speicher.themen().map(\.id)
+        if m.nurThemen, !m.threads.isSubset(of: bekannt) { return }
         // Inzwischen zusammengefasste Adressen gehören dazu.
         let adressen = personen.filter { !m.adressen.isDisjoint(with: $0.adressen) }.reduce(into: m.adressen) { $0.formUnion($1.adressen) }
-        let seit = gestern(m), themen = themen
+        let themen = themen
+        let seit = max(m.seit, Date(timeIntervalSinceNow: -Meldung.hoechstalter))
         let neue = try await Task.detached { try speicher.ungemeldete(Array(adressen), seit: seit) }.value
         if neue.isEmpty { return }
         let filter = try await Task.detached { try Meldefilter(m, themen: themen, speicher: speicher) }.value
-        var gelesen = Set<String>()
-        for (ort, l) in Dictionary(grouping: neue, by: { [$0.konto, $0.ordner] }) {
-            if let n = try? await lader(ort[0]).gelesen(ordner: ort[1], nummern: l.map(\.nummer)) { gelesen.formUnion(l.filter { n.contains($0.nummer) }.map(\.kennung)) }
-        }
+        let gelesen = await aufServerGelesen(neue)
         var melden: [Mailzeile] = [], stumm: [String] = []
         for n in neue {
             if gelesen.contains(n.kennung) { stumm.append(n.kennung); continue }
@@ -417,14 +486,86 @@ final class Zentrale {
         }
         try speicher.erledigt(stumm)
         let chat = adressen.min() ?? m.id
-        if melden.count > 5, let letzte = melden.last { try await Melder.melden(anzahl: melden.count, letzte: letzte, chat: chat) }
-        else { for n in melden { try await Melder.melden(n, chat: chat) } }
-        try speicher.erledigt(melden.map(\.kennung))
+        if melden.count > 5, let letzte = melden.last {
+            try await melde("viele-" + Wolke.name(letzte.kennung), Melder.werte(letzte, weitere: melden.count - 1), chat)
+            try speicher.erledigt(melden.map(\.kennung))
+        } else {
+            for n in melden { try await melde(Wolke.name(n.kennung), Melder.werte(n), chat); try speicher.erledigt([n.kennung]) }
+        }
+    }
+
+    private func melde(_ name: String, _ werte: [String: String], _ chat: String) async throws {
+        switch mitWolke ? await wolke.melden(name, werte) : .ohneWolke {
+        case .schonGemeldet: return
+        // Die anderen Geräte wissen es schon. Hier darf es scheitern, etwa
+        // wenn Mitteilungen auf diesem Gerät ausgeschaltet sind.
+        case .neu: try? await Melder.zeigen(name, werte, chat: chat)
+        case .ohneWolke: try await Melder.zeigen(name, werte, chat: chat)
+        }
+    }
+
+    private func aufServerGelesen(_ mails: [Mailzeile]) async -> Set<String> {
+        var aus = Set<String>()
+        for (ort, l) in Dictionary(grouping: mails, by: { [$0.konto, $0.ordner] }) {
+            if let n = try? await lader(ort[0]).gelesen(ordner: ort[1], nummern: l.map(\.nummer)) { aus.formUnion(l.filter { n.contains($0.nummer) }.map(\.kennung)) }
+        }
+        return aus
+    }
+
+    /// Hier gelesen: Meldung entfernen, auch auf den anderen Geräten. Ohne
+    /// Netz wird es nachgeholt.
+    func meldungenGelesen(_ namen: Set<String>) {
+        guard !namen.isEmpty else { return }
+        nachzureichen.formUnion(namen)
+        Task { Melder.entfernen(await Melder.offene().filter { namen.contains($0.name) }); await gelesenNachreichen() }
+    }
+    private var nachzureichen: Set<String> {
+        get { Set(UserDefaults.standard.stringArray(forKey: "gelesenOffen") ?? []) }
+        set { UserDefaults.standard.set(Array(newValue), forKey: "gelesenOffen") }
+    }
+    private func gelesenNachreichen() async {
+        let n = nachzureichen
+        if n.isEmpty { return }
+        if !mitWolke { nachzureichen = []; return }
+        if await wolke.gelesen(n) { nachzureichen.subtract(n) }
+    }
+
+    /// Räumt Meldungen weg, die erledigt sind: weil ihr Verlauf offen ist, weil
+    /// sie auf einem anderen Gerät gelesen wurden oder die Mail in einem
+    /// anderen Mailprogramm.
+    func meldungenAbgleichen(auchServer: Bool = false) async {
+        await gelesenNachreichen()
+        var offen = await Melder.offene()
+        if offen.isEmpty { return }
+        // Hier erzeugt und dazu per Push gekommen: eine genügt.
+        let eigene = Set(offen.filter { !$0.push }.map(\.name))
+        Melder.entfernen(offen.filter { $0.push && eigene.contains($0.name) })
+        meldungenGelesen(Set(offen.filter { zeigtGerade($0.adresse) }.map(\.name)))
+        if mitWolke {
+            let weg = await wolke.schonGelesen(Set(offen.map(\.name)))
+            Melder.entfernen(offen.filter { weg.contains($0.name) })
+            offen.removeAll { weg.contains($0.name) }
+        }
+        guard auchServer, let speicher else { return }
+        let je = offen.compactMap { a in (try? speicher.mail(kennung: a.kennung)).flatMap { $0 }.map { (a.name, $0) } }
+        let gelesen = await aufServerGelesen(je.map(\.1))
+        meldungenGelesen(Set(je.filter { gelesen.contains($0.1.kennung) }.map(\.0)))
+    }
+
+    func pushGekommen(neueMail: Bool) async {
+        await meldungenAbgleichen()
+        #if os(iOS)
+        if neueMail { await hintergrundabruf(hoechstens: 20) }
+        #endif
     }
 
     func zeigtGerade(_ adresse: String) -> Bool {
         #if os(macOS)
         guard NSApp.isActive, NSApp.windows.contains(where: { $0.isVisible && $0.canBecomeMain }) else { return false }
+        // Das Fenster steht offen, aber es sitzt niemand davor.
+        guard CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: CGEventType(rawValue: ~0)!) < 120 else { return false }
+        #else
+        guard UIApplication.shared.applicationState == .active else { return false }
         #endif
         return personen.contains { auswahl.contains($0.id) && $0.adressen.contains(adresse) }
     }
@@ -435,6 +576,8 @@ final class Zentrale {
         #if os(macOS)
         NSApp.activate(); fensterZeigen()
         #endif
+        // Nach einem Push ist die Mail hier vielleicht noch nicht geholt.
+        if (try? speicher?.mail(kennung: kennung)) == nil { abgleichen() }
         guard let p = personen.first(where: { $0.adressen.contains(adresse) }) else { zuOeffnen = (kennung, adresse); return }
         zuOeffnen = nil
         ausSuche = nil
@@ -445,7 +588,7 @@ final class Zentrale {
     #if os(iOS)
     /// Von iOS geweckt: zuerst nur die Posteingänge, dann, soweit die Zeit
     /// reicht, alles. Kehrt bei Ablauf sofort zurück, sonst beendet iOS die App.
-    func hintergrundabruf() async {
+    func hintergrundabruf(hoechstens: TimeInterval = 600) async {
         guard !meldungen.isEmpty, let speicher else { return }
         Hintergrund.anmelden()
         var fertig = false
@@ -465,7 +608,8 @@ final class Zentrale {
             while laeuft, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(300)) }
             await meldungenPruefen()
         }
-        while !fertig, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(200)) }
+        let ende = Date(timeIntervalSinceNow: hoechstens)
+        while !fertig, !Task.isCancelled, Date() < ende { try? await Task.sleep(for: .milliseconds(200)) }
         arbeit.cancel()
     }
     #endif

@@ -7,7 +7,7 @@ Anmeldung: ich@beispiel.de / test. Verschicktes landet im Speicher und (per
 APPEND) unter „Gesendet“. Die App spricht ihn nur als Debug-Bau und nur unter
 dem Namen „localhost“ an.
 """
-import base64, re, socketserver, sys, threading, time
+import base64, re, select, socketserver, sys, threading, time
 from email import policy
 from email.message import EmailMessage
 from email.parser import BytesParser
@@ -124,7 +124,7 @@ class ImapDienst(socketserver.StreamRequestHandler):
             if not z: return
             marke, _, b = z.decode().rstrip("\r\n").partition(" ")
             B = b.upper(); print("IMAP", re.sub(r"LOGIN.*", "LOGIN …", b)[:150], flush=True)
-            if B == "CAPABILITY": s.raus("* CAPABILITY IMAP4rev1 AUTH=PLAIN SPECIAL-USE UIDPLUS" + (" MOVE" if MOVE[0] else "") + "\r\n")
+            if B == "CAPABILITY": s.raus("* CAPABILITY IMAP4rev1 AUTH=PLAIN IDLE SPECIAL-USE UIDPLUS" + (" MOVE" if MOVE[0] else "") + "\r\n")
             elif B == "AUTHENTICATE PLAIN":
                 s.raus("+ \r\n"); drin = base64.b64decode(s.rfile.readline()) == b"\0ich@beispiel.de\0test"
                 if not drin: s.raus(f"{marke} NO [AUTHENTICATIONFAILED] Falsches Passwort\r\n"); continue
@@ -136,6 +136,11 @@ class ImapDienst(socketserver.StreamRequestHandler):
             elif B.startswith(("EXAMINE", "SELECT")):
                 auf = next(o for o in ORDNER if o.name == b.split(" ", 1)[1][1:-1]); darf = B.startswith("SELECT")
                 s.raus(f"* FLAGS (\\Seen)\r\n* {len(auf.mails)} EXISTS\r\n* OK [UIDVALIDITY 77] gueltig\r\n* OK [UIDNEXT {auf.naechste}] naechste\r\n")
+            elif B == "IDLE":
+                s.raus("+ warte\r\n"); n = len(auf.mails)
+                while not select.select([s.connection], [], [], 0.1)[0]:
+                    if len(auf.mails) != n: n = len(auf.mails); s.raus(f"* {n} EXISTS\r\n")
+                if not s.rfile.readline().upper().startswith(b"DONE"): return
             elif B == "UID SEARCH ALL": s.raus("* SEARCH " + " ".join(map(str, auf.mails)) + "\r\n")
             elif B.startswith("UID FETCH"):
                 _, _, menge, was = b.split(" ", 3); nummern = set()

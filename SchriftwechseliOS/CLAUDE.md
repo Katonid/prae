@@ -79,12 +79,27 @@
 
 ## Benachrichtigen
 
-- Regeln je Gerät (`Kern/Meldung.swift`), nicht übertragen. Eine Mail gehört zu
-  einem Thread, wenn sie auf eine seiner Mails verweist oder denselben Betreff
-  hat; dazu Stichwörter (ohne Zitat) und Ausschlusswörter.
-- Kein Push: Es gibt keinen eigenen Server. Der Mac sieht alle zwei Minuten
-  nach und läuft dafür ohne Fenster weiter (Schleifen hängen deshalb dort nicht
-  am Fenster). iOS weckt die App nach Gutdünken (`BGAppRefreshTask`).
+- Regeln gelten auf allen Geräten (`Kern/Meldung.swift`, `Meldung.vereint`), über
+  den iCloud-Schlüsselbund wie Konten und Threads. Eine Mail gehört zu einem
+  Thread, wenn sie auf eine seiner Mails verweist oder denselben Betreff hat;
+  dazu Stichwörter (ohne Zitat) und Ausschlusswörter.
+- **Push ohne eigenen Server (1.0.8):** Der Mac hält je Konto eine Leitung offen
+  (IMAP IDLE, `horchen`) und legt für eine neue Mail einen Eintrag in die private
+  CloudKit-Datenbank (`Dienste/Wolke.swift`). Zwei Abos schicken daraus Push:
+  `neue-mail` sichtbar, `gelesen` still. Ohne laufenden Mac bleibt nur
+  `BGAppRefreshTask`, und iOS weckt nach Gutdünken.
+- Der Name des Eintrags ist der SHA-256 der Message-ID. Er ist die Sperre gegen
+  doppelte Meldungen: Wer ihn zuerst anlegt, meldet; die anderen bekommen Push.
+- Gelesen heißt: angetippt, weggewischt, Verlauf geöffnet oder Mail in einem
+  anderen Programm gelesen. `meldungenAbgleichen` räumt danach überall auf; der
+  stille Push stößt es nur an, denn er kann ausbleiben.
+- Reihenfolge in `einrichten`: erst der Eintrag „einrichtung“, dann die Abos.
+  Ohne bekannte Eintragsart antwortet iCloud mit 503 und sperrt 25 Minuten.
+- Prüfen gegen die echte iCloud: signierter Debug-Bau mit `-pruefwolke`.
+- Vor TestFlight/App Store: Schema in der CloudKit-Konsole nach „Production“
+  übertragen. Alle Geräte müssen in derselben Umgebung laufen.
+- Die Rechte (`Config/*.entitlements`) verlangen ein eigenes Profil statt des
+  Platzhalter-Profils; einmal in Xcode ⌘R für iOS und für den Mac.
 - Im Hintergrund zuerst nur der Posteingang (`nurEingang`); dabei nie `behalte`
   aufrufen, das löschte alle anderen Ordner.
 - `Melder` bleibt `@MainActor`: Ohne das stürzte die App beim Antippen ab.
