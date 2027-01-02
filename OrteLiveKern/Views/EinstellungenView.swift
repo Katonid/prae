@@ -81,6 +81,9 @@ struct EinstellungenView: View {
                 #endif
             }
             .formStyle(.grouped)
+            #if !os(tvOS)
+            .randwisch { schliessen() }
+            #endif
             .navigationTitle("Einstellungen")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)

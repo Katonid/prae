@@ -9,7 +9,8 @@
   Gatineau; seit 1.0.3 Hamburg, München und Umgebung, Paris, London; seit 1.0.4
   Dortmund, Bodensee, Eifel & Mosel; seit 1.0.6 Schwarzwald, Ostfriesland, New York
   (nicht auf dem Apple TV, dort gibt es kein YouTube); seit 1.0.7
-  Bordeaux & Royan mit Médoc und Arcachon. Der zuletzt gewählte Ort bleibt beim Neustart.
+  Bordeaux & Royan mit Médoc und Arcachon; seit 1.0.8 Nürnberg & Franken, Prag,
+  Südtirol. Der zuletzt gewählte Ort bleibt beim Neustart.
 - Hier liegt nur: `Orte.swift` (Reihenfolge), Icon, die beigelegten Listen
   `<Ort>.js.txt`, Xcode-Projekt. Ein natives SwiftUI-Target für iOS 18, macOS 15 und tvOS 18
   (kein Catalyst). Projekt/Schema `WebcamsLive`, Bundle-Id
@@ -26,9 +27,10 @@
 - `Config/Info.plist` erlaubt unverschlüsselte Abrufe nur für `skyone.at`: die
   einzige Kamera über Hallein gibt es nicht über HTTPS.
 - **Nur Sammelknöpfe, fünf Stück** (seit 1.0.6): „Mittelgebirge“ (Harz, Eifel & Mosel,
-  Schwarzwald), „Städte“ (Berlin, Hamburg, München, Paris, London, Dortmund, New York),
+  Schwarzwald), „Städte“ (Berlin, Hamburg, München, Paris, London, Dortmund, New York,
+  Nürnberg & Franken, Prag),
   „Küste“ (Ostsee, Ostfriesland, Bordeaux & Royan), „Alpen & Bodensee“ (Berchtesgaden, Wagrain,
-  Bodensee) und „Kanada“.
+  Bodensee, Südtirol) und „Kanada“.
 - Tastenkürzel ⌘1 bis ⌘9 sind ausgeschöpft; weitere Orte hinten anfügen, sie bekommen keines.
 - Icon: Weltkugel als Objektiv mit Ortsnadel, Vorlage `webcams-live/icon.svg`.
 - Apple TV: Symbol als Ebenenbild `App Icon & Top Shelf Image.brandassets`.

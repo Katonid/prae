@@ -20,6 +20,7 @@ struct BuehneView: View {
     @State private var zugStart: CGPoint?
     @State private var zugAlt = CGSize.zero
     @State private var zugBlaettert = false
+    @State private var zugVomRand = false
     /// Die Show wartet, solange vergrößert ist.
     @State private var hielt = false
 
@@ -91,6 +92,7 @@ struct BuehneView: View {
                 let von = vorKniff ?? lage
                 vorKniff = von
                 zugBlaettert = false
+                zugVomRand = false
                 lage = gezoomt(von, auf: von.mass * w.magnification, um: w.startLocation)
             }
             .onEnded { _ in
@@ -100,16 +102,18 @@ struct BuehneView: View {
             }
     }
 
-    /// Verschiebt das vergrößerte Bild, sonst blättert oder schließt es.
+    /// Vom linken Rand aus: zurück zur Übersicht. Sonst verschiebt es das
+    /// vergrößerte Bild, blättert oder schließt (nach unten).
     private var ziehen: some Gesture {
         DragGesture(minimumDistance: 10)
             .onChanged { w in
                 if zugStart != w.startLocation {
                     zugStart = w.startLocation
-                    zugBlaettert = lage.mass == 1 && vorKniff == nil
+                    zugVomRand = Randwisch.beginnt(w)
+                    zugBlaettert = !zugVomRand && lage.mass == 1 && vorKniff == nil
                     zugAlt = w.translation
                 }
-                if vorKniff == nil, lage.mass > 1 {
+                if vorKniff == nil, lage.mass > 1, !zugVomRand {
                     lage.weg.width += w.translation.width - zugAlt.width
                     lage.weg.height += w.translation.height - zugAlt.height
                     lage = begrenzt(lage)
@@ -118,6 +122,10 @@ struct BuehneView: View {
             }
             .onEnded { w in
                 zugStart = nil
+                if zugVomRand {
+                    if Randwisch.reicht(w) { buehne.beende() }
+                    return
+                }
                 guard zugBlaettert else { return }
                 let x = w.translation.width, y = w.translation.height
                 if abs(x) > 60, abs(x) > 2 * abs(y) { buehne.schritt(x < 0 ? 1 : -1) }
