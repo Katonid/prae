@@ -10,7 +10,8 @@ extension Ort {
         grund: Color(hex: "#071a30"),
         himmel: [Color(hex: "#12305f"), Color(hex: "#2f5a8a"), Color(hex: "#8a6a78")],
         silhouette: Kueste.male,
-        bewegt: Kueste.wellen)
+        bewegt: Kueste.wellen,
+        land: "Küste")
 }
 
 /// Fehmarnsundbrücke und Leuchtturm über der See. Maß ist die Höhe, damit auf

@@ -9,7 +9,8 @@ extension Ort {
         aufAkzent: Color(hex: "#2b1508"),
         grund: Color(hex: "#0f1428"),
         himmel: [Color(hex: "#2b3566"), Color(hex: "#4b3b66")],
-        silhouette: Berge.male)
+        silhouette: Berge.male,
+        land: "Mittelgebirge")
 }
 
 /// Weiche Bergrücken hintereinander.
