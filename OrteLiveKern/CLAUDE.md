@@ -83,3 +83,5 @@ AVPlayer nie im Hauptfaden befragen). Neu:
   32 Punkten beginnt, geht zurück; jedes andere Wischen blättert wie bisher.
 - **Bilder in JSON** (Stadt Prag: `contentBase64`) packt `Bildholer.ausgepackt` aus. Das
   Hinweisbild „KAMERA NENÍ K DISPOZICI“ erkennt es an genau 66 854 Byte.
+- **Widget angetippt, während schon eine Kamera groß offen ist:** `Buehne.zeige` blendet über und
+  räumt nicht ab; sonst blieb die Ansicht schwarz (behoben in Webcams live 1.0.11).

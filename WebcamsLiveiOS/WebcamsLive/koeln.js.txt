@@ -33,7 +33,7 @@ const KAMERAS = [
   { id: "kl-bonn", gruppe: UMLAND, farben: ["#35588f", "#c4d0e8"], ort: "Bonn", blick: "Rhein und Friedrich-Ebert-Brücke", ...FOTOWEBCAM("wetteronline-bonn") },
   { id: "kl-bornheim", gruppe: UMLAND, farben: ["#4a5a94", "#d8c0b0"], ort: "Bornheim", blick: "Über die Felder nach Alfter", ...FOTOWEBCAM("wetteronline-bornheim") },
   { id: "kl-bergischgladbach", gruppe: UMLAND, farben: ["#54608c", "#f0c890"], ort: "Bergisch Gladbach", blick: "Konrad-Adenauer-Platz mit St. Laurentius", ...BILD("https://www.bergischgladbach.de/img/upload/webcam/current.jpg", "https://www.bergischgladbach.de/webcam.aspx", 180, "alle paar Minuten neu") },
-  { id: "kl-monheim", gruppe: UMLAND, farben: ["#4a6090", "#c8ccd8"], ort: "Monheim am Rhein", blick: "Livevideo über die Dächer zum Rhein", ...YT("3ewiL8c-qaw") },
+  { id: "kl-monheim", gruppe: UMLAND, farben: ["#4a6090", "#c8ccd8"], ort: "Monheim am Rhein", blick: "Livevideo, wechselnde Blicke über die Stadt", ...YT("3ewiL8c-qaw") },
 ];
 const EXTERN = [
   { ort: "Köln, KölnTurm", blick: "Livevideo zum Dom und über den Rhein", seite: "https://www.wetter.com/hd-live-webcams/deutschland/koeln-koelnturm/5977288734b55/" },

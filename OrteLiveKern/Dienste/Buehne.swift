@@ -47,6 +47,18 @@ final class Buehne {
     private var dauer: Double { max(5, UserDefaults.standard.double(forKey: Vorgabe.dauer)) }
 
     func zeige(_ kamera: Kamera, aus kameras: [Kamera]) {
+        // Schon offen (Widget angetippt): überblenden. Werden alle Ebenen auf einmal
+        // ersetzt, bleibt die Ansicht schwarz.
+        if offen {
+            takt?.cancel()
+            if show { show = false; Vollbild.aus() }
+            liste = kameras
+            pause = false
+            faellig = true
+            wartet = true
+            lade(kameras.firstIndex(of: kamera) ?? 0, 1)
+            return
+        }
         raeume()
         liste = kameras
         show = false
