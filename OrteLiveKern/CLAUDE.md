@@ -77,7 +77,9 @@ AVPlayer nie im Hauptfaden befragen). Neu:
 
 - **Wisch vom linken Rand = eine Ebene zurück** (Ansage des Nutzers, 02.01.2027: „Wischen
   vom Rand aus“; `Views/Randwisch.swift`, nur iPhone und iPad). Gilt in der großen Ansicht
-  (auch vergrößert), in der Fotoshow und in den Einstellungen. Nur wer in den ersten
+  (auch vergrößert), in der Fotoshow und in den Einstellungen. Aus der **Kameraübersicht**
+  führt er in die Ortsauswahl (`Views/Ortsauswahl.swift`, seit Webcams live 1.0.9): Der Nutzer
+  will den Ort wechseln, ohne erst nach oben zu scrollen. Nur wer in den ersten
   32 Punkten beginnt, geht zurück; jedes andere Wischen blättert wie bisher.
 - **Bilder in JSON** (Stadt Prag: `contentBase64`) packt `Bildholer.ausgepackt` aus. Das
   Hinweisbild „KAMERA NENÍ K DISPOZICI“ erkennt es an genau 66 854 Byte.

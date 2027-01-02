@@ -6,11 +6,13 @@ struct HauptView: View {
     let liste: Kameraliste
     @Environment(\.scenePhase) private var phase
 
-    private var ruht: Bool { buehne.offen || phase == .background }
+    private var ruht: Bool { buehne.offen || auswahl || phase == .background }
 
     #if os(iOS)
     @State private var breite: CGFloat = 0
     #endif
+    /// Die Ortsauswahl liegt über der Übersicht.
+    @State private var auswahl = false
 
     var body: some View {
         ScrollView {
@@ -47,6 +49,21 @@ struct HauptView: View {
         .onPlayPauseCommand { buehne.starteShow(aus: liste.kameras) }
         #endif
         .foregroundStyle(.white)
+        #if os(iOS)
+        .accessibilityHidden(auswahl)
+        // Öffnet schon während des Wischens; die Kachel unter dem Finger darf danach nicht mehr auslösen.
+        .simultaneousGesture(DragGesture(minimumDistance: 10).onChanged { w in
+            if !auswahl, Ort.alle.count > 1, Randwisch.beginnt(w), Randwisch.reicht(w) {
+                withAnimation(.snappy(duration: 0.35)) { auswahl = true }
+            }
+        })
+        .overlay {
+            if auswahl {
+                Ortsauswahl { withAnimation(.snappy(duration: 0.35)) { auswahl = false } }
+                    .transition(.move(edge: .leading))
+            }
+        }
+        #endif
     }
 
     private func kopf(schmal: Bool) -> some View {
@@ -107,7 +124,7 @@ struct HauptView: View {
             Text(name).font(Mass.gruppe).accessibilityAddTraits(.isHeader)
             LazyVGrid(columns: spalten, spacing: Mass.abstand) {
                 ForEach(kameras) { k in
-                    Kachel(kamera: k, ruht: ruht) { buehne.zeige(k, aus: liste.kameras) }
+                    Kachel(kamera: k, ruht: ruht) { if !auswahl { buehne.zeige(k, aus: liste.kameras) } }
                         .id(k)
                 }
             }
