@@ -93,6 +93,9 @@
 - Gelesen heißt: angetippt, weggewischt, Verlauf geöffnet oder Mail in einem
   anderen Programm gelesen. `meldungenAbgleichen` räumt danach überall auf; der
   stille Push stößt es nur an, denn er kann ausbleiben.
+- Reihenfolge in `einrichten`: erst der Eintrag „einrichtung“, dann die Abos.
+  Ohne bekannte Eintragsart antwortet iCloud mit 503 und sperrt 25 Minuten.
+- Prüfen gegen die echte iCloud: signierter Debug-Bau mit `-pruefwolke`.
 - Vor TestFlight/App Store: Schema in der CloudKit-Konsole nach „Production“
   übertragen. Alle Geräte müssen in derselben Umgebung laufen.
 - Die Rechte (`Config/*.entitlements`) verlangen ein eigenes Profil statt des

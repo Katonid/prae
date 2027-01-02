@@ -12,6 +12,7 @@ import CryptoKit
 
     private lazy var db = CKContainer(identifier: Self.behaelter).privateCloudDatabase
     private var bereit = false
+    private(set) var abofehler: Error?
 
     /// Name des Eintrags: auf jedem Gerät derselbe, ohne die Mail zu verraten.
     static func name(_ kennung: String) -> String { SHA256.hash(data: Data(kennung.utf8)).map { String(format: "%02x", $0) }.joined() }
@@ -40,15 +41,15 @@ import CryptoKit
         let g = CKSubscription.NotificationInfo()
         g.shouldSendContentAvailable = true
         gelesen.notificationInfo = g
-        func anlegen() async throws {
-            let e = try await db.modifySubscriptions(saving: [neu, gelesen], deleting: [])
-            for (_, r) in e.saveResults { _ = try r.get() }
-        }
-        do { try await anlegen() } catch {
-            // Beim allerersten Mal kennt iCloud die Eintragsart noch nicht.
+        do {
+            // Zuerst die Eintragsart: Ohne sie lehnt iCloud die Abos ab. Gibt es
+            // den Eintrag schon, ändert sich nichts.
             let leer = ["titel": "-", "unter": "-", "text": "-", "adresse": "-", "kennung": "-"]
-            guard (try? await db.save(Self.eintrag("einrichtung", leer, gelesen: true))) != nil, (try? await anlegen()) != nil else { return }
-        }
+            do { _ = try await db.save(Self.eintrag("einrichtung", leer, gelesen: true)) } catch let e as CKError where e.code == .serverRecordChanged {}
+            // Einzeln, damit ein Fehler dem richtigen Abo zuzuordnen ist.
+            for abo in [neu, gelesen] { _ = try await db.save(abo) }
+        } catch { abofehler = error; return }
+        abofehler = nil
         bereit = true
     }
 
@@ -103,4 +104,27 @@ import CryptoKit
             UserDefaults.standard.set(rest, forKey: "wolkeneintraege")
         }
     }
+
+    #if DEBUG
+    /// Start mit `-pruefwolke` (signierter Bau): einmal durch die echte iCloud.
+    /// Auf den anderen Geräten erscheint dabei kurz eine Probemeldung.
+    func pruefen() async {
+        func sag(_ t: String) { print("WOLKE", t); fflush(stdout) }
+        do {
+            let c = CKContainer(identifier: Self.behaelter)
+            sag("Konto verfügbar: \(try await c.accountStatus() == .available)")
+            await einrichten()
+            if let f = abofehler { sag("Abofehler: \(f)") }
+            sag("Abos: \(bereit ? "ok" : "FEHLER") \(try await db.allSubscriptions().map(\.subscriptionID).sorted())")
+            let n = "probe-" + UUID().uuidString
+            let w = ["titel": "Schriftwechsel-Probe", "unter": "Push über iCloud", "text": "Diese Meldung verschwindet gleich wieder.", "adresse": "-", "kennung": "-"]
+            sag("melden: \(await melden(n, w))"); sag("zweites Mal: \(await melden(n, w))")
+            sag("vorher gelesen: \(await schonGelesen([n]).count)")
+            try await Task.sleep(for: .seconds(15))
+            sag("als gelesen vermerkt: \(await gelesen([n, "gibt-es-nicht"]))"); sag("nachher gelesen: \(await schonGelesen([n]).count)")
+            try await Task.sleep(for: .seconds(10))
+            _ = try await db.deleteRecord(withID: CKRecord.ID(recordName: n)); sag("gelöscht")
+        } catch { sag("FEHLER \(error)") }
+    }
+    #endif
 }

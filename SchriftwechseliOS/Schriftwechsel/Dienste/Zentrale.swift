@@ -101,6 +101,7 @@ final class Zentrale {
     init() {
         #if DEBUG
         if CommandLine.arguments.contains("-pruefschluesselbund") { print("Schlüsselbund: " + Schluesselbund.pruefen()); exit(0) }
+        if CommandLine.arguments.contains("-pruefwolke") { speicher = nil; Task { await wolke.pruefen(); exit(0) }; return }
         #endif
         if Prueflauf.an { konten = [Prueflauf.konto] }
         else if let d = UserDefaults.standard.data(forKey: "konten"), let k = try? JSONDecoder().decode([Konto].self, from: d) { konten = k }
