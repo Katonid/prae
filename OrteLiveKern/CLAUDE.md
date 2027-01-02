@@ -74,3 +74,10 @@ AVPlayer nie im Hauptfaden befragen). Neu:
   "<Bundle-Id>"'` zeigt je Kamera `da`/`ausgefallen` und die Wechsel der Show.
   Startargumente überstimmen Einstellungen, ohne sie zu ändern:
   `-ort toronto -show.autostart YES -show.dauer 5 -show.inhalt videos`.
+
+- **Wisch vom linken Rand = eine Ebene zurück** (Ansage des Nutzers, 02.01.2027: „Wischen
+  vom Rand aus“; `Views/Randwisch.swift`, nur iPhone und iPad). Gilt in der großen Ansicht
+  (auch vergrößert), in der Fotoshow und in den Einstellungen. Nur wer in den ersten
+  32 Punkten beginnt, geht zurück; jedes andere Wischen blättert wie bisher.
+- **Bilder in JSON** (Stadt Prag: `contentBase64`) packt `Bildholer.ausgepackt` aus. Das
+  Hinweisbild „KAMERA NENÍ K DISPOZICI“ erkennt es an genau 66 854 Byte.

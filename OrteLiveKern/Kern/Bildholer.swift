@@ -16,7 +16,17 @@ enum Bildholer {
     static func hole(_ adresse: URL, breite: Int) async throws -> Bild {
         let (daten, antwort) = try await Netz.sitzung.data(from: adresse)
         guard let http = antwort as? HTTPURLResponse, http.statusCode == 200 else { throw Unlesbar() }
-        return try entpacke(daten, breite: breite, aufnahme: http.value(forHTTPHeaderField: "Last-Modified").flatMap(zeit))
+        return try entpacke(try ausgepackt(daten), breite: breite, aufnahme: http.value(forHTTPHeaderField: "Last-Modified").flatMap(zeit))
+    }
+
+    /// Die Stadt Prag schickt ihre Fotos als Text in JSON. Für eine ausgefallene Kamera
+    /// kommt ein Hinweisbild, erkennbar nur an der immer gleichen Größe.
+    private static func ausgepackt(_ daten: Data) throws -> Data {
+        guard daten.first == UInt8(ascii: "{") else { return daten }
+        struct Huelle: Decodable { let contentBase64: Data }
+        let bild = try JSONDecoder().decode(Huelle.self, from: daten).contentBase64
+        guard bild.count != 66_854 else { throw Unlesbar() }
+        return bild
     }
 
     static func entpacke(_ daten: Data, breite: Int, aufnahme: Date? = nil) throws -> Bild {
