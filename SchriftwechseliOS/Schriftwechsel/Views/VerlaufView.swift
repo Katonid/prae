@@ -21,6 +21,9 @@ struct VerlaufView: View {
     @State private var aufloesen: Thema?
     @State private var name = ""
     @State private var threadhilfe = false
+    @State private var melden: Meldeauftrag?
+
+    private struct Meldeauftrag: Identifiable { let id = UUID(); var thema: Thema? }
     @AppStorage("mitAnhaengen") private var mitAnhaengen = true
 
     init(personen: [Person], zentrale: Zentrale) {
@@ -46,6 +49,7 @@ struct VerlaufView: View {
             .confirmationDialog("Thread „\(aufloesen?.name ?? "")“ auflösen?", isPresented: .init(get: { aufloesen != nil }, set: { if !$0 { aufloesen = nil } }), titleVisibility: .visible, presenting: aufloesen) { t in
                 Button("Auflösen", role: .destructive) { zentrale.themaAendern(t.id) { $0.kennungen = [] } }
             } message: { _ in Text("Nur die Zusammenstellung verschwindet. Die Mails bleiben.") }
+            .sheet(item: $melden) { MeldungView(name: titel, adressen: adressen, thema: $0.thema) }
             .onChange(of: zentrale.themen) { modell.themenGeaendert() }
     }
 
@@ -135,6 +139,7 @@ struct VerlaufView: View {
         case .verlaufSichern: sichern(mails, verlauf: verlaufstitel)
         case .verlaufDrucken: zentrale.drucken(mails, verlauf: verlaufstitel)
         case .einzelnSichern: sichern(mails, verlauf: nil)
+        case .melden: melden = Meldeauftrag(thema: t)
         case .umbenennen: name = t.name; umbenennen = t
         case .loeschen: aufloesen = t
         }
@@ -258,6 +263,7 @@ struct VerlaufView: View {
     @ToolbarContentBuilder private var werkzeuge: some ToolbarContent {
         ToolbarItem {
             Menu {
+                Button("Benachrichtigen …", systemImage: zentrale.meldung(adressen) == nil ? "bell" : "bell.fill") { melden = Meldeauftrag() }
                 Picker("Reihenfolge", selection: $modell.neuesteZuerst) { Text("Älteste oben").tag(false); Text("Neueste oben").tag(true) }
                 Picker("Darstellung", selection: $kompakt) { Text("Mit Text").tag(false); Text("Nur Betreffzeilen").tag(true) }
                 Picker("Richtung", selection: $modell.richtung) {
@@ -276,7 +282,7 @@ struct VerlaufView: View {
                     Toggle("Nur im Papierkorb", isOn: $modell.nurPapierkorb)
                     Toggle("Auch in Zitaten suchen", isOn: $modell.inZitaten)
                 }
-            } label: { Label("Ansicht", systemImage: modell.gefiltert ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle") }
+            } label: { Label("Ansicht und Meldungen", systemImage: modell.gefiltert ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle") }
                 .pickerStyle(.inline)
         }
         ToolbarItem {

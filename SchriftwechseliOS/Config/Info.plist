@@ -10,5 +10,14 @@
 	<array>
 		<string>de</string>
 	</array>
+	<!-- Nach neuen Mails sehen, während die App geschlossen ist (nur iOS). -->
+	<key>BGTaskSchedulerPermittedIdentifiers</key>
+	<array>
+		<string>de.familie.schriftwechsel.abruf</string>
+	</array>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>fetch</string>
+	</array>
 </dict>
 </plist>

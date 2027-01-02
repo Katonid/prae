@@ -3,6 +3,9 @@ import SwiftUI
 struct HauptView: View {
     @Environment(Zentrale.self) private var zentrale
     @Environment(\.scenePhase) private var phase
+    #if os(macOS)
+    @Environment(\.openWindow) private var fenster
+    #endif
     @State private var einrichten = false
     @State private var ausMail = false
 
@@ -25,8 +28,13 @@ struct HauptView: View {
         #endif
         .alert("Hinweis", isPresented: .init(get: { zentrale.hinweis != nil }, set: { if !$0 { zentrale.hinweis = nil } })) {} message: { Text(zentrale.hinweis ?? "") }
         .alert("Der Bestand lässt sich nicht öffnen", isPresented: .init(get: { zentrale.startfehler != nil }, set: { if !$0 { zentrale.startfehler = nil } })) {} message: { Text(zentrale.startfehler ?? "") }
+        #if os(macOS)
+        .onAppear { let f = fenster; zentrale.fensterZeigen = { f(id: "haupt") } }
+        #else
         .task(id: phase == .background) { if phase != .background { await zentrale.kontenBeobachten() } }
         .task(id: phase == .background) { if phase != .background { await zentrale.dauerbetrieb() } }
+        .onChange(of: phase) { if phase == .background, !zentrale.meldungen.isEmpty { Hintergrund.anmelden() } }
+        #endif
     }
 
     private var willkommen: some View {

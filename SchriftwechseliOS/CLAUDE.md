@@ -34,6 +34,8 @@
 - Die Auswahl bleibt nach Sichern und Drucken bestehen (1.0.6), damit man aus
   derselben Auswahl erst PDFs erzeugen und dann drucken kann.
 - Verlauf als EIN PDF mit ersichtlicher Abfolge (1.0.6).
+- **Benachrichtigen** je Verlauf (1.0.7), auf Wunsch nur zu bestimmten Threads
+  oder Stichwörtern.
 
 ## Aufbau
 
@@ -74,6 +76,21 @@
   gilt die jüngste Änderung. Sie halten Mails über die Message-ID fest. Ein
   Thread ohne Mails gilt als gelöscht.
 - Favoriten und zusammengefasste Personen werden nicht übertragen.
+
+## Benachrichtigen
+
+- Regeln je Gerät (`Kern/Meldung.swift`), nicht übertragen. Eine Mail gehört zu
+  einem Thread, wenn sie auf eine seiner Mails verweist oder denselben Betreff
+  hat; dazu Stichwörter (ohne Zitat) und Ausschlusswörter.
+- Kein Push: Es gibt keinen eigenen Server. Der Mac sieht alle zwei Minuten
+  nach und läuft dafür ohne Fenster weiter (Schleifen hängen deshalb dort nicht
+  am Fenster). iOS weckt die App nach Gutdünken (`BGAppRefreshTask`).
+- Im Hintergrund zuerst nur der Posteingang (`nurEingang`); dabei nie `behalte`
+  aufrufen, das löschte alle anderen Ordner.
+- Anderswo Gelesenes wird nicht gemeldet. Die Tabelle `gemeldet` merkt sich,
+  worüber entschieden ist.
+- Prüfen: an `ich@beispiel.de` über den Prüfserver verschickte Mails kommen im
+  Posteingang an.
 
 ## Als PDF sichern und drucken
 

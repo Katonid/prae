@@ -61,6 +61,7 @@ final class Postspeicher: @unchecked Sendable {
         CREATE INDEX IF NOT EXISTS beteiligt_mail ON beteiligt(mail);
         CREATE TABLE IF NOT EXISTS adressname(adresse TEXT PRIMARY KEY, name TEXT NOT NULL, rang INTEGER NOT NULL, datum REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS gruppe(adresse TEXT PRIMARY KEY, gruppe TEXT NOT NULL, name TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS gemeldet(kennung TEXT PRIMARY KEY) WITHOUT ROWID;
         CREATE TABLE IF NOT EXISTS thema(id TEXT PRIMARY KEY, daten TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS favorit(id TEXT PRIMARY KEY);
         CREATE VIRTUAL TABLE IF NOT EXISTS volltext USING fts5(betreff, text, anhang, leute, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2');
@@ -267,6 +268,11 @@ final class Postspeicher: @unchecked Sendable {
     }
 
     // MARK: Personen ordnen
+
+    /// Über diese Mails ist entschieden, gemeldet oder nicht.
+    func erledigt(_ kennungen: [String]) throws {
+        try schreiber.vorgang { for k in kennungen { try schreiber.tu("INSERT OR IGNORE INTO gemeldet VALUES(?)", k) } }
+    }
 
     func themaSichern(_ t: Thema) throws { try schreiber.tu("INSERT OR REPLACE INTO thema VALUES(?,?)", t.id, Self.json(t)) }
 
