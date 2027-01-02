@@ -1,4 +1,4 @@
-# Kameralisten Regionen (Bodensee, Eifel & Mosel, Dortmund, Schwarzwald, Ostfriesland, New York, Bordeaux & Royan, Nürnberg & Franken, Prag, Südtirol)
+# Kameralisten Regionen (Bodensee, Eifel & Mosel, Dortmund, Schwarzwald, Ostfriesland, New York, Bordeaux & Royan, Nürnberg & Franken, Prag, Südtirol, Köln)
 
 > Regeln für die Auswahl wie in `harz-webcams/CLAUDE.md`: keine Werbung vor den
 > Bildern, Fotos höchstens etwa anderthalb Stunden alt, tote Kameras raus.
@@ -97,3 +97,21 @@ Nicht aufgenommen:
   (Wochen alt), 1, 83 (defekt), 172 (Nachtbild); Foto-Webcam Kalterer See, Olang, Niederdorf,
   Gummer, St. Jakob (außer Betrieb); Feratel 6217, 6226, 6238, 6245 (kein Bild); vereiste
   Gletscherkameras (Becherhaus, Ridnaun, Rieserferner).
+
+## Köln & Umgebung (Wunsch vom 02.01.2027, geprüft am selben Tag)
+
+`koeln.js` (Kennungen `kl-`), mit Flughafen, Bonn, Königswinter, Bergisch Gladbach, Monheim.
+
+- **Flughafen Köln/Bonn** (`FLUGHAFEN(kennung)`): offene HLS-Adressen von der Seite des Flughafens.
+- **koeln.de** (`PLATZ(nr)`): 24 Verkehrskameras, 01 bis 24; Namen auf koeln.de/verkehr/verkehrskameras.
+  Aufgenommen sind nur die bekannten Plätze und Brücken, keine reinen Kreuzungen.
+- **Lanxess-Turm**: ipcamlive, Alias `towercamcologne`.
+
+Nicht aufgenommen:
+
+- **DOMRADIO** (YouTube `u3pwYYYeDKE`, „Kölner Dom: Live-Webcam“): gilt als live, zeigt aber ein
+  **Standbild** (strahlender Mittag, während es dämmerte). Laufender Stream beweist kein Livebild.
+- **wetter.com** (KölnTurm, Bonn Kennedybrücke, Düsseldorf, Wuppertal): Adresse nur mit wechselndem
+  Schlüssel. Nicht umgehen, nur Link.
+- „Rhein live“ (`PJZCHw45YWA`): nicht einbettbar. Siegburg, bonncam, Uni Bonn, Roncalliplatz,
+  Sünner-Terrasse: tot oder leer. Bergische Orte bei Windy: nur mit dessen Einbettung.

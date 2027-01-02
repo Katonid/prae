@@ -20,6 +20,7 @@ QUELLEN = {
     "schwarzwald": "regionen-webcams/schwarzwald.js", "ostfriesland": "regionen-webcams/ostfriesland.js", "newyork": "regionen-webcams/newyork.js",
     "bordeaux": "regionen-webcams/bordeaux.js",
     "nuernberg": "regionen-webcams/nuernberg.js", "prag": "regionen-webcams/prag.js", "suedtirol": "regionen-webcams/suedtirol.js",
+    "koeln": "regionen-webcams/koeln.js", "zugspitze": "alpen-webcams/zugspitze.js",
     "kingston": "ontario-webcams/kingston.js", "ottawa": "ontario-webcams/ottawa.js",
 }
 APPS = {
