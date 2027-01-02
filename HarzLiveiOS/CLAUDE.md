@@ -1,5 +1,8 @@
 # Projekt Harz live (App für iPhone, iPad und Mac)
 
+> **Ruht seit 02.01.2027** (Ansage des Nutzers): „Webcams live“ deckt den Ort ab. Hier
+> nichts mehr weiterentwickeln, keine neue Fassung, nicht installieren.
+
 > Die übergreifenden Regeln (PR-Rhythmus, iOS-Pflichten, Bau in GitHub
 > Actions) stehen in der `CLAUDE.md` im Wurzelverzeichnis und gelten hier
 > genauso. Kameraquellen, Takte und Ausschlüsse: `harz-webcams/CLAUDE.md`.

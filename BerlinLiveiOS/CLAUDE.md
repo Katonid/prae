@@ -1,5 +1,8 @@
 # Projekt Berlin live (App für iPhone, iPad und Mac)
 
+> **Ruht seit 02.01.2027** (Ansage des Nutzers): „Webcams live“ deckt den Ort ab. Hier
+> nichts mehr weiterentwickeln, keine neue Fassung, nicht installieren.
+
 > Übergreifende Regeln: `CLAUDE.md` im Wurzelverzeichnis. Quelltext und Fallen:
 > `OrteLiveKern/CLAUDE.md`. Kameras: `berlin-webcams/CLAUDE.md`.
 

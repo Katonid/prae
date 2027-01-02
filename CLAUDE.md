@@ -252,11 +252,11 @@ gilt.
 | DocFinder (Dokumentensuche; iPhone, iPad und natives macOS) | `DocFinderiOS/` | Patch + Build je +1 |
 | Wegzeit (GPX-Track auf der Karte zeitlich abfahren) | `WegzeitiOS/` | Patch + Build je +1 |
 | Weißt du noch? (native App: Fotos vom selben Tag früherer Jahre, über iCloud verteilt) | `WeisstDuNochiOS/` | Patch + Build je +1 |
-| Harz live (App: Harz-Webcams und Fotoshow; iPhone, iPad und natives macOS) | `HarzLiveiOS/` | Patch + Build je +1 |
-| Berlin live (App: Webcams aus Berlin und Umland, Fotoshow; iPhone, iPad und natives macOS) | `BerlinLiveiOS/`, Quelltext in `OrteLiveKern/`, Liste in `berlin-webcams/` | Patch + Build je +1 |
-| Ostsee live (App: Webcams aus Ostholstein, von Fehmarn und aus Plön, Fotoshow; iPhone, iPad und natives macOS) | `OstseeLiveiOS/`, Quelltext in `OrteLiveKern/`, Liste in `ostsee-webcams/` | Patch + Build je +1 |
+| Harz live (**ruht**, aufgegangen in Webcams live; App: Harz-Webcams und Fotoshow; iPhone, iPad und natives macOS) | `HarzLiveiOS/` | Patch + Build je +1 |
+| Berlin live (**ruht**, aufgegangen in Webcams live; App: Webcams aus Berlin und Umland, Fotoshow; iPhone, iPad und natives macOS) | `BerlinLiveiOS/`, Quelltext in `OrteLiveKern/`, Liste in `berlin-webcams/` | Patch + Build je +1 |
+| Ostsee live (**ruht**, aufgegangen in Webcams live; App: Webcams aus Ostholstein, von Fehmarn und aus Plön, Fotoshow; iPhone, iPad und natives macOS) | `OstseeLiveiOS/`, Quelltext in `OrteLiveKern/`, Liste in `ostsee-webcams/` | Patch + Build je +1 |
 | **Webcams live** (alle Orte in einer App: Harz, Berlin, Ostsee, Berchtesgaden & Salzburg, Wagrain & Flachau, Toronto, Niagara, Kingston & Picton, Ottawa & Gatineau, Hamburg, München, Paris, London, Dortmund, Bodensee, Eifel & Mosel; neue Orte kommen hierher) | `WebcamsLiveiOS/`, Quelltext in `OrteLiveKern/`, Listen in den `…-webcams`-Ordnern | Patch + Build je +1 |
-| Gemeinsamer Kern der „… live“-Apps | `OrteLiveKern/` | keine eigene; alle Apps des Kerns heben |
+| Gemeinsamer Kern der „… live“-Apps | `OrteLiveKern/` | keine eigene; nur Webcams live heben |
 | Schriftwechsel (alle Mails mit einer Person als durchgehender Verlauf; iPhone, iPad und natives macOS) | `SchriftwechseliOS/` | Patch + Build je +1 |
 | Notfallalarm (Android) | `NotfallalarmAndroid/` | eigener Linux-Bau `notfallalarm-build.yml` |
 | Wörterwerkstatt (Web) | `woerterwerkstatt/` | `js/version.js` + `FASSUNG` in `sw.js` |

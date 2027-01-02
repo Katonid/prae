@@ -8,6 +8,10 @@ struct HauptView: View {
 
     private var ruht: Bool { buehne.offen || phase == .background }
 
+    #if os(iOS)
+    @State private var breite: CGFloat = 0
+    #endif
+
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 26) {
@@ -21,6 +25,9 @@ struct HauptView: View {
                 ForEach(liste.abschnitte, id: \.name) { gruppe($0.name, $0.kameras) }
                 anbieter
             }
+            #if os(iOS)
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { breite = $0 }
+            #endif
             .padding(.horizontal, 20)
             .padding(.vertical, 16)
             .frame(maxWidth: 1700)
@@ -84,10 +91,21 @@ struct HauptView: View {
         #endif
     }
 
+    private var spalten: [GridItem] {
+        #if os(iOS)
+        // iPad: höchstens drei nebeneinander, damit die Bilder groß bleiben (Wunsch des Nutzers).
+        if UIDevice.current.userInterfaceIdiom == .pad, breite > 0 {
+            let passen = Int((breite + Mass.abstand) / (Mass.kachelAb + Mass.abstand))
+            return Array(repeating: GridItem(.flexible(), spacing: Mass.abstand), count: min(3, max(1, passen)))
+        }
+        #endif
+        return [GridItem(.adaptive(minimum: Mass.kachelAb, maximum: Mass.kachelBis), spacing: Mass.abstand)]
+    }
+
     private func gruppe(_ name: String, _ kameras: [Kamera]) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             Text(name).font(Mass.gruppe).accessibilityAddTraits(.isHeader)
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: Mass.kachelAb, maximum: Mass.kachelBis), spacing: Mass.abstand)], spacing: Mass.abstand) {
+            LazyVGrid(columns: spalten, spacing: Mass.abstand) {
                 ForEach(kameras) { k in
                     Kachel(kamera: k, ruht: ruht) { buehne.zeige(k, aus: liste.kameras) }
                         .id(k)
