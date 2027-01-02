@@ -38,3 +38,21 @@
   `xcodebuild build -scheme WebcamsLive -destination 'generic/platform=tvOS Simulator'`.
 - Im Auswahlmenü von `ios-apps-build.yml` fehlt `WebcamsLive`: Der Zugang auf dem
   Mac mini darf keine Arbeitsabläufe ändern. Automatisch gebaut wird trotzdem.
+
+## Widget (seit 1.0.10)
+
+- Wunsch des Nutzers, 02.01.2027. Target `WebcamsLiveWidget` (Bundle-Id
+  `de.familie.webcamslive.widget`), iPhone, iPad und Mac; **nicht** tvOS (`platformFilters`
+  an Einbettung und Abhängigkeit). Zeigt ein Foto; Ort und Kamera wählt man im Widget,
+  Vorgabe ist „Alle Orte“ und „Abwechselnd“. Livevideos kann ein Widget nicht, deshalb stehen nur
+  Fotokameras zur Wahl und Orte ganz ohne Fotos fehlen.
+- Mitübersetzt werden `OrteLiveKern/Kern`, `OrteLiveKern/Orte` und `Orte.swift`. **Jede
+  neue Datei in `Kern/` oder `Orte/` zusätzlich in die Ausnahmeliste
+  `5B640000000000000000002E` im pbxproj eintragen**, sonst fehlt sie dem Widget.
+  Dort darf nichts stehen, was `Views/` oder `Dienste/` braucht.
+- Die Kameralisten liegen nur in der App; `Kameraliste.app` findet sie vom Widget aus.
+- Antippen öffnet `webcamslive://<Ort>/<Kamera>` (`Kern/Verweis.swift`).
+- Bilder werden auf die Widgetgröße zugeschnitten: Ein Widget hat wenig Speicher, zu große
+  Bilder zeigt das System nicht. Neues Foto etwa alle 25 Minuten; den genauen Takt
+  bestimmt das System. Der runde Knopf (ab mittlerer Größe) holt sofort eines.
+- Zwei `EntityQuery`-Typen dürfen nicht gleich heißen, auch nicht verschachtelt.

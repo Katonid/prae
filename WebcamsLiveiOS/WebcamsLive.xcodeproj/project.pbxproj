@@ -6,26 +6,115 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		5B6400000000000000000029 /* WebcamsLiveWidget.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 5B6400000000000000000022 /* WebcamsLiveWidget.appex */; platformFilters = (ios, macos, ); settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+/* End PBXBuildFile section */
+
+/* Begin PBXContainerItemProxy section */
+		5B6400000000000000000028 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 5B640000000000000000000A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 5B6400000000000000000023;
+			remoteInfo = WebcamsLiveWidget;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		5B640000000000000000002A /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				5B6400000000000000000029 /* WebcamsLiveWidget.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		5B640000000000000000002C /* Exceptions for "WebcamsLiveWidget" folder in "WebcamsLiveWidget" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 5B6400000000000000000023 /* WebcamsLiveWidget */;
+		};
+		5B640000000000000000002D /* Exceptions for "WebcamsLive" folder in "WebcamsLiveWidget" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Orte.swift,
+			);
+			target = 5B6400000000000000000023 /* WebcamsLiveWidget */;
+		};
+		5B640000000000000000002E /* Exceptions for "OrteLiveKern" folder in "WebcamsLiveWidget" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Kern/Bildholer.swift,
+				Kern/Bildsuche.swift,
+				Kern/Farbe.swift,
+				Kern/Kamera.swift,
+				Kern/Ort.swift,
+				Kern/Verweis.swift,
+				Orte/Alpen.swift,
+				Orte/Berlin.swift,
+				Orte/Bordeaux.swift,
+				Orte/BurgenUndBerge.swift,
+				Orte/Harz.swift,
+				Orte/NeueRegionen.swift,
+				Orte/Ontario.swift,
+				Orte/Ostsee.swift,
+				Orte/Regionen.swift,
+				Orte/Staedte.swift,
+			);
+			target = 5B6400000000000000000023 /* WebcamsLiveWidget */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		5B6400000000000000000001 /* WebcamsLive */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5B640000000000000000002D /* Exceptions for "WebcamsLive" folder in "WebcamsLiveWidget" target */,
+			);
 			path = WebcamsLive;
 			sourceTree = "<group>";
 		};
 		5B6400000000000000000010 /* OrteLiveKern */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5B640000000000000000002E /* Exceptions for "OrteLiveKern" folder in "WebcamsLiveWidget" target */,
+			);
 			name = OrteLiveKern;
 			path = ../OrteLiveKern;
+			sourceTree = "<group>";
+		};
+		5B6400000000000000000021 /* WebcamsLiveWidget */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				5B640000000000000000002C /* Exceptions for "WebcamsLiveWidget" folder in "WebcamsLiveWidget" target */,
+			);
+			path = WebcamsLiveWidget;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFileReference section */
 		5B6400000000000000000002 /* WebcamsLive.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = WebcamsLive.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		5B6400000000000000000022 /* WebcamsLiveWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = WebcamsLiveWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		5B6400000000000000000003 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5B6400000000000000000026 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -39,6 +128,7 @@
 			isa = PBXGroup;
 			children = (
 				5B6400000000000000000001 /* WebcamsLive */,
+				5B6400000000000000000021 /* WebcamsLiveWidget */,
 				5B6400000000000000000010 /* OrteLiveKern */,
 				5B6400000000000000000005 /* Products */,
 			);
@@ -48,6 +138,7 @@
 			isa = PBXGroup;
 			children = (
 				5B6400000000000000000002 /* WebcamsLive.app */,
+				5B6400000000000000000022 /* WebcamsLiveWidget.appex */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -62,10 +153,12 @@
 				5B6400000000000000000008 /* Sources */,
 				5B6400000000000000000003 /* Frameworks */,
 				5B6400000000000000000009 /* Resources */,
+				5B640000000000000000002A /* Embed Foundation Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				5B640000000000000000002B /* PBXTargetDependency */,
 			);
 			fileSystemSynchronizedGroups = (
 				5B6400000000000000000001 /* WebcamsLive */,
@@ -78,6 +171,28 @@
 			productReference = 5B6400000000000000000002 /* WebcamsLive.app */;
 			productType = "com.apple.product-type.application";
 		};
+		5B6400000000000000000023 /* WebcamsLiveWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 5B6400000000000000000024 /* Build configuration list for PBXNativeTarget "WebcamsLiveWidget" */;
+			buildPhases = (
+				5B6400000000000000000025 /* Sources */,
+				5B6400000000000000000026 /* Frameworks */,
+				5B6400000000000000000027 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				5B6400000000000000000021 /* WebcamsLiveWidget */,
+			);
+			name = WebcamsLiveWidget;
+			packageProductDependencies = (
+			);
+			productName = WebcamsLiveWidget;
+			productReference = 5B6400000000000000000022 /* WebcamsLiveWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -88,6 +203,9 @@
 				LastSwiftUpdateCheck = 2600;
 				LastUpgradeCheck = 2600;
 				TargetAttributes = {
+					5B6400000000000000000023 = {
+						CreatedOnToolsVersion = 16.0;
+					};
 					5B6400000000000000000006 = {
 						CreatedOnToolsVersion = 16.0;
 					};
@@ -108,12 +226,20 @@
 			projectRoot = "";
 			targets = (
 				5B6400000000000000000006 /* WebcamsLive */,
+				5B6400000000000000000023 /* WebcamsLiveWidget */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		5B6400000000000000000009 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		5B6400000000000000000027 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -130,7 +256,26 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		5B6400000000000000000025 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		5B640000000000000000002B /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			platformFilters = (
+				ios,
+				macos,
+			);
+			target = 5B6400000000000000000023 /* WebcamsLiveWidget */;
+			targetProxy = 5B6400000000000000000028 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		5B640000000000000000000C /* Debug */ = {
@@ -262,7 +407,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Config/WebcamsLive-Mac.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				DEVELOPMENT_TEAM = F4989GSTWS;
 				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;
 				ENABLE_PREVIEWS = YES;
@@ -287,7 +432,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.9;
+				MARKETING_VERSION = 1.0.10;
 				PRODUCT_BUNDLE_IDENTIFIER = "de.familie.webcamslive";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "appletvos appletvsimulator iphoneos iphonesimulator macosx";
@@ -308,7 +453,7 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Config/WebcamsLive-Mac.entitlements";
 				CODE_SIGN_STYLE = Automatic;
-				CURRENT_PROJECT_VERSION = 10;
+				CURRENT_PROJECT_VERSION = 11;
 				DEVELOPMENT_TEAM = F4989GSTWS;
 				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;
 				ENABLE_PREVIEWS = YES;
@@ -333,7 +478,7 @@
 					"$(inherited)",
 					"@executable_path/../Frameworks",
 				);
-				MARKETING_VERSION = 1.0.9;
+				MARKETING_VERSION = 1.0.10;
 				PRODUCT_BUNDLE_IDENTIFIER = "de.familie.webcamslive";
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SUPPORTED_PLATFORMS = "appletvos appletvsimulator iphoneos iphonesimulator macosx";
@@ -343,6 +488,80 @@
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2,3";
 				TVOS_DEPLOYMENT_TARGET = 18.0;
+			};
+			name = Release;
+		};
+		5B640000000000000000002F /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Config/WebcamsLive-Mac.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 11;
+				DEVELOPMENT_TEAM = F4989GSTWS;
+				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WebcamsLiveWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Webcams live";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.0.10;
+				PRODUCT_BUNDLE_IDENTIFIER = "de.familie.webcamslive.widget";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		5B6400000000000000000030 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				"CODE_SIGN_ENTITLEMENTS[sdk=macosx*]" = "Config/WebcamsLive-Mac.entitlements";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 11;
+				DEVELOPMENT_TEAM = F4989GSTWS;
+				"ENABLE_HARDENED_RUNTIME[sdk=macosx*]" = YES;
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = WebcamsLiveWidget/Info.plist;
+				INFOPLIST_KEY_CFBundleDisplayName = "Webcams live";
+				INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				"LD_RUNPATH_SEARCH_PATHS[sdk=macosx*]" = (
+					"$(inherited)",
+					"@executable_path/../Frameworks",
+					"@executable_path/../../../../Frameworks",
+				);
+				MACOSX_DEPLOYMENT_TARGET = 15.0;
+				MARKETING_VERSION = 1.0.10;
+				PRODUCT_BUNDLE_IDENTIFIER = "de.familie.webcamslive.widget";
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator macosx";
+				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
 			};
 			name = Release;
 		};
@@ -363,6 +582,15 @@
 			buildConfigurations = (
 				5B640000000000000000000E /* Debug */,
 				5B640000000000000000000F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		5B6400000000000000000024 /* Build configuration list for PBXNativeTarget "WebcamsLiveWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				5B640000000000000000002F /* Debug */,
+				5B6400000000000000000030 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

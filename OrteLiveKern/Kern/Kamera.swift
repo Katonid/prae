@@ -85,8 +85,16 @@ struct Kameraliste: Decodable {
         return Kameraliste(kameras: sortiert(liste.kameras.filter(\.zeigbar)).flatMap(\.kameras), extern: liste.extern)
     }
 
+    /// Die Listen liegen nur in der App. Das Widget steckt in ihr und liest sie dort.
+    private static let app: Bundle = {
+        var ort = Bundle.main.bundleURL
+        guard ort.pathExtension == "appex" else { return .main }
+        while ort.pathExtension != "app", ort.pathComponents.count > 1 { ort.deleteLastPathComponent() }
+        return Bundle(url: ort) ?? .main
+    }()
+
     static func beigelegt(_ ort: Ort) -> Kameraliste {
-        guard let datei = Bundle.main.url(forResource: "\(ort.id).js", withExtension: "txt"),
+        guard let datei = Self.app.url(forResource: "\(ort.id).js", withExtension: "txt"),
               let text = try? String(contentsOf: datei, encoding: .utf8),
               let liste = lies(text) else { return Kameraliste(kameras: [], extern: []) }
         return liste

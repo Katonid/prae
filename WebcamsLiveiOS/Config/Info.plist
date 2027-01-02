@@ -8,6 +8,17 @@
 	<array>
 		<string>de</string>
 	</array>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>de.familie.webcamslive</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>webcamslive</string>
+			</array>
+		</dict>
+	</array>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>NSAppTransportSecurity</key>
