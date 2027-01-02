@@ -113,14 +113,12 @@ final class Quelle: Identifiable {
     #endif
 
     private func fotos() async {
-        guard let gross = kamera.foto else { return }
-        let adresse = klein ? kamera.klein ?? gross : gross
         // Ein Rundblick ist bis zu neunmal so breit wie hoch.
         let breite = kamera.rundblick == true ? (klein ? 3900 : Self.rundblickbreite) : (klein ? 900 : 3840)
         var fehler = 0
         while !Task.isCancelled {
             do {
-                let neu = try await Bildholer.hole(adresse, breite: breite)
+                let neu = try await Bildholer.hole(try await Bildsuche.adresse(kamera, klein: klein), breite: breite)
                 guard !Task.isCancelled else { return }
                 nimm(neu)
                 fehler = 0

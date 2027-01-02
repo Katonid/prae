@@ -18,6 +18,7 @@ QUELLEN = {
     "muenchen": "staedte-webcams/muenchen.js", "hamburg": "staedte-webcams/hamburg.js",
     "bodensee": "regionen-webcams/bodensee.js", "eifel": "regionen-webcams/eifel.js", "dortmund": "regionen-webcams/dortmund.js",
     "schwarzwald": "regionen-webcams/schwarzwald.js", "ostfriesland": "regionen-webcams/ostfriesland.js", "newyork": "regionen-webcams/newyork.js",
+    "bordeaux": "regionen-webcams/bordeaux.js",
     "kingston": "ontario-webcams/kingston.js", "ottawa": "ontario-webcams/ottawa.js",
 }
 APPS = {
@@ -37,7 +38,7 @@ for ort, datei in QUELLEN.items():
     print(f"{ort}: {len(liste)} Kameras")
     for k in liste:
         fehlt = [f for f in ("id", "ort", "blick", "farben", "seite") if not k.get(f)]
-        if fehlt or not any(k.get(f) for f in ("stream", "player", "mjpeg", "foto", "youtube")):
+        if fehlt or not any(k.get(f) for f in ("stream", "player", "mjpeg", "foto", "bildseite", "youtube")):
             fehler.append(f"{ort}/{k.get('id')}: unvollständig {fehlt}")
         # Die Auswahl für die Fotoshow merkt sich nur die Kennung.
         if k["id"] in gesehen: fehler.append(f"{k['id']} gibt es in {gesehen[k['id']]} und {ort}")

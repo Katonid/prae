@@ -13,6 +13,9 @@ struct Kamera: Identifiable, Hashable, Decodable {
     var mjpeg: URL?
     var foto: URL?
     var klein: URL?
+    /// Wechselt der Bildname mit jeder Aufnahme: Seite, auf der das neueste `media_<Zeit>.jpg` aus `bildordner` steht.
+    var bildseite: URL?
+    var bildordner: String?
     var takt: Double?
     var neu: String?
     var stoerung: String?
@@ -25,7 +28,7 @@ struct Kamera: Identifiable, Hashable, Decodable {
 
     enum Art { case foto, video, dauerbild, youtube, web }
     var art: Art {
-        if foto != nil { return .foto }
+        if foto != nil || bildseite != nil { return .foto }
         if stream != nil { return .video }
         if mjpeg != nil { return .dauerbild }
         if youtube != nil { return .youtube }
