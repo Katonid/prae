@@ -1,5 +1,8 @@
 import SwiftUI
 import UserNotifications
+#if os(macOS)
+import ServiceManagement
+#endif
 
 /// Einstellen, ob und worüber ein Verlauf meldet.
 struct MeldungView: View {
@@ -18,6 +21,9 @@ struct MeldungView: View {
     @State private var gemeldet: Set<String> = []
     @State private var bereit = false
     @State private var verboten = false
+    #if os(macOS)
+    @State private var startet = SMAppService.mainApp.status == .enabled
+    #endif
 
     private var themen: [Thema] { zentrale.themen.filter { !$0.kennungen.isDisjoint(with: kennungen) || regel.threads.contains($0.id) } }
     private var leer: Bool { an && regel.nurThemen && regel.threads.isEmpty && Meldung.liste(regel.worte).isEmpty }
@@ -38,6 +44,17 @@ struct MeldungView: View {
                         Button("Einstellungen öffnen") { if let u = Self.einstellungen { oeffnen(u) } }
                     }
                 } footer: { Text(takt) }
+                #if os(macOS)
+                if an {
+                    Section {
+                        Toggle("Beim Anmelden am Mac starten", isOn: $startet)
+                            .onChange(of: startet) {
+                                do { if startet { try SMAppService.mainApp.register() } else { try SMAppService.mainApp.unregister() } }
+                                catch { startet = SMAppService.mainApp.status == .enabled }
+                            }
+                    } footer: { Text("Damit auch nach einem Neustart gemeldet wird.") }
+                }
+                #endif
                 if an {
                     if regel.nurThemen {
                         Section {
@@ -88,9 +105,9 @@ struct MeldungView: View {
 
     private var takt: String {
         #if os(macOS)
-        "Gilt für diesen Mac. Nachgesehen wird alle zwei Minuten, solange die App läuft, auch wenn ihr Fenster geschlossen ist."
+        "Gilt auf allen deinen Geräten. Solange die App auf diesem Mac läuft, auch mit geschlossenem Fenster, bemerkt sie neue Mails sofort und schickt sie per Push an iPhone und iPad. Absender, Betreff und Textanfang gehen dafür über deine private iCloud."
         #else
-        "Gilt für dieses Gerät. Ist die App geschlossen, bestimmt iOS, wann sie nachsehen darf. Eine Meldung kann sich deshalb um Minuten bis Stunden verspäten."
+        "Gilt auf allen deinen Geräten. Sofort kommt die Meldung, solange Schriftwechsel auf einem deiner Macs läuft: Er schickt sie per Push. Läuft er nicht, bestimmt iOS, wann die App selbst nachsehen darf, und es kann Stunden dauern."
         #endif
     }
 

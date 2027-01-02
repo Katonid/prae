@@ -33,6 +33,7 @@ struct HauptView: View {
         #else
         .task(id: phase == .background) { if phase != .background { await zentrale.kontenBeobachten() } }
         .task(id: phase == .background) { if phase != .background { await zentrale.dauerbetrieb() } }
+        .onChange(of: phase) { if phase == .active { Task { await zentrale.meldungenAbgleichen() } } }
         .onChange(of: phase) { if phase == .background, !zentrale.meldungen.isEmpty { Hintergrund.anmelden() } }
         #endif
     }

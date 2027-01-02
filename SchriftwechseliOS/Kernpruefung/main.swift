@@ -309,6 +309,39 @@ do {
     gleich(try sp.ungemeldete(["erika@muster.de"], seit: .distantFuture).count, 0, "Älteres nicht")
     gleich(try sp.ungemeldete([], seit: .distantPast).count, 0, "ohne Adresse nichts")
 
+    // Regeln auf allen Geräten.
+    let alt = #"{"id":"A","adressen":["a@x"],"seit":100,"nurThemen":false,"threads":[],"worte":"","ohne":""}"#
+    let a = try JSONDecoder().decode(Meldung.self, from: Data(alt.utf8))
+    wahr(a.geaendert == a.seit && !a.geloescht, "Regel aus 1.0.7 lesbar")
+    var aus = a; aus.geloescht = true; aus.geaendert += 10
+    gleich(Meldung.vereint([a], [aus]), [aus], "anderswo abgeschaltet")
+    gleich(Meldung.vereint([aus], [a]), [aus], "kommt nicht zurück")
+    let b = Meldung(adressen: ["a@x", "b@x"])
+    let v1 = Meldung.vereint([a], [b]), v2 = Meldung.vereint([b], [a])
+    gleich(v1.filter { !$0.geloescht }, [b], "je Person nur die jüngste Regel")
+    gleich(Set(v1), Set(v2), "beide Geräte kommen zum selben Ergebnis")
+    gleich(Set(Meldung.vereint(v1, v2)), Set(v1), "danach Ruhe")
+    gleich(try JSONDecoder().decode(Meldung.self, from: JSONEncoder().encode(aus)), aus, "hin und zurück")
+
+    // Horchen: Der Server sagt Bescheid, sobald etwas eintrifft.
+    let h = try await IMAPVerbindung.anmelden(konto, passwort: "test")
+    _ = try await h.oeffnen("INBOX")
+    for runde in 1...2 {
+        let beginn = Date()
+        let sender = Task {
+            try await Task.sleep(for: .milliseconds(600))
+            var p = Ausgang(von: Adresse(name: "", adresse: "horch@muster.de")); p.an = [Adresse(name: "", adresse: "ich@beispiel.de")]
+            p.betreff = "Horch"; p.text = "x"; p.datum = Date()
+            try await SMTP.senden(p, konto: konto, passwort: "test")
+        }
+        try await h.horchen()
+        let t = Date().timeIntervalSince(beginn)
+        wahr(t > 0.5 && t < 5, "neue Mail sofort bemerkt (\(runde))")
+        try await sender.value
+    }
+    wahr(try await h.alleNummern().count > 2, "Leitung danach weiter brauchbar")
+    await h.abmelden()
+
     // Eine gelesene und eine ungelesene Mail treffen ein.
     for gelesen in [true, false] {
         var p = Ausgang(von: Adresse(name: "Erika Müller", adresse: "erika@muster.de")); p.an = [Adresse(name: "", adresse: "ich@beispiel.de")]

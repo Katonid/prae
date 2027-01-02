@@ -44,6 +44,8 @@ final class Leitung: @unchecked Sendable {
     private var stelle = 0
     private let wirt: String
     private static let frist: TimeInterval = 60
+    /// Beim Horchen auf neue Mails schweigt der Server lange.
+    var geduld: TimeInterval = Leitung.frist
 
     init(server: String, port: Int, absicherung: Absicherung) throws {
         guard let p = NWEndpoint.Port(rawValue: UInt16(clamping: port)), port > 0, !server.isEmpty else { throw Mailfehler.nichtErreichbar(server) }
@@ -102,7 +104,7 @@ final class Leitung: @unchecked Sendable {
     private func nachladen() async throws {
         if stelle > 1 << 20 || stelle == puffer.count { puffer.removeFirst(stelle); stelle = 0 }
         let wirt = wirt
-        let neu: Data = try await mitFrist(Self.frist) { [verbindung] in
+        let neu: Data = try await mitFrist(geduld) { [verbindung] in
             try await withCheckedThrowingContinuation { (w: CheckedContinuation<Data, Error>) in
                 verbindung.receive(minimumIncompleteLength: 1, maximumLength: 1 << 18) { d, _, _, _ in
                     if let d, !d.isEmpty { w.resume(returning: d) } else { w.resume(throwing: Mailfehler.nichtErreichbar(wirt)) }

@@ -155,6 +155,25 @@ final class IMAPVerbindung: @unchecked Sendable {
         return s
     }
 
+    /// Wartet im geöffneten Ordner, bis eine Mail eintrifft (IMAP IDLE).
+    /// Schweigt der Server neun Minuten, endet es mit `Mailfehler.zeit`; dann
+    /// neu verbinden, denn stille Leitungen kappen Server und Router.
+    func horchen() async throws {
+        guard faehigkeiten.contains("IDLE") else { throw Mailfehler.abgelehnt("IDLE") }
+        nummer += 1
+        let marke = "S\(nummer)"
+        try await leitung.senden("\(marke) IDLE")
+        leitung.geduld = 9 * 60
+        while true {
+            let s = String(decoding: try await leitung.zeile(), as: UTF8.self).uppercased()
+            if s.hasPrefix("* "), s.hasSuffix(" EXISTS") { break }
+            if s.hasPrefix("* BYE") || s.hasPrefix(marke) { throw Mailfehler.abgelehnt(s) }
+        }
+        leitung.geduld = 60
+        try await leitung.senden("DONE")
+        while !String(decoding: try await leitung.zeile(), as: UTF8.self).hasPrefix(marke) {}
+    }
+
     func alleNummern() async throws -> [Int] {
         var aus: [Int] = []
         for z in try await befehl("UID SEARCH ALL") where z.starts(with: Array("SEARCH".utf8)) || z.starts(with: Array("search".utf8)) {

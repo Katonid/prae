@@ -12,9 +12,45 @@ struct Meldung: Codable, Identifiable, Hashable, Sendable {
     /// Durch Kommas getrennt.
     var worte = ""
     var ohne = ""
+    var geaendert = Date()
+    /// Abgeschaltet bleibt als Vermerk, sonst brächte es ein anderes Gerät zurück.
+    var geloescht = false
+
+    /// Ältere Mails meldet niemand mehr, auch nicht ein Gerät, das lange aus war.
+    static let hoechstalter: TimeInterval = 10 * 86_400
 
     static func liste(_ s: String) -> [String] {
         s.components(separatedBy: CharacterSet(charactersIn: ",;\n")).map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+    }
+}
+
+extension Meldung {
+    /// Fassung 1.0.7 kannte `geaendert` und `geloescht` noch nicht.
+    init(from d: Decoder) throws {
+        let c = try d.container(keyedBy: CodingKeys.self)
+        self.init(adressen: try c.decode(Set<String>.self, forKey: .adressen))
+        id = try c.decode(String.self, forKey: .id)
+        seit = try c.decode(Date.self, forKey: .seit)
+        nurThemen = try c.decode(Bool.self, forKey: .nurThemen)
+        threads = try c.decode(Set<String>.self, forKey: .threads)
+        worte = try c.decode(String.self, forKey: .worte)
+        ohne = try c.decode(String.self, forKey: .ohne)
+        geaendert = try c.decodeIfPresent(Date.self, forKey: .geaendert) ?? seit
+        geloescht = try c.decodeIfPresent(Bool.self, forKey: .geloescht) ?? false
+    }
+
+    /// Je Regel gilt die jüngste Änderung, je Person die jüngste Regel: Zwei
+    /// Geräte können dieselbe Person unabhängig voneinander eingestellt haben.
+    static func vereint(_ hier: [Meldung], _ dort: [Meldung]) -> [Meldung] {
+        var je: [String: Meldung] = [:]
+        for m in hier + dort where je[m.id].map({ $0.geaendert < m.geaendert }) ?? true { je[m.id] = m }
+        var belegt = Set<String>()
+        return je.values.sorted { $0.geaendert == $1.geaendert ? $0.id < $1.id : $0.geaendert > $1.geaendert }.map { m in
+            var m = m
+            if m.geloescht { return m }
+            if !belegt.isDisjoint(with: m.adressen) { m.geloescht = true; m.geaendert += 0.001 } else { belegt.formUnion(m.adressen) }
+            return m
+        }
     }
 }
 
@@ -46,6 +82,12 @@ struct Meldefilter: Sendable {
 }
 
 extension Postspeicher {
+    func mail(kennung: String) throws -> Mailzeile? {
+        var m: Mailzeile?
+        try leser.jede("SELECT \(Self.spalten) FROM mail m JOIN ordner o ON o.id=m.ordner WHERE m.kennung=? AND o.art<>'papierkorb' LIMIT 1", [kennung]) { m = Self.mailzeile($0) }
+        return m
+    }
+
     /// Betreffe dieser Mails ohne Re:/AW:. Ein leerer verbindet nichts.
     func gespraeche(_ kennungen: Set<String>) throws -> Set<String> {
         var aus = Set<String>()

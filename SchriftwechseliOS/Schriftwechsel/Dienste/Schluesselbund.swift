@@ -6,7 +6,7 @@ import Security
 /// Passwort. iPhone und Mac sehen denselben, weil beide dieselbe
 /// Zugriffsgruppe haben (Team + Bundle-Id; Mac: siehe Rechte-Datei).
 enum Schluesselbund {
-    private static let hier = "de.familie.schriftwechsel.konto", geteilt = "de.familie.schriftwechsel.geteilt", thread = "de.familie.schriftwechsel.thread"
+    private static let hier = "de.familie.schriftwechsel.konto", geteilt = "de.familie.schriftwechsel.geteilt", thread = "de.familie.schriftwechsel.thread", meldung = "de.familie.schriftwechsel.meldung"
 
     private static func grund(_ dienst: String, _ konto: String?) -> [CFString: Any] {
         var g: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: dienst,
@@ -43,6 +43,8 @@ enum Schluesselbund {
 
     /// `nil`, wenn er gerade nicht zu lesen ist. Das ist etwas anderes als leer.
     static func geteilteLesen() -> [GeteiltesKonto]? { alleLesen(geteilt) }
+    static func meldungenLesen() -> [Meldung]? { alleLesen(meldung) }
+    static func teilen(_ m: Meldung) throws { try ablegen(meldung, m.id, JSONEncoder().encode(m)) }
     static func threadsLesen() -> [Thema]? { alleLesen(thread) }
     static func teilen(_ t: Thema) throws { try ablegen(thread, t.id, JSONEncoder().encode(t)) }
 
