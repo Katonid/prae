@@ -6,9 +6,10 @@ import BackgroundTasks
 import AppKit
 #endif
 
-/// Verbindung zur Mitteilungszentrale des Systems.
-final class Melder: NSObject, UNUserNotificationCenterDelegate {
-    @MainActor weak var zentrale: Zentrale?
+/// Verbindung zur Mitteilungszentrale des Systems. Auf dem Hauptfaden: Sonst
+/// stürzt die App beim Antippen einer Meldung ab („must be made on main thread“).
+@MainActor final class Melder: NSObject, UNUserNotificationCenterDelegate {
+    weak var zentrale: Zentrale?
 
     static func erlaubnis() async -> Bool {
         (try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound])) ?? false
@@ -32,12 +33,12 @@ final class Melder: NSObject, UNUserNotificationCenterDelegate {
     /// Die App ist vorn: nur melden, wenn nicht gerade dieser Verlauf offen ist.
     func userNotificationCenter(_ z: UNUserNotificationCenter, willPresent n: UNNotification) async -> UNNotificationPresentationOptions {
         let adresse = n.request.content.userInfo["adresse"] as? String ?? ""
-        return await zentrale?.zeigtGerade(adresse) == true ? [] : [.banner, .list, .sound]
+        return zentrale?.zeigtGerade(adresse) == true ? [] : [.banner, .list, .sound]
     }
 
     func userNotificationCenter(_ z: UNUserNotificationCenter, didReceive a: UNNotificationResponse) async {
         let i = a.notification.request.content.userInfo
-        if let k = i["kennung"] as? String, let adresse = i["adresse"] as? String { await zentrale?.meldungOeffnen(k, adresse) }
+        if let k = i["kennung"] as? String, let adresse = i["adresse"] as? String { zentrale?.meldungOeffnen(k, adresse) }
     }
 }
 

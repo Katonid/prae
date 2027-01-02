@@ -87,6 +87,7 @@
   am Fenster). iOS weckt die App nach Gutdünken (`BGAppRefreshTask`).
 - Im Hintergrund zuerst nur der Posteingang (`nurEingang`); dabei nie `behalte`
   aufrufen, das löschte alle anderen Ordner.
+- `Melder` bleibt `@MainActor`: Ohne das stürzte die App beim Antippen ab.
 - Anderswo Gelesenes wird nicht gemeldet. Die Tabelle `gemeldet` merkt sich,
   worüber entschieden ist.
 - Prüfen: an `ich@beispiel.de` über den Prüfserver verschickte Mails kommen im
