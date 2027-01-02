@@ -58,6 +58,7 @@ Nicht aufgenommen:
   Feratel 3257, 3262 und 43011 (leer). Veraltet: Atelier am Meer Langeoog, Pavillon
   Südbrookmerland. Neuharlingersiel und Juist nur als Link. Ditzum: Seite leitet im Kreis.
   Baltrum, Wangerooge: nichts gefunden.
+  Dornumersiel Hafen (YouTube `QfOEaDVbLaU`): gilt dort als live, ist aber offline.
 
 ## Bordeaux & Royan (Wunsch vom 02.01.2027: „Bordeaux, Médoc, Royan“)
 

@@ -15,7 +15,6 @@ const KAMERAS = [
   { id: "of-norderney-nord", farben: ["#3c64a0", "#e0d8c8"], ort: "Norderney, Nordstrand", blick: "Strand und Nordsee", ...NORDERNEY(3) },
   { id: "of-norderney-west", farben: ["#4c6898", "#e8dcc4"], ort: "Norderney, Weststrand", blick: "Strand und Nordsee", ...NORDERNEY(4) },
   { id: "of-dornumersiel-strand", farben: ["#54608c", "#d8c8c8"], ort: "Dornumersiel, Strand", blick: "Nordseestrand", ...YT("PWe3H9DP6cc") },
-  { id: "of-dornumersiel-hafen", farben: ["#3a4a80", "#e0c8a8"], ort: "Dornumersiel, Hafen", blick: "Kutter und Boote", ...YT("QfOEaDVbLaU") },
   { id: "of-bensersiel", farben: ["#505c88", "#e0c0b0"], ort: "Bensersiel", blick: "Hafenbrücke und Ort", ...YT("U8JQGhtRzmE") },
   { id: "of-dangast", farben: ["#3f689c", "#e0d8d0"], ort: "Dangast", blick: "Nordseebad am Jadebusen", ...YT("cwmVqeq9iqY") },
   { id: "of-jadeweserport", farben: ["#5a4a70", "#e0a890"], ort: "JadeWeserPort", blick: "Containerschiffe in Wilhelmshaven", ...YT("nFjLeMQjqF0") },
