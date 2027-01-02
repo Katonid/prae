@@ -37,9 +37,9 @@ struct KontenView: View {
                     #endif
                 }
                 Section {
-                    Toggle("Konten auf allen meinen Geräten", isOn: $teilen)
+                    Toggle("Konten und Threads auf allen Geräten", isOn: $teilen)
                 } footer: {
-                    Text("Ein Konto, das du hier einrichtest, erscheint samt Passwort auch auf deinen anderen Geräten, und ein entferntes verschwindet dort. Das läuft verschlüsselt über den iCloud-Schlüsselbund. Er muss auf jedem Gerät eingeschaltet sein (Systemeinstellungen → dein Name → iCloud → Passwörter) und braucht manchmal ein paar Minuten.")
+                    Text("Ein Konto, das du hier einrichtest, erscheint samt Passwort auch auf deinen anderen Geräten, und ein entferntes verschwindet dort. Ebenso deine zusammengestellten Threads. Das läuft verschlüsselt über den iCloud-Schlüsselbund. Er muss auf jedem Gerät eingeschaltet sein (Systemeinstellungen → dein Name → iCloud → Passwörter) und braucht manchmal ein paar Minuten.")
                 }
                 Section {
                     Toggle("Alle Mailtexte für die Suche laden", isOn: $texte)

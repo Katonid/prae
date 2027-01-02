@@ -39,7 +39,7 @@ struct Mailzeile: Identifiable, Hashable, Sendable {
 
 /// Örtlicher Bestand: Kopfzeilen aller Mails, Texte nur von Personen, deren
 /// Verlauf geöffnet wurde. Alles hier ist vom Server wiederherstellbar —
-/// außer Favoriten und Zusammenfassungen.
+/// außer Favoriten, Zusammenfassungen und Threads.
 final class Postspeicher: @unchecked Sendable {
     private let schreiber: SQLite
     let leser: SQLite
@@ -61,6 +61,7 @@ final class Postspeicher: @unchecked Sendable {
         CREATE INDEX IF NOT EXISTS beteiligt_mail ON beteiligt(mail);
         CREATE TABLE IF NOT EXISTS adressname(adresse TEXT PRIMARY KEY, name TEXT NOT NULL, rang INTEGER NOT NULL, datum REAL NOT NULL);
         CREATE TABLE IF NOT EXISTS gruppe(adresse TEXT PRIMARY KEY, gruppe TEXT NOT NULL, name TEXT NOT NULL);
+        CREATE TABLE IF NOT EXISTS thema(id TEXT PRIMARY KEY, daten TEXT NOT NULL);
         CREATE TABLE IF NOT EXISTS favorit(id TEXT PRIMARY KEY);
         CREATE VIRTUAL TABLE IF NOT EXISTS volltext USING fts5(betreff, text, anhang, leute, content='', contentless_delete=1, tokenize='unicode61 remove_diacritics 2');
         CREATE VIRTUAL TABLE IF NOT EXISTS woerter USING fts5vocab(volltext, 'row');
@@ -266,6 +267,8 @@ final class Postspeicher: @unchecked Sendable {
     }
 
     // MARK: Personen ordnen
+
+    func themaSichern(_ t: Thema) throws { try schreiber.tu("INSERT OR REPLACE INTO thema VALUES(?,?)", t.id, Self.json(t)) }
 
     func favorit(_ id: String, _ an: Bool) throws {
         if an { try schreiber.tu("INSERT OR IGNORE INTO favorit VALUES(?)", id) } else { try schreiber.tu("DELETE FROM favorit WHERE id=?", id) }

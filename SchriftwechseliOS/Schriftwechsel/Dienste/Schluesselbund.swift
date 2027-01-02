@@ -6,23 +6,23 @@ import Security
 /// Passwort. iPhone und Mac sehen denselben, weil beide dieselbe
 /// Zugriffsgruppe haben (Team + Bundle-Id; Mac: siehe Rechte-Datei).
 enum Schluesselbund {
-    private static let hier = "de.familie.schriftwechsel.konto", geteilt = "de.familie.schriftwechsel.geteilt"
+    private static let hier = "de.familie.schriftwechsel.konto", geteilt = "de.familie.schriftwechsel.geteilt", thread = "de.familie.schriftwechsel.thread"
 
     private static func grund(_ dienst: String, _ konto: String?) -> [CFString: Any] {
         var g: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: dienst,
-                                  kSecAttrSynchronizable: dienst == geteilt, kSecUseDataProtectionKeychain: true]
+                                  kSecAttrSynchronizable: dienst != hier, kSecUseDataProtectionKeychain: true]
         if let konto { g[kSecAttrAccount] = konto }
         return g
     }
     private static func ablegen(_ dienst: String, _ konto: String, _ daten: Data) throws {
         var neu: [CFString: Any] = [kSecValueData: daten]
-        neu[kSecAttrAccessible] = dienst == geteilt ? kSecAttrAccessibleAfterFirstUnlock : kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
+        neu[kSecAttrAccessible] = dienst != hier ? kSecAttrAccessibleAfterFirstUnlock : kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
         var s = SecItemUpdate(grund(dienst, konto) as CFDictionary, neu as CFDictionary)
         if s == errSecItemNotFound {
             neu[kSecAttrLabel] = "Schriftwechsel"
             s = SecItemAdd(grund(dienst, konto).merging(neu) { $1 } as CFDictionary, nil)
         }
-        guard s == errSecSuccess else { throw Mailfehler.abgelehnt("Der Schlüsselbund nimmt das Passwort nicht an (\(s)).") }
+        guard s == errSecSuccess else { throw Mailfehler.abgelehnt("Der Schlüsselbund nimmt den Eintrag nicht an (\(s)).") }
     }
 
     static func lesen(_ konto: String) -> String? {
@@ -42,14 +42,18 @@ enum Schluesselbund {
     // MARK: iCloud-Schlüsselbund
 
     /// `nil`, wenn er gerade nicht zu lesen ist. Das ist etwas anderes als leer.
-    static func geteilteLesen() -> [GeteiltesKonto]? {
-        var g = grund(geteilt, nil)
+    static func geteilteLesen() -> [GeteiltesKonto]? { alleLesen(geteilt) }
+    static func threadsLesen() -> [Thema]? { alleLesen(thread) }
+    static func teilen(_ t: Thema) throws { try ablegen(thread, t.id, JSONEncoder().encode(t)) }
+
+    private static func alleLesen<T: Decodable>(_ dienst: String) -> [T]? {
+        var g = grund(dienst, nil)
         g[kSecReturnData] = true; g[kSecMatchLimit] = kSecMatchLimitAll
         var ergebnis: CFTypeRef?
         switch SecItemCopyMatching(g as CFDictionary, &ergebnis) {
         case errSecSuccess:
             // Ein unlesbarer Eintrag (neuere Fassung) soll nicht als fehlend gelten.
-            let alle = (ergebnis as? [Data] ?? []).map { try? JSONDecoder().decode(GeteiltesKonto.self, from: $0) }
+            let alle = (ergebnis as? [Data] ?? []).map { try? JSONDecoder().decode(T.self, from: $0) }
             return alle.contains { $0 == nil } ? nil : alle.compactMap { $0 }
         case errSecItemNotFound: return []
         default: return nil

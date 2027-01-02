@@ -31,6 +31,11 @@ final class Verlaufsmodell {
     var nurAnhang = false { didSet { filtern() } }
     var nurPapierkorb = false { didSet { filtern() } }
     var imPapierkorb: Int { alle.lazy.filter(\.mail.imPapierkorb).count }
+    /// Nur die Mails dieses Threads.
+    var thema: String? { didSet { if thema != oldValue { filtern() } } }
+    private(set) var kennungen: Set<String> = []
+    /// Threads, von denen hier mindestens eine Mail liegt.
+    var themen: [Thema] { zentrale.themen.filter { !$0.kennungen.isDisjoint(with: kennungen) } }
     var inZitaten = false { didSet { filtern() } }
     var neuesteZuerst = UserDefaults.standard.bool(forKey: "neuesteZuerst") {
         didSet { UserDefaults.standard.set(neuesteZuerst, forKey: "neuesteZuerst"); filtern() }
@@ -53,7 +58,7 @@ final class Verlaufsmodell {
         let a = a.sorted()
         if a != adressen {
             ladeauftrag?.cancel(); ladeauftrag = nil
-            adressen = a; alle = []; sichtbar = []; treffer = 0; geladen = false; ausstehend = 0; fehler = nil; konto = nil; nurPapierkorb = false
+            adressen = a; alle = []; sichtbar = []; treffer = 0; geladen = false; ausstehend = 0; fehler = nil; konto = nil; nurPapierkorb = false; thema = nil; kennungen = []
         }
         await lesen()
         if ladeauftrag == nil { texteHolen() }
@@ -70,6 +75,7 @@ final class Verlaufsmodell {
         }.value
         guard a == adressen, let neu else { return }
         alle = neu
+        kennungen = Set(neu.map(\.mail.kennung))
         geladen = true
         await anwenden()
     }
@@ -114,6 +120,11 @@ final class Verlaufsmodell {
         }
     }
 
+    /// Nach jeder Änderung an den Threads, auch von einem anderen Gerät.
+    func themenGeaendert() {
+        if let thema, !themen.contains(where: { $0.id == thema }) { self.thema = nil } else { filtern() }
+    }
+
     private func filtern(warten: Bool = false) {
         filterauftrag?.cancel()
         filterauftrag = Task {
@@ -123,11 +134,13 @@ final class Verlaufsmodell {
     }
 
     private func anwenden() async {
+        let nur = thema, drin = nur.flatMap { id in zentrale.themen.first { $0.id == id }?.kennungen }
         let (alle, w, r, k, anhang, korb, zitate, neueste) = (alle, suchwoerter, richtung, konto, nurAnhang, nurPapierkorb, inZitaten, neuesteZuerst)
         let (tage, n) = await Task.detached { () -> ([Tag], Int) in
             let passend = alle.filter { e in
                 if r != .alle, (r == .gesendet) != e.mail.vonMir { return false }
                 if let k, e.mail.konto != k { return false }
+                if let drin, !drin.contains(e.mail.kennung) { return false }
                 if korb, !e.mail.imPapierkorb { return false }
                 if anhang, e.mail.aufbau.anhaenge.isEmpty { return false }
                 return w.allSatisfy { wort in
@@ -144,7 +157,7 @@ final class Verlaufsmodell {
             return (tage, passend.count)
         }.value
         // Inzwischen könnte sich der Filter geändert haben.
-        guard w == suchwoerter, r == richtung, k == konto, anhang == nurAnhang, korb == nurPapierkorb, zitate == inZitaten, neueste == neuesteZuerst else { return }
+        guard nur == thema, w == suchwoerter, r == richtung, k == konto, anhang == nurAnhang, korb == nurPapierkorb, zitate == inZitaten, neueste == neuesteZuerst else { return }
         sichtbar = tage
         treffer = n
     }

@@ -10,7 +10,7 @@ import UIKit
 /// Eine Mail als PDF im Format A4: Kopf, dann der ganze Text samt Zitat.
 /// Text bleibt Text, ist also durchsuchbar und kopierbar.
 enum Mailpdf {
-    private static let seite = CGRect(x: 0, y: 0, width: 595.28, height: 841.89)
+    static let seite = CGRect(x: 0, y: 0, width: 595.28, height: 841.89)
     private static let rand: CGFloat = 56
 
     static func daten(_ m: Mailzeile) -> Data { daten([m]) }
@@ -54,7 +54,7 @@ enum Mailpdf {
         }
     }
 
-    private static func stil(_ groesse: CGFloat, fett: Bool = false, grau: Bool = false, einzug: CGFloat = 0, danach: CGFloat = 0) -> [NSAttributedString.Key: Any] {
+    static func stil(_ groesse: CGFloat, fett: Bool = false, grau: Bool = false, einzug: CGFloat = 0, danach: CGFloat = 0) -> [NSAttributedString.Key: Any] {
         let schrift = CTFontCreateWithName((fett ? "HelveticaNeue-Bold" : "HelveticaNeue") as CFString, groesse, nil)
         let absatz = NSMutableParagraphStyle()
         absatz.headIndent = einzug; absatz.paragraphSpacing = danach; absatz.lineSpacing = 2
@@ -83,17 +83,20 @@ enum Mailpdf {
     /// „2026-11-13 Erika Müller - Betreff“, ohne Zeichen, die Mac, Windows
     /// oder ein NAS im Dateinamen nicht annehmen.
     static func name(_ m: Mailzeile, zone: TimeZone = .current) -> String {
-        let t = Calendar.gregorianisch(zone).dateComponents([.year, .month, .day], from: m.datum)
-        let tag = String(format: "%04d-%02d-%02d", t.year ?? 0, t.month ?? 0, t.day ?? 0)
-        return gekuerzt("\(tag) \(sauber(m.von.anzeige)) - \(sauber(m.titel))", 150)
+        gekuerzt("\(tag(m.datum, zone)) \(sauber(m.von.anzeige)) - \(sauber(m.titel))", 150)
     }
 
-    private static func sauber(_ s: String) -> String {
+    static func tag(_ d: Date, _ zone: TimeZone) -> String {
+        let t = Calendar.gregorianisch(zone).dateComponents([.year, .month, .day], from: d)
+        return String(format: "%04d-%02d-%02d", t.year ?? 0, t.month ?? 0, t.day ?? 0)
+    }
+
+    static func sauber(_ s: String) -> String {
         let verboten = CharacterSet(charactersIn: "/\u{5C}:*?\"<>|").union(.controlCharacters).union(.newlines)
         return s.components(separatedBy: verboten).joined(separator: " ").split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }
     /// Dateisysteme zählen Bytes und nehmen 255; Platz für „ (12)“ bleibt.
-    private static func gekuerzt(_ s: String, _ bytes: Int) -> String {
+    static func gekuerzt(_ s: String, _ bytes: Int) -> String {
         var n = s
         while n.utf8.count > bytes { n.removeLast() }
         while let z = n.last, z == "." || z == " " { n.removeLast() }
@@ -120,7 +123,7 @@ enum Mailpdf {
     }
 
     /// Überschreibt nie eine vorhandene Datei.
-    private static func schreiben(_ d: Data, _ name: String, _ endung: String, in ordner: URL) throws -> URL {
+    static func schreiben(_ d: Data, _ name: String, _ endung: String, in ordner: URL) throws -> URL {
         let punkt = endung.isEmpty ? "" : "." + endung
         for i in 1...9999 {
             let ziel = ordner.appendingPathComponent((i == 1 ? name : "\(name) (\(i))") + punkt)
@@ -137,9 +140,10 @@ private extension Calendar {
 
 extension Mailzeile {
     /// Betreff ohne „Re:“, „AW:“, „WG:“ … Gleich heißt: dasselbe Gespräch.
-    var gespraech: String {
+    var gespraech: String { betreffKern.lowercased() }
+    var betreffKern: String {
         var s = betreff.trimmingCharacters(in: .whitespaces)
         while let r = s.range(of: #"^(re|aw|antw|antwort|fwd?|wg)\s*(\[\d+\])?\s*:\s*"#, options: [.regularExpression, .caseInsensitive]) { s.removeSubrange(r) }
-        return s.lowercased()
+        return s
     }
 }

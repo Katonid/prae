@@ -46,6 +46,11 @@ final class Zentrale {
     /// Läuft gerade Sichern oder Druckvorbereitung: wie viele von wie vielen.
     private(set) var export: (fertig: Int, gesamt: Int, druck: Bool)?
 
+    /// Von Hand zusammengestellte Threads, ohne die gelöschten.
+    private(set) var themen: [Thema] = []
+    /// Kennung einer Mail → Threads, in denen sie steckt.
+    private(set) var themenJe: [String: [Thema]] = [:]
+
     @ObservationIgnored let speicher: Postspeicher?
     @ObservationIgnored private var laeufe: [String: (id: UUID, aufgabe: Task<Void, Never>)] = [:]
     @ObservationIgnored private var lader: [String: Textlader] = [:]
@@ -96,6 +101,7 @@ final class Zentrale {
         }
         netz.start(queue: .global(qos: .utility))
         Anlagen.aufraeumen()
+        themenLesen()
         listeLaden()
     }
 
@@ -195,6 +201,7 @@ final class Zentrale {
     func kontenBeobachten() async {
         while !Task.isCancelled {
             kontenAbgleichen()
+            themenAbgleichen()
             try? await Task.sleep(for: .seconds(20))
         }
     }
@@ -345,6 +352,49 @@ final class Zentrale {
         }
     }
 
+    // MARK: Threads
+
+    private func themenLesen() {
+        let neu = ((try? speicher?.themen()) ?? []).filter { !$0.geloescht }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        if neu == themen { return }
+        themen = neu
+        themenJe = neu.reduce(into: [:]) { aus, t in for k in t.kennungen { aus[k, default: []].append(t) } }
+    }
+
+    private func themaSichern(_ t: Thema) {
+        do { try speicher?.themaSichern(t) } catch { hinweis = "Der Thread ließ sich nicht speichern. \(error.localizedDescription)" }
+        themenLesen()
+        themenAbgleichen()
+    }
+
+    func themaAnlegen(_ name: String, _ kennungen: Set<String>) -> String {
+        let t = Thema(name: name, kennungen: kennungen)
+        themaSichern(t)
+        return t.id
+    }
+
+    /// Ein Thread ohne Mails wäre nirgends mehr zu sehen und wird aufgelöst.
+    func themaAendern(_ id: String, _ tun: (inout Thema) -> Void) {
+        guard var t = themen.first(where: { $0.id == id }) else { return }
+        let alt = t
+        tun(&t)
+        if t == alt { return }
+        t.geaendert = Date()
+        if t.kennungen.isEmpty { t.geloescht = true; t.name = "" }
+        themaSichern(t)
+    }
+
+    /// Über denselben Weg wie die Konten, mit demselben Schalter.
+    private func themenAbgleichen() {
+        guard !Prueflauf.an, kontenTeilen, let speicher, let hier = try? speicher.themen(), let dort = Schluesselbund.threadsLesen() else { return }
+        let plan = Thema.abgleich(hier: hier, dort: dort)
+        for t in plan.uebernehmen { try? speicher.themaSichern(t) }
+        for t in plan.hochladen {
+            do { try Schluesselbund.teilen(t) } catch { einmalMelden("Deine Threads bleiben vorerst nur auf diesem Gerät. \(error.localizedDescription)") }
+        }
+        if !plan.uebernehmen.isEmpty { themenLesen() }
+    }
+
     // MARK: Als PDF sichern
 
     /// Jede Mail als eigenes PDF in den gewählten Ordner, auf Wunsch mit ihren
@@ -355,7 +405,6 @@ final class Zentrale {
         exportauftrag = Task {
             let frei = ordner.startAccessingSecurityScopedResource()
             defer { if frei { ordner.stopAccessingSecurityScopedResource() }; export = nil; exportauftrag = nil }
-            let ordnername = (try? ordner.resourceValues(forKeys: [.localizedNameKey]).localizedName) ?? ordner.lastPathComponent
             var fertig = 0, anhaenge = 0, gescheitert: [String] = []
             for (i, m) in mails.enumerated() {
                 if Task.isCancelled { break }
@@ -363,48 +412,80 @@ final class Zentrale {
                     let voll = try await mitText(m)
                     _ = try await Task.detached { try Mailpdf.ablegen(voll, in: ordner) }.value
                     fertig += 1
-                    for t in mitAnhaengen ? voll.aufbau.anhaenge : [] {
-                        do {
-                            let d = try await lader(m.konto).teil(ordner: m.ordner, nummer: m.nummer, t)
-                            try Task.checkCancellation()
-                            _ = try await Task.detached { try Mailpdf.ablegen(d, anhang: t.titel, zu: voll, in: ordner) }.value
-                            anhaenge += 1
-                        } catch {
-                            if Task.isCancelled { throw CancellationError() }
-                            gescheitert.append("Anhang „\(t.titel)“: \(error.localizedDescription)")
-                        }
-                    }
+                    if mitAnhaengen { try await anhaengeSichern(voll, in: ordner, &anhaenge, &gescheitert) }
                 } catch is CancellationError { break }
                 catch { gescheitert.append("„\(m.titel)“: \(error.localizedDescription)") }
                 export = (i + 1, mails.count, false)
             }
-            let dazu = anhaenge == 0 ? "" : anhaenge == 1 ? " und 1 Anhang" : " und \(anhaenge.formatted()) Anhänge"
-            var s = (fertig == 1 ? "1 PDF" : "\(fertig.formatted()) PDFs") + dazu + (fertig == 1 && anhaenge == 0 ? " liegt" : " liegen") + " \(ordnername == "File Provider Storage" ? "im gewählten Ordner" : "im Ordner „\(ordnername)“")."
-            if Task.isCancelled { s = "Abgebrochen. " + s }
-            if !gescheitert.isEmpty {
-                s += "\n\nNicht gesichert: \(gescheitert.count.formatted())\n" + gescheitert.prefix(3).joined(separator: "\n") + (gescheitert.count > 3 ? "\n…" : "")
-            }
-            hinweis = s
+            hinweis = bericht(fertig == 1 ? "1 PDF" : "\(fertig.formatted()) PDFs", einzeln: fertig == 1, anhaenge, ordner, gescheitert)
         }
     }
 
-    /// Ein Druckauftrag für alle gewählten Mails.
-    func drucken(_ mails: [Mailzeile]) {
+    /// Alle Mails als EIN fortlaufendes PDF. Fehlt ein Text, entsteht keines:
+    /// Ein lückenhafter Verlauf sähe vollständig aus.
+    func verlaufSichern(_ mails: [Mailzeile], _ titel: Verlaufstitel, mitAnhaengen: Bool, in ordner: URL) {
+        guard export == nil, !mails.isEmpty else { return }
+        export = (0, mails.count, false)
+        exportauftrag = Task {
+            let frei = ordner.startAccessingSecurityScopedResource()
+            defer { if frei { ordner.stopAccessingSecurityScopedResource() }; export = nil; exportauftrag = nil }
+            do {
+                let voll = try await mitTexten(mails, druck: false)
+                _ = try await Task.detached { try Verlaufspdf.ablegen(voll, titel, in: ordner) }.value
+                var anhaenge = 0, gescheitert: [String] = []
+                do { if mitAnhaengen { for m in voll { try await anhaengeSichern(m, in: ordner, &anhaenge, &gescheitert) } } } catch is CancellationError {}
+                hinweis = bericht("Der Verlauf", einzeln: true, anhaenge, ordner, gescheitert)
+            } catch { hinweis = Task.isCancelled ? "Abgebrochen, der Verlauf ist nicht gesichert." : "Der Verlauf ist nicht gesichert. \(error.localizedDescription)" }
+        }
+    }
+
+    private func anhaengeSichern(_ m: Mailzeile, in ordner: URL, _ zahl: inout Int, _ gescheitert: inout [String]) async throws {
+        for t in m.aufbau.anhaenge {
+            do {
+                let d = try await lader(m.konto).teil(ordner: m.ordner, nummer: m.nummer, t)
+                try Task.checkCancellation()
+                _ = try await Task.detached { try Mailpdf.ablegen(d, anhang: t.titel, zu: m, in: ordner) }.value
+                zahl += 1
+            } catch {
+                if Task.isCancelled { throw CancellationError() }
+                gescheitert.append("Anhang „\(t.titel)“: \(error.localizedDescription)")
+            }
+        }
+    }
+
+    private func bericht(_ was: String, einzeln: Bool, _ anhaenge: Int, _ ordner: URL, _ gescheitert: [String]) -> String {
+        let name = (try? ordner.resourceValues(forKeys: [.localizedNameKey]).localizedName) ?? ordner.lastPathComponent
+        let dazu = anhaenge == 0 ? "" : anhaenge == 1 ? " und 1 Anhang" : " und \(anhaenge.formatted()) Anhänge"
+        var s = was + dazu + (einzeln && anhaenge == 0 ? " liegt" : " liegen") + " \(name == "File Provider Storage" ? "im gewählten Ordner" : "im Ordner „\(name)“")."
+        if Task.isCancelled { s = "Abgebrochen. " + s }
+        if !gescheitert.isEmpty {
+            s += "\n\nNicht gesichert: \(gescheitert.count.formatted())\n" + gescheitert.prefix(3).joined(separator: "\n") + (gescheitert.count > 3 ? "\n…" : "")
+        }
+        return s
+    }
+
+    private func mitTexten(_ mails: [Mailzeile], druck: Bool) async throws -> [Mailzeile] {
+        var voll: [Mailzeile] = []
+        for m in mails {
+            try Task.checkCancellation()
+            voll.append(try await mitText(m))
+            export = (voll.count, mails.count, druck)
+        }
+        return voll
+    }
+
+    /// Ein Druckauftrag für alle gewählten Mails: jede auf eigener Seite oder,
+    /// mit Titel, als fortlaufender Verlauf.
+    func drucken(_ mails: [Mailzeile], verlauf: Verlaufstitel? = nil) {
         guard export == nil, !mails.isEmpty else { return }
         export = (0, mails.count, true)
         exportauftrag = Task {
             defer { export = nil; exportauftrag = nil }
             do {
-                var voll: [Mailzeile] = []
-                for m in mails {
-                    try Task.checkCancellation()
-                    voll.append(try await mitText(m))
-                    export = (voll.count, mails.count, true)
-                }
-                let fertig = voll
-                let pdf = await Task.detached { Mailpdf.daten(fertig) }.value
+                let fertig = try await mitTexten(mails, druck: true)
+                let pdf = await Task.detached { verlauf.map { Verlaufspdf.daten(fertig, $0) } ?? Mailpdf.daten(fertig) }.value
                 try Task.checkCancellation()
-                try Drucker.drucken(pdf, titel: mails.count == 1 ? mails[0].titel : "\(mails.count.formatted()) Mails")
+                try Drucker.drucken(pdf, titel: verlauf?.titel ?? (mails.count == 1 ? mails[0].titel : "\(mails.count.formatted()) Mails"))
             } catch { if !Task.isCancelled { hinweis = "Gedruckt wurde nichts. \(error.localizedDescription)" } }
         }
     }
