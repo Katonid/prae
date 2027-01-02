@@ -88,6 +88,13 @@ private struct Wurzel: View {
         #endif
         .preferredColorScheme(.dark)
         .tint(.akzent)
+        // Aus dem Widget.
+        .onOpenURL { adresse in
+            guard let ziel = Verweis.lies(adresse) else { return }
+            einstellungen = false
+            Ortswahl.gemeinsam.waehle(ziel.ort)
+            if let k = liste.kameras.first(where: { $0.id == ziel.kamera }) { buehne.zeige(k, aus: liste.kameras) }
+        }
         .onChange(of: [wach, phase == .active], initial: true) { Wachhalter.immer = wach }
         .task {
             if autostart {
