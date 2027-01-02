@@ -11,6 +11,13 @@ struct MailKarte: View {
     @Binding var offen: Bool
     /// Öffnet die Auswahl fürs Sichern als PDF.
     var auswaehlen: (_ ganzesGespraech: Bool) -> Void = { _ in }
+    /// Threads dieser Mail und alle, die es im Verlauf gibt.
+    var themen: [Thema] = []
+    var themenHier: [Thema] = []
+    var zeigeThema: (Thema) -> Void = { _ in }
+    /// Nimmt die Mail in den Thread auf oder heraus; nil = neuer Thread.
+    /// Selbst nil, wo es keinen Verlauf gibt (einzeln geöffnete Mail).
+    var zuThema: ((Thema?) -> Void)?
     @State private var zitat = false
     @State private var original = false
     @State private var vorschau: URL?
@@ -49,6 +56,7 @@ struct MailKarte: View {
                 Text(markiert(m.titel, marken)).fontWeight(.medium).lineLimit(1).layoutPriority(1)
                 Text(eintrag.neu.prefix(160).split(whereSeparator: \.isNewline).joined(separator: " ")).font(.callout).foregroundStyle(.secondary).lineLimit(1)
                 Spacer(minLength: 0)
+                ForEach(themen) { t in Circle().fill(t.farbe).frame(width: 8, height: 8).accessibilityLabel("Thread \(t.name)").help(t.name) }
                 if !m.aufbau.anhaenge.isEmpty { Image(systemName: "paperclip").font(.caption).foregroundStyle(.secondary).accessibilityLabel("Mit Anhang") }
             }
             .padding(.horizontal, 12).padding(.vertical, 7).contentShape(.rect)
@@ -74,6 +82,16 @@ struct MailKarte: View {
                     if zentrale.kommtZurueck.contains(m.kennung) { ProgressView().controlSize(.mini); Text("wird zurückgelegt …").foregroundStyle(.secondary) }
                     else { Button("Wiederherstellen", systemImage: "arrow.uturn.backward") { zentrale.wiederherstellen(m) }.buttonStyle(.bordered).controlSize(.small).tint(Color.papierkorb).help(wohin) }
                 }.font(.caption)
+            }
+            if !themen.isEmpty {
+                Umbruch {
+                    ForEach(themen) { t in
+                        Button { zeigeThema(t) } label: {
+                            HStack(spacing: 5) { Circle().fill(t.farbe).frame(width: 7, height: 7); Text(t.name).lineLimit(1) }
+                                .font(.caption.weight(.medium)).padding(.horizontal, 8).padding(.vertical, 3).background(t.farbe.opacity(0.2), in: .capsule).contentShape(.capsule)
+                        }.buttonStyle(.plain).help("Nur diesen Thread zeigen").accessibilityLabel("Thread \(t.name)")
+                    }
+                }
             }
             if !m.kopie.isEmpty { Text("Kopie: " + m.kopie.map(\.anzeige).joined(separator: ", ")).font(.caption).foregroundStyle(.secondary).lineLimit(offen ? nil : 1) }
             Text(markiert(m.titel, marken)).font(.headline).textSelection(.enabled)
@@ -141,10 +159,20 @@ struct MailKarte: View {
         }
         if m.aufbau.hatHTML { Button("Original ansehen", systemImage: "doc.richtext") { original = true } }
         if m.kennung.hasPrefix("<"), let u = m.appleMail { Button("In Apple Mail öffnen", systemImage: "envelope") { oeffnen(u) } }
+        if let zuThema {
+            Menu {
+                ForEach(themenHier) { t in
+                    let drin = t.kennungen.contains(m.kennung)
+                    Button(t.name, systemImage: drin ? "checkmark" : "circle") { zuThema(t) }.accessibilityLabel(drin ? "Aus \(t.name) entfernen" : "Zu \(t.name) hinzufügen")
+                }
+                if !themenHier.isEmpty { Divider() }
+                Button("Neuer Thread …", systemImage: "plus") { zuThema(nil) }
+            } label: { Label("Thread", systemImage: "tray.full") }
+        }
         Divider()
         Button("Drucken …", systemImage: "printer") { zentrale.drucken([m]) }
-        Button("Als PDF sichern …", systemImage: "arrow.down.doc") { auswaehlen(false) }
-        Button("Alle Mails zu diesem Betreff auswählen …", systemImage: "doc.on.doc") { auswaehlen(true) }
+        Button("Auswählen und sichern …", systemImage: "checkmark.circle") { auswaehlen(false) }
+        Button("Alle Mails zu diesem Betreff auswählen", systemImage: "doc.on.doc") { auswaehlen(true) }
         Divider()
         Button("Text kopieren", systemImage: "document.on.clipboard") { kopieren("\(m.titel)\n\(m.von.voll), \(m.datum.formatted(date: .long, time: .shortened))\n\n\(m.text ?? "")") }
     }

@@ -9,9 +9,18 @@ struct VerlaufView: View {
     @State private var offen: Set<Int64> = []
     @State private var hervor: String?
     @AppStorage("kompakt") private var kompakt = false
-    /// Auswahl fürs Sichern als PDF; nil = nicht im Auswahlmodus.
+    /// Ausgewählte Mails; nil = nicht im Auswahlmodus. Bleibt nach Sichern und
+    /// Drucken bestehen, damit beides mit derselben Auswahl geht.
     @State private var wahl: Set<Int64>?
     @State private var ordnerwahl = false
+    /// Was nach der Ordnerwahl zu sichern ist; mit Titel als ein Verlauf.
+    @State private var zuSichern: (mails: [Mailzeile], verlauf: Verlaufstitel?) = ([], nil)
+    /// Mails, für die gerade ein neuer Thread benannt wird.
+    @State private var fuerNeuen: Set<String>?
+    @State private var umbenennen: Thema?
+    @State private var aufloesen: Thema?
+    @State private var name = ""
+    @State private var threadhilfe = false
     @AppStorage("mitAnhaengen") private var mitAnhaengen = true
 
     init(personen: [Person], zentrale: Zentrale) {
@@ -23,6 +32,26 @@ struct VerlaufView: View {
     private var titel: String { personen.count == 1 ? personen[0].anzeige : "\(personen.count) Personen" }
 
     var body: some View {
+        liste
+            .alert("Neuer Thread", isPresented: .init(get: { fuerNeuen != nil }, set: { if !$0 { fuerNeuen = nil } }), presenting: fuerNeuen) { k in
+                TextField("Name", text: $name)
+                Button("Anlegen") { modell.thema = zentrale.themaAnlegen(sauber ?? "Thread", k); wahl = nil }
+                Button("Abbrechen", role: .cancel) {}
+            } message: { k in Text(k.count == 1 ? "Mit einer Mail. Weitere kannst du jederzeit hinzufügen." : "Mit \(k.count.formatted()) Mails. Weitere kannst du jederzeit hinzufügen.") }
+            .alert("Thread umbenennen", isPresented: .init(get: { umbenennen != nil }, set: { if !$0 { umbenennen = nil } }), presenting: umbenennen) { t in
+                TextField("Name", text: $name)
+                Button("Umbenennen") { if let n = sauber { zentrale.themaAendern(t.id) { $0.name = n } } }
+                Button("Abbrechen", role: .cancel) {}
+            }
+            .confirmationDialog("Thread „\(aufloesen?.name ?? "")“ auflösen?", isPresented: .init(get: { aufloesen != nil }, set: { if !$0 { aufloesen = nil } }), titleVisibility: .visible, presenting: aufloesen) { t in
+                Button("Auflösen", role: .destructive) { zentrale.themaAendern(t.id) { $0.kennungen = [] } }
+            } message: { _ in Text("Nur die Zusammenstellung verschwindet. Die Mails bleiben.") }
+            .onChange(of: zentrale.themen) { modell.themenGeaendert() }
+    }
+
+    private var sauber: String? { let n = name.trimmingCharacters(in: .whitespacesAndNewlines); return n.isEmpty ? nil : n }
+
+    private var liste: some View {
         ScrollViewReader { leser in
             ScrollView {
                 LazyVStack(spacing: kompakt ? 4 : 10) {
@@ -33,7 +62,11 @@ struct VerlaufView: View {
                         ForEach(tag.mails) { e in
                             waehlbar(e, MailKarte(eintrag: e, marken: modell.suchwoerter, kompakt: kompakt && !offen.contains(e.id), hervor: hervor == e.mail.kennung,
                                       offen: .init(get: { offen.contains(e.id) }, set: { if $0 { offen.insert(e.id) } else { offen.remove(e.id) } }),
-                                      auswaehlen: { ganz in wahl = ganz ? Set(modell.alle.lazy.filter { $0.mail.gespraech == e.mail.gespraech }.map(\.id)) : [e.id] }))
+                                      auswaehlen: { ganz in wahl = ganz ? Set(modell.alle.lazy.filter { $0.mail.gespraech == e.mail.gespraech }.map(\.id)) : [e.id] },
+                                      themen: zentrale.themenJe[e.mail.kennung] ?? [], themenHier: modell.themen, zeigeThema: { modell.thema = $0.id },
+                                      zuThema: { t in
+                                          if let t { zentrale.themaAendern(t.id) { $0.kennungen.formSymmetricDifference([e.mail.kennung]) } } else { neuerThread([e.mail]) }
+                                      }))
                                 .id(e.mail.kennung)
                         }
                     }
@@ -43,20 +76,29 @@ struct VerlaufView: View {
             }
             // Beim Umsortieren und beim Personenwechsel neu beginnen — dort,
             // wo die neuesten Mails stehen.
-            .id("\(modell.neuesteZuerst)\(adressen)")
+            .id("\(modell.neuesteZuerst)\(adressen)\(modell.thema ?? "")")
             .defaultScrollAnchor(modell.neuesteZuerst ? .top : .bottom)
             .onChange(of: modell.geladen ? zentrale.sprung : nil, initial: true) { springen(leser) }
         }
         .overlay {
             if !modell.geladen { ProgressView() }
             else if modell.sichtbar.isEmpty {
-                ContentUnavailableView(modell.suche.isEmpty && !modell.gefiltert ? "Keine Mails" : "Keine passenden Mails", systemImage: "magnifyingglass")
+                ContentUnavailableView(modell.suche.isEmpty && !modell.gefiltert && modell.thema == nil ? "Keine Mails" : "Keine passenden Mails", systemImage: "magnifyingglass")
             }
         }
-        .safeAreaInset(edge: .top, spacing: 0) { hinweiszeile }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            VStack(spacing: 0) {
+                let themen = modell.themen
+                if !themen.isEmpty { ThreadLeiste(themen: themen, vorhanden: modell.kennungen, gewaehlt: $modell.thema, gesperrt: zentrale.export != nil, befehl: threadBefehl) }
+                hinweiszeile
+            }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) { auswahlleiste }
         .fileImporter(isPresented: $ordnerwahl, allowedContentTypes: [.folder]) { e in
-            if case .success(let ordner) = e { zentrale.alsPDF(gewaehlt, mitAnhaengen: mitAnhaengen, in: ordner); wahl = nil }
+            if case .success(let ordner) = e {
+                if let t = zuSichern.verlauf { zentrale.verlaufSichern(zuSichern.mails, t, mitAnhaengen: mitAnhaengen, in: ordner) }
+                else { zentrale.alsPDF(zuSichern.mails, mitAnhaengen: mitAnhaengen, in: ordner) }
+            }
             else if case .failure(let f) = e { zentrale.hinweis = f.localizedDescription }
         }
         .searchable(text: $modell.suche, prompt: "In diesem Verlauf suchen")
@@ -68,10 +110,35 @@ struct VerlaufView: View {
         #endif
         .toolbar { werkzeuge }
         .task(id: [adressen.sorted().joined(separator: ","), "\(zentrale.fassung)"]) { await modell.zeigen(adressen) }
+        .onChange(of: wahl == nil) { if wahl == nil { threadhilfe = false } }
         .onChange(of: adressen) { offen = []; hervor = nil; wahl = nil }
     }
 
+    private var angezeigt: [Mailzeile] { modell.sichtbar.flatMap(\.mails).map(\.mail).sorted { $0.datum < $1.datum } }
     private var gewaehlt: [Mailzeile] { modell.alle.filter { wahl?.contains($0.id) == true }.map(\.mail) }
+
+    private func sichern(_ mails: [Mailzeile], verlauf: Verlaufstitel?) { zuSichern = (mails, verlauf); ordnerwahl = true }
+
+    private var verlaufstitel: Verlaufstitel {
+        let mit = personen.map(\.anzeige).joined(separator: ", ")
+        return Verlaufstitel(titel: modell.themen.first { $0.id == modell.thema }?.name ?? "Verlauf mit \(mit)", mit: mit)
+    }
+
+    private func neuerThread(_ mails: [Mailzeile]) {
+        name = mails.first?.betreffKern ?? ""
+        fuerNeuen = Set(mails.map(\.kennung))
+    }
+
+    private func threadBefehl(_ b: ThreadLeiste.Befehl, _ t: Thema) {
+        let mails = modell.alle.map(\.mail).filter { t.kennungen.contains($0.kennung) }
+        switch b {
+        case .verlaufSichern: sichern(mails, verlauf: verlaufstitel)
+        case .verlaufDrucken: zentrale.drucken(mails, verlauf: verlaufstitel)
+        case .einzelnSichern: sichern(mails, verlauf: nil)
+        case .umbenennen: name = t.name; umbenennen = t
+        case .loeschen: aufloesen = t
+        }
+    }
 
     @ViewBuilder private func waehlbar(_ e: Eintrag, _ karte: MailKarte) -> some View {
         if let wahl {
@@ -98,18 +165,44 @@ struct VerlaufView: View {
             }.padding(.horizontal).padding(.vertical, 10).background(.bar)
         } else if let wahl {
             let sichtbar = modell.sichtbar.flatMap(\.mails).map(\.id), alle = !sichtbar.isEmpty && wahl.isSuperset(of: sichtbar)
+            VStack(spacing: 8) {
+            if threadhilfe {
+                HStack {
+                    Text("Tippe die Mails an, die zusammengehören.").font(.callout).foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Button("Weiter") { neuerThread(gewaehlt) }.buttonStyle(.borderedProminent).disabled(wahl.isEmpty)
+                }
+            }
             HStack(spacing: 12) {
                 #if os(iOS)
                 Button { self.wahl = nil } label: { Label("Auswahl beenden", systemImage: "xmark").labelStyle(.iconOnly) }
                 #else
-                Button("Abbrechen") { self.wahl = nil }
+                Button("Fertig") { self.wahl = nil }
                 #endif
                 Button(alle ? "Keine" : "Alle") { self.wahl = alle ? [] : wahl.union(sichtbar) }.fixedSize()
                 Spacer(minLength: 0)
                 Text("\(wahl.count.formatted()) gewählt").font(.callout).foregroundStyle(.secondary).lineLimit(1)
-                Button { zentrale.drucken(gewaehlt); self.wahl = nil } label: { Label("Drucken", systemImage: "printer").labelStyle(.iconOnly) }
-                    .buttonStyle(.bordered).disabled(wahl.isEmpty).help("Ausgewählte Mails drucken")
-                Button("Sichern …") { ordnerwahl = true }.fixedSize().buttonStyle(.borderedProminent).disabled(wahl.isEmpty).help("Jede Mail als eigenes PDF in einen Ordner")
+                Group {
+                    Menu {
+                        Button("Neuer Thread …", systemImage: "plus") { neuerThread(gewaehlt) }
+                        let themen = modell.themen, k = Set(gewaehlt.map(\.kennung))
+                        if !themen.isEmpty {
+                            Section("Hinzufügen zu") { ForEach(themen.filter { !$0.kennungen.isSuperset(of: k) }) { t in Button(t.name) { zentrale.themaAendern(t.id) { $0.kennungen.formUnion(k) }; self.wahl = nil } } }
+                            Section("Entfernen aus") { ForEach(themen.filter { !$0.kennungen.isDisjoint(with: k) }) { t in Button(t.name) { zentrale.themaAendern(t.id) { $0.kennungen.subtract(k) }; self.wahl = nil } } }
+                        }
+                    } label: { Label("Thread", systemImage: "tray.full").labelStyle(.iconOnly) }.help("Auswahl zu einem Thread zusammenstellen")
+                    Menu {
+                        Button("Jede Mail einzeln …") { zentrale.drucken(gewaehlt) }
+                        Button("Als ein Verlauf …") { zentrale.drucken(gewaehlt, verlauf: verlaufstitel) }
+                    } label: { Label("Drucken", systemImage: "printer").labelStyle(.iconOnly) }.help("Ausgewählte Mails drucken")
+                    Menu {
+                        Button("Jede Mail einzeln …") { sichern(gewaehlt, verlauf: nil) }
+                        Button("Als ein Verlauf …") { sichern(gewaehlt, verlauf: verlaufstitel) }
+                        Divider()
+                        Toggle("Anhänge mitsichern", isOn: $mitAnhaengen)
+                    } label: { Label("Sichern", systemImage: "arrow.down.doc").labelStyle(.iconOnly) }.help("Ausgewählte Mails als PDF sichern")
+                }.menuStyle(.button).buttonStyle(.bordered).fixedSize().disabled(wahl.isEmpty)
+            }
             }.padding(.horizontal).padding(.vertical, 10).background(.bar)
         }
     }
@@ -122,7 +215,7 @@ struct VerlaufView: View {
     private func springen(_ leser: ScrollViewProxy) {
         guard modell.geladen, let k = zentrale.sprung, let e = modell.alle.first(where: { $0.mail.kennung == k }) else { return }
         zentrale.sprung = nil
-        modell.suche = ""; modell.richtung = .alle; modell.konto = nil; modell.nurAnhang = false; modell.nurPapierkorb = false
+        modell.suche = ""; modell.thema = nil; modell.richtung = .alle; modell.konto = nil; modell.nurAnhang = false; modell.nurPapierkorb = false
         hervor = k; offen.insert(e.id)
         Task {
             // Zweimal: Beim ersten Mal kennt die Liste die Höhen auf dem
@@ -188,12 +281,16 @@ struct VerlaufView: View {
         }
         ToolbarItem {
             Menu {
-                Button("Alle \(modell.treffer.formatted()) angezeigten Mails …", systemImage: "checkmark.circle") { wahl = Set(modell.sichtbar.flatMap(\.mails).map(\.id)) }
+                Button("Alle \(modell.treffer.formatted()) auswählen", systemImage: "checkmark.circle") { wahl = Set(modell.sichtbar.flatMap(\.mails).map(\.id)) }
                 Button("Mails auswählen …", systemImage: "circle") { wahl = [] }
+                Button("Neuer Thread …", systemImage: "tray.full") { wahl = []; threadhilfe = true }
+                Divider()
+                Button("Verlauf sichern …", systemImage: "arrow.down.doc") { sichern(angezeigt, verlauf: verlaufstitel) }
+                Button("Verlauf drucken …", systemImage: "printer") { zentrale.drucken(angezeigt, verlauf: verlaufstitel) }
                 Divider()
                 Toggle("Anhänge mitsichern", isOn: $mitAnhaengen)
-            } label: { Label("Sichern oder drucken", systemImage: "arrow.down.doc") }
-                .disabled(modell.treffer == 0 || zentrale.export != nil).help("Mails einzeln als PDF sichern oder drucken")
+            } label: { Label("Auswählen, sichern, drucken", systemImage: "checklist") }
+                .disabled(modell.treffer == 0 || zentrale.export != nil).help("Threads zusammenstellen, als PDF sichern oder drucken")
         }
         ToolbarItem {
             Button { zentrale.neueMail(an: personen, konto: modell.alle.last?.mail.konto) } label: { Label("Mail schreiben", systemImage: "square.and.pencil") }

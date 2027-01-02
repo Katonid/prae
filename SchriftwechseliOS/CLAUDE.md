@@ -29,6 +29,12 @@
   vorangestelltem Datum `yyyy-MM-TT`, in einen wählbaren Ordner; Anhänge als
   Dateien dazu (abschaltbar). Aus derselben Auswahl auch drucken.
 
+- **Threads von Hand** (1.0.6): einzelne Mails eines Verlaufs zu benannten
+  Threads zusammenstellen, um die Übersicht zu behalten.
+- Die Auswahl bleibt nach Sichern und Drucken bestehen (1.0.6), damit man aus
+  derselben Auswahl erst PDFs erzeugen und dann drucken kann.
+- Verlauf als EIN PDF mit ersichtlicher Abfolge (1.0.6).
+
 ## Aufbau
 
 - `Kern/`: ohne Oberfläche, von `Kernpruefung/` mitübersetzt. IMAP und SMTP
@@ -64,12 +70,18 @@
 - Der Mac braucht `keychain-access-groups` und deshalb ein Signierprofil. Das
   legt nur Xcode mit angemeldeter Apple-ID an (beim ersten Bau dort); auf der
   Befehlszeile scheitert der signierte Mac-Bau bis dahin mit „No Accounts".
-- Übertragen werden nur Konten, nicht Favoriten oder zusammengefasste Personen.
+- Threads (`Kern/Thema.swift`) gehen denselben Weg, je Thread ein Eintrag; es
+  gilt die jüngste Änderung. Sie halten Mails über die Message-ID fest. Ein
+  Thread ohne Mails gilt als gelöscht.
+- Favoriten und zusammengefasste Personen werden nicht übertragen.
 
 ## Als PDF sichern und drucken
 
 - `Kern/Mailpdf.swift`: A4 aus dem TEXT der Mail samt Zitat (CoreText), nicht
   aus dem HTML. Gestaltung und Bilder fehlen.
+- `Kern/Verlaufspdf.swift`: ein Dokument für alle, nummeriert an einer
+  Zeitleiste, ohne Zitate. Fehlt ein Text, entsteht keines (Lücken fielen nicht
+  auf).
 - Anhänge heißen wie das PDF ihrer Mail plus eigener Name.
 - Gedruckt wird dasselbe PDF, alle Mails in einem Auftrag, ohne Anhänge. Der Mac
   braucht dafür `com.apple.security.print`.

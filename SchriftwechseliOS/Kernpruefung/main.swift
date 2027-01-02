@@ -255,6 +255,35 @@ do {
     if let merken = ProcessInfo.processInfo.environment["PDF_BEHALTEN"] { try? FileManager.default.copyItem(atPath: a.path, toPath: merken) }
 }
 
+print("Threads")
+do {
+    let v = try sp.verlauf(["erika@muster.de"]), t = Thema(name: "Sommerfest", kennungen: Set(v.prefix(3).map(\.kennung)))
+    try sp.themaSichern(t)
+    gleich(try sp.themen(), [t], "gespeichert und unverändert gelesen")
+    let neuer = Thema(id: t.id, name: "Fest", kennungen: [], geaendert: t.geaendert + 1, geloescht: true), anderer = Thema(name: "B", kennungen: ["x"])
+    var p = Thema.abgleich(hier: [t], dort: [neuer, anderer])
+    gleich(Set(p.uebernehmen), [neuer, anderer], "jüngere Änderung und Neues übernehmen"); gleich(p.hochladen, [], "nichts Älteres hochladen")
+    p = Thema.abgleich(hier: [neuer], dort: [t]); gleich(p.uebernehmen, [], "Gelöschtes kommt nicht zurück"); gleich(p.hochladen, [neuer], "Löschung weitergeben")
+    p = Thema.abgleich(hier: [t], dort: [t]); wahr(p.uebernehmen.isEmpty && p.hochladen.isEmpty, "gleicher Stand: nichts zu tun")
+    let ueber = try JSONDecoder().decode(Thema.self, from: JSONEncoder().encode(t)); gleich(ueber, t, "Zeitpunkt übersteht das Übertragen")
+
+    print("Verlauf als ein PDF")
+    var mails = Array(v.prefix(5)).shuffled()
+    let titel = Verlaufstitel(titel: "Sommer/Fest", mit: "Erika Müller")
+    gleich(Verlaufspdf.name(mails, titel, zone: TimeZone(identifier: "Europe/Berlin")!).hasPrefix("2026-09-01 bis 2026-"), true, "Dateiname mit Zeitraum")
+    wahr(!Verlaufspdf.name(mails, titel).contains("/"), "Dateiname ohne Schrägstrich")
+    let text = PDFDocument(data: Verlaufspdf.daten(mails, titel))!.string ?? ""
+    let orte = ["Rückmeldung", "am 12. September frei", "anbei der Vertrag", "hier ist er zurück"].map { text.range(of: $0)?.lowerBound }
+    wahr(orte.allSatisfy { $0 != nil } && orte.compactMap { $0 } == orte.compactMap { $0 }.sorted(), "älteste zuerst, auch wenn anders ausgewählt")
+    wahr(text.contains("5 Nachrichten") && text.contains("Tag") && text.contains("Mietvertrag für das Waldhaus"), "Kopf, Abstand und Anhänge")
+    wahr(!text.contains("können wir das Waldhaus mieten?"), "Zitat fällt weg")
+    mails[0].text = (1...300).map { "Zeile \($0): Grüße" }.joined(separator: "\n")
+    let lang = PDFDocument(data: Verlaufspdf.daten(mails, titel))!, inhalt = lang.string ?? ""
+    wahr((1...300).allSatisfy { inhalt.contains("Zeile \($0): Grüße") }, "langer Text geht am Seitenumbruch nicht verloren (\(lang.pageCount) Seiten)")
+    wahr(inhalt.contains("Seite 1 von \(lang.pageCount)"), "Seitenzahl")
+    if let merken = ProcessInfo.processInfo.environment["PDF_BEHALTEN"] { try Verlaufspdf.daten(mails, titel).write(to: URL(fileURLWithPath: merken + "-verlauf.pdf")) }
+}
+
 print("Konten auf allen Geräten")
 do {
     let a = Konto(id: "a", adresse: "ich@beispiel.de"), b = Konto(id: "b", adresse: "Ich@Beispiel.de"), c = Konto(id: "c", adresse: "zwei@beispiel.de")
