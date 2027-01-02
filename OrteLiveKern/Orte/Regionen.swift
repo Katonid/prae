@@ -24,7 +24,8 @@ extension Ort {
         grund: Color(hex: "#180f30"),
         himmel: [Color(hex: "#2a2a6c"), Color(hex: "#704c8c"), Color(hex: "#cc7c88")],
         silhouette: Moselburg.male,
-        bewegt: Moselburg.fliesst)
+        bewegt: Moselburg.fliesst,
+        land: "Mittelgebirge")
 
     static let dortmund = Ort(
         id: "dortmund",

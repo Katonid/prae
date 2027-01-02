@@ -17,6 +17,7 @@ QUELLEN = {
     "paris": "staedte-webcams/paris.js", "london": "staedte-webcams/london.js",
     "muenchen": "staedte-webcams/muenchen.js", "hamburg": "staedte-webcams/hamburg.js",
     "bodensee": "regionen-webcams/bodensee.js", "eifel": "regionen-webcams/eifel.js", "dortmund": "regionen-webcams/dortmund.js",
+    "schwarzwald": "regionen-webcams/schwarzwald.js", "ostfriesland": "regionen-webcams/ostfriesland.js", "newyork": "regionen-webcams/newyork.js",
     "kingston": "ontario-webcams/kingston.js", "ottawa": "ontario-webcams/ottawa.js",
 }
 APPS = {
