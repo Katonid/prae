@@ -1,4 +1,4 @@
-# Kameralisten Alpen (Berchtesgaden & Salzburg, Wagrain & Flachau)
+# Kameralisten Alpen (Berchtesgaden & Salzburg, Wagrain & Flachau, Zugspitzregion)
 
 > Regeln für die Auswahl wie in `harz-webcams/CLAUDE.md`: keine Werbung vor den
 > Bildern, Fotos höchstens etwa anderthalb Stunden alt, tote Kameras raus.
@@ -34,3 +34,14 @@
 - **blickfix** Ramsau, Obersalzberg, Oberau, Edelweiß-Dachterrasse: abgeschaltet (404).
 - **Feratel** 3181, 3086, 5287: „kein aktuelles Bild“. 75xxx sind Drohnenflüge,
   Wochen alt. **Gotzenalm**: Bild vom September 2026.
+
+## Zugspitzregion (Wunsch vom 02.01.2027, geprüft am selben Tag)
+
+`zugspitze.js` (Kennungen `zs-`): Zugspitze und Eibsee, Garmisch-Partenkirchen, Mittenwald,
+Ammergauer Alpen mit Murnau, Tiroler Zugspitz Arena, Seefeld und Leutasch. Walchensee, Kochelsee und
+Murnauer Moos stehen schon unter München.
+
+- Beim Prüfen lagen Gipfel und Meilerhütte in Wolken; graue Bilder sind dort kein Fehler.
+- Nicht aufgenommen: Hotel Kranzbach (Panomax 8, Streifen im Bild), Grainau (Panomax 12969, kein freies
+  Bild, nur Link), Foto-Webcam Karwendel (Stand Januar 2025), YouTube „Webcam Mittenwald“ (schwarz),
+  Feratel 757xx (Drohnenflüge).
